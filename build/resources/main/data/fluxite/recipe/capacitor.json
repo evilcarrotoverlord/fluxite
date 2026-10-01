@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " p ",
+    "pbp",
+    " p "
+  ],
+  "key": {
+    "p": { "item": "fluxite:fluxite_plate" },
+    "b": { "item": "fluxite:fluxite_battery" }
+  },
+  "result": {
+    "id": "fluxite:capacitor",
+    "count": 1
+  }
+}

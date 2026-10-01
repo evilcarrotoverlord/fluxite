@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "fluxite:item/fe_storage_upgrade_t1"
+  }
+}

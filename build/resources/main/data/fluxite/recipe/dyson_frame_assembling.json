@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "fluxite:solar_sail" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "minecraft:observer" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "fluxite:solar_sail" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "minecraft:observer" },
+    { "item": "fluxite:fluxite_plate_infused" }
+  ],
+  "result": {
+    "id": "fluxite:dyson_frame",
+    "count": 1
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "fluxite:block/fluxite_battery"
+    }
+  }
+}

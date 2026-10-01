@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "iri",
+    "rar",
+    "iri"
+  ],
+  "key": {
+    "i": { "item": "minecraft:iron_ingot" },
+    "r": { "item": "minecraft:redstone" },
+    "a": { "item": "minecraft:amethyst_shard" }
+  },
+  "result": {
+    "id": "fluxite:fluxite_plate",
+    "count": 1
+  }
+}

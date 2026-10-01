@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "fluxite:block/infused_capacitor" }
+  }
+}

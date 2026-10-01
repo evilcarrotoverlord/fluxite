@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "beb",
+    "pcp",
+    " p "
+  ],
+  "key": {
+    "b": { "item": "minecraft:blaze_rod" },
+    "e": { "item": "minecraft:ender_pearl" },
+    "p": { "item": "fluxite:fluxite_plate" },
+    "c": { "item": "fluxite:fluxite_circuit" }
+  },
+  "result": {
+    "id": "fluxite:speed_upgrade_t1",
+    "count": 1
+  }
+}

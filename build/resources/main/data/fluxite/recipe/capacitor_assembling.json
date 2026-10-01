@@ -1,0 +1,14 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "fluxite:fluxite_battery" }
+  ],
+  "result": {
+    "id": "fluxite:capacitor",
+    "count": 1
+  }
+}

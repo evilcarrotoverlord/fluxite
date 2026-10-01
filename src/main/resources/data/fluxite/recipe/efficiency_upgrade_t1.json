@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "rpr",
+    "gcg",
+    "rpr"
+  ],
+  "key": {
+    "g": { "item": "minecraft:gold_block" },
+    "p": { "item": "fluxite:fluxite_plate" },
+    "c": { "item": "fluxite:fluxite_circuit" },
+    "r": { "item": "minecraft:repeater" }
+  },
+  "result": {
+    "id": "fluxite:efficiency_upgrade_t1",
+    "count": 1
+  }
+}

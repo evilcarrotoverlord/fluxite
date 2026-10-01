@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " p ",
+    "pcp",
+    " p "
+  ],
+  "key": {
+    "p": { "item": "fluxite:fluxite_plate_infused" },
+    "c": { "item": "fluxite:capacitor" }
+  },
+  "result": {
+    "id": "fluxite:infused_capacitor",
+    "count": 1
+  }
+}

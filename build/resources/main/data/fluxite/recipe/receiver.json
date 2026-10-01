@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+    "pattern": [
+    "hsh",
+    "ifi",
+    "ici"
+  ],
+  "key": {
+    "s": { "item": "fluxite:fluxite_solar_generator" },
+    "i": { "item": "fluxite:fluxite_plate_infused" },
+    "h": { "item": "fluxite:fluxite_cable" },
+    "c": { "item": "fluxite:capacitor" },
+    "f": { "item": "fluxite:fluxite_neural_processor" }
+  },
+  "result": {
+    "id": "fluxite:receiver",
+    "count": 1
+  }
+}

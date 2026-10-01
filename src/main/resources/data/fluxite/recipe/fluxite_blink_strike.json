@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "minecraft:ender_eye" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "minecraft:ender_eye" },
+    { "item": "fluxite:fluxite_warp" },
+    { "item": "minecraft:ender_eye" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "minecraft:ender_eye" }
+  ],
+  "result": {
+    "id": "fluxite:fluxite_blink_strike",
+    "count": 1
+  }
+}

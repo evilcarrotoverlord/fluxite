@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "burning=true": { "model": "fluxite:block/fluxite_generator" },
+    "burning=false": { "model": "fluxite:block/fluxite_generator_off" }
+  }
+}

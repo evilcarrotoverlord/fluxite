@@ -1,0 +1,8 @@
+{
+  "parent": "fluxite:block/fluxite_generator_base",
+  "textures": {
+    "top": "fluxite:block/fluxite_break",
+    "side": "fluxite:block/fluxite_break",
+    "bottom": "fluxite:block/fluxite_break"
+  }
+}

@@ -1,0 +1,1 @@
+powershell -Command "./gradlew.bat build --stacktrace *>&1 | Tee-Object -FilePath build_output.log"

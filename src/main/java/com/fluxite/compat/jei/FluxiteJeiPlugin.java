@@ -1,0 +1,63 @@
+package com.fluxite.compat.jei;
+
+import com.fluxite.FluxiteMod;
+import com.fluxite.recipe.AssemblingRecipe;
+import com.fluxite.registry.ModItems;
+import com.fluxite.registry.ModRecipes;
+import mezz.jei.api.IModPlugin;
+import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.helpers.IGuiHelper;
+import mezz.jei.api.registration.IRecipeCatalystRegistration;
+import mezz.jei.api.registration.IRecipeCategoryRegistration;
+import mezz.jei.api.registration.IRecipeRegistration;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
+
+import java.util.List;
+
+/** Discovered by JEI's @JeiPlugin scan, so this class is only loaded when JEI itself is running -
+ *  safe for players without it (the JEI API is compileOnly in build.gradle). */
+@JeiPlugin
+public class FluxiteJeiPlugin implements IModPlugin {
+
+    private static final ResourceLocation PLUGIN_ID = ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "jei_plugin");
+
+    @Override
+    public ResourceLocation getPluginUid() {
+        return PLUGIN_ID;
+    }
+
+    @Override
+    public void registerCategories(IRecipeCategoryRegistration registration) {
+        IGuiHelper guiHelper = registration.getJeiHelpers().getGuiHelper();
+        registration.addRecipeCategories(new AssemblingRecipeCategory(guiHelper), new GeneratorFuelCategory(guiHelper));
+    }
+
+    @Override
+    public void registerRecipes(IRecipeRegistration registration) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        List<RecipeHolder<AssemblingRecipe>> recipes =
+                mc.level.getRecipeManager().getAllRecipesFor(ModRecipes.ASSEMBLING_TYPE.get());
+        registration.addRecipes(AssemblingRecipeCategory.RECIPE_TYPE, recipes.stream().map(RecipeHolder::value).toList());
+
+        // Generator fuels = every item with a furnace burn time (NeoForge extension API), which
+        // is exactly the set the machine accepts - not the deprecated vanilla getFuel() map.
+        List<GeneratorFuelRecipe> fuels = BuiltInRegistries.ITEM.stream()
+                .map(item -> new ItemStack(item))
+                .filter(stack -> stack.getBurnTime(RecipeType.SMELTING) > 0)
+                .map(stack -> new GeneratorFuelRecipe(stack, stack.getBurnTime(RecipeType.SMELTING)))
+                .toList();
+        registration.addRecipes(GeneratorFuelCategory.RECIPE_TYPE, fuels);
+    }
+
+    @Override
+    public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
+        registration.addRecipeCatalyst(new ItemStack(ModItems.FLUXITE_ASSEMBLER.get()), AssemblingRecipeCategory.RECIPE_TYPE);
+        registration.addRecipeCatalyst(new ItemStack(ModItems.GENERATOR.get()), GeneratorFuelCategory.RECIPE_TYPE);
+    }
+}

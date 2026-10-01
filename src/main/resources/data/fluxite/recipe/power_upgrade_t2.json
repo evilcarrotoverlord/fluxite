@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "minecraft:echo_shard" },
+    { "item": "fluxite:power_upgrade_t1" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "minecraft:sea_lantern" },
+    { "item": "fluxite:fluxite_logic_array" },
+    { "item": "minecraft:sea_lantern" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "fluxite:power_upgrade_t1" }
+  ],
+  "result": {
+    "id": "fluxite:power_upgrade_t2",
+    "count": 1
+  }
+}

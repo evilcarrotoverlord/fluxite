@@ -1,0 +1,95 @@
+package com.fluxite.client;
+
+import com.fluxite.client.model.GeneratorModel;
+import com.fluxite.client.model.SolarGeneratorModel;
+import com.fluxite.client.renderer.FluxiteAssemblerBlockEntityRenderer;
+import com.fluxite.client.renderer.FluxiteBatteryBlockEntityRenderer;
+import com.fluxite.client.renderer.FluxiteCableBlockEntityRenderer;
+import com.fluxite.client.renderer.FluxiteLampBlockEntityRenderer;
+import com.fluxite.menu.AdvancedModularMachineScreen;
+import com.fluxite.menu.GeneratorScreen;
+import com.fluxite.client.renderer.BaseCapacitorBlockEntityRenderer;
+import com.fluxite.client.renderer.CollectorExtenderBlockEntityRenderer;
+import com.fluxite.client.renderer.InfusedCapacitorBlockEntityRenderer;
+import com.fluxite.client.renderer.SynapticCapacitorBlockEntityRenderer;
+import com.fluxite.client.renderer.InfusionBridgeBlockEntityRenderer;
+import com.fluxite.client.renderer.RailgunBlockEntityRenderer;
+import com.fluxite.client.renderer.ReceiverBlockEntityRenderer;
+import com.fluxite.client.renderer.TransformerBlockEntityRenderer;
+import com.fluxite.menu.RailgunScreen;
+import com.fluxite.menu.ReceiverScreen;
+import com.fluxite.registry.ModBlockEntities;
+import com.fluxite.registry.ModEntityTypes;
+import com.fluxite.registry.ModMenus;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import software.bernie.geckolib.renderer.GeoBlockRenderer;
+
+@EventBusSubscriber(modid = "fluxite", value = Dist.CLIENT)
+public final class ClientSetup {
+
+    private ClientSetup() {}
+
+    @SubscribeEvent
+    public static void onRegisterScreens(RegisterMenuScreensEvent event) {
+        event.register(ModMenus.ABILITY_CORE_MENU.get(), AbilityCoreScreen::new);
+        event.register(ModMenus.ASSEMBLER_MENU.get(), FluxiteAssemblerScreen::new);
+        // Uses AdvancedModularMachineScreen chrome (master_machine_sheet.png).
+        event.register(ModMenus.SOLAR_GENERATOR_MENU.get(), AdvancedModularMachineScreen::new);
+        event.register(ModMenus.GENERATOR_MENU.get(), GeneratorScreen::new);
+        event.register(ModMenus.BATTERY_MENU.get(), BatteryScreen::new);
+        // Railgun/Receiver (merged in from the standalone "fluxiterg" addon).
+        event.register(ModMenus.RAILGUN_MENU.get(), RailgunScreen::new);
+        event.register(ModMenus.RECEIVER_MENU.get(), ReceiverScreen::new);
+    }
+
+    @SubscribeEvent
+    public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
+        ModKeyMappings.register(event);
+    }
+
+    @SubscribeEvent
+    public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(ModEntityTypes.DRONE.get(), DroneRenderer::new);
+        // Required for RailgunBlock's RenderShape.ENTITYBLOCK_ANIMATED; also draws the shot
+        // beam/charge effect and widens the render bounding box so the beam isn't culled.
+        event.registerBlockEntityRenderer(ModBlockEntities.RAILGUN_BE.get(), context -> new RailgunBlockEntityRenderer());
+        event.registerBlockEntityRenderer(ModBlockEntities.RECEIVER_BE.get(), ReceiverBlockEntityRenderer::new);
+        // Capacitor: static model, but the fins glow (emissive) while a connected
+        // receiver is charging, so it uses a custom renderer instead of plain GeoBlockRenderer.
+        event.registerBlockEntityRenderer(ModBlockEntities.CAPACITOR_BE.get(), BaseCapacitorBlockEntityRenderer::new);
+        // Infused capacitor: same as the plain capacitor, plus the "emmisive" rim bone always
+        // keeps a light glow (never dark, brighter while charging).
+        event.registerBlockEntityRenderer(ModBlockEntities.INFUSED_CAPACITOR_BE.get(), InfusedCapacitorBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.SYNAPTIC_CAPACITOR_BE.get(), SynapticCapacitorBlockEntityRenderer::new);
+        // Extender: rotates to FACING and picks the straight/corner bone set from CORNER.
+        event.registerBlockEntityRenderer(ModBlockEntities.EXTENDER_BE.get(), CollectorExtenderBlockEntityRenderer::new);
+        // Assembler: geo/assembler.geo.json; furnace-style FACING rotation, glowing result
+        // window while crafting, item icons rendered on the 8 input slots + window slot.
+        event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_ASSEMBLER.get(), FluxiteAssemblerBlockEntityRenderer::new);
+        // Transformer: geo/transformer.geo.json, rotated so the model-south terminal-plate/frame
+        // back presses against the connected structure while model-north points along FACING.
+        event.registerBlockEntityRenderer(ModBlockEntities.TRANSFORMER_BE.get(), TransformerBlockEntityRenderer::new);
+        // Solar generator: static geo model renders in-world; the block model is only for particles.
+        event.registerBlockEntityRenderer(ModBlockEntities.SOLAR_GENERATOR.get(), context -> new GeoBlockRenderer<>(new SolarGeneratorModel()));
+        // Generator: animated piston model ticking via setCustomAnimations while burning.
+        event.registerBlockEntityRenderer(ModBlockEntities.GENERATOR.get(), context -> new GeoBlockRenderer<>(new GeneratorModel()));
+        // Cable: static geo model + emissive red/blue collar tint by face mode.
+        event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_CABLE.get(), FluxiteCableBlockEntityRenderer::new);
+        // Battery: static geo model + emissive face plates + UV-shifting charge bar.
+        event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_BATTERY.get(), FluxiteBatteryBlockEntityRenderer::new);
+        // Lamp: static geo model; the 14x14x14 cube re-drawn emissive full-bright.
+        event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_LAMP_BE.get(), FluxiteLampBlockEntityRenderer::new);
+
+        // Infusion Bridge (reactor refueling) - only touches its classes with DE installed.
+        if (net.neoforged.fml.ModList.get().isLoaded("draconicevolution")) {
+            event.registerBlockEntityRenderer(
+                    com.fluxite.compat.draconicevolution.DraconicEvolutionCompat.INFUSION_BRIDGE_BE.get(),
+                    InfusionBridgeBlockEntityRenderer::new);
+        }
+    }
+}

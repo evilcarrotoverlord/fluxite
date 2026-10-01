@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "minecraft:echo_shard" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "minecraft:redstone" },
+    { "item": "minecraft:netherite_ingot" },
+    { "item": "minecraft:ender_pearl" },
+    { "item": "minecraft:netherite_ingot" },
+    { "item": "minecraft:redstone" },
+    { "item": "fluxite:fluxite_plate" }
+  ],
+  "result": {
+    "id": "fluxite:fluxite_plate_infused",
+    "count": 2
+  }
+}

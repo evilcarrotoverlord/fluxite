@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "dpd",
+    "prp",
+    "prp"
+  ],
+  "key": {
+    "d": { "item": "minecraft:diamond" },
+    "p": { "item": "fluxite:fluxite_plate" },
+    "r": { "item": "minecraft:redstone_block" }
+  },
+  "result": {
+    "id": "fluxite:fe_storage_upgrade_t1",
+    "count": 1
+  }
+}

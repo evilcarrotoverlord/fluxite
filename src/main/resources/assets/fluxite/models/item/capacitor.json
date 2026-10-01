@@ -1,0 +1,6 @@
+{
+  "parent": "builtin/entity",
+  "textures": {
+    "particle": "fluxite:block/fluxite_break"
+  }
+}
