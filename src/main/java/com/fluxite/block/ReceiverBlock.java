@@ -1,7 +1,6 @@
 package com.fluxite.block;
 
 import com.fluxite.menu.ReceiverMenu;
-import com.fluxite.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;

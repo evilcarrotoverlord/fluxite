@@ -1,18 +1,14 @@
 package com.fluxite.client.model;
 
-import com.fluxite.FluxiteMod;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.util.SunPosition;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector3f;
 import software.bernie.geckolib.animation.AnimationState;
-import software.bernie.geckolib.model.DefaultedBlockGeoModel;
 
 /** One combined model for the whole railgun - base, head and rails (bone2/bone3) - in a single
  *  skeleton. The head is just a bone authored at its real pivot, so aiming it is one setRotX/setRotY
  *  per frame and GeckoLib composes the parent chain itself. */
-public class RailgunModel extends DefaultedBlockGeoModel<RailgunBlockEntity> {
+public class RailgunModel extends FluxiteBlockGeoModel<RailgunBlockEntity> {
 
     private static final String HEAD_BONE = "railgun head";
 
@@ -25,27 +21,8 @@ public class RailgunModel extends DefaultedBlockGeoModel<RailgunBlockEntity> {
      *  frame hitch) can never teleport - or "clip" - the head to its stock north pose. */
     private static final float MAX_FRAME_EASE = 0.08F;
 
-    // Hoisted: the texture never changes, so the RenderType is rebuilt once, not per frame.
-    private static final RenderType RENDER_TYPE = RenderType.entityCutoutNoCull(
-            ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png"));
-
     public RailgunModel() {
-        super(ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "railgun"));
-    }
-
-    @Override
-    public ResourceLocation getModelResource(RailgunBlockEntity object) {
-        return ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "geo/railgun.geo.json");
-    }
-
-    @Override
-    public ResourceLocation getTextureResource(RailgunBlockEntity object) {
-        return ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png");
-    }
-
-    @Override
-    public RenderType getRenderType(RailgunBlockEntity animatable, ResourceLocation texture) {
-        return RENDER_TYPE;
+        super("railgun", "geo/railgun.geo.json", CUTOUT);
     }
 
     /** Aims the railgun_head bone (and bone2/bone3, parented to it) at the sun by setting the

@@ -7,12 +7,11 @@ import com.fluxite.item.StorageUpgradeItem;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.ItemStackHandler;
 
 /** Backs the Assembler's 12 slots: 0-7 inputs (one ingredient each, like a crafting grid),
  *  8 output (written only by the block entity's craft()), 9 battery (one StorageUpgradeItem),
  *  10-11 upgrades (SpeedUpgradeItem and/or EfficiencyUpgradeItem). */
-public class AssemblerItemHandler extends ItemStackHandler {
+public class AssemblerItemHandler extends FixedSizeStackHandler {
 
     private final FluxiteAssemblerBlockEntity be;
 
@@ -52,17 +51,13 @@ public class AssemblerItemHandler extends ItemStackHandler {
         return false;
     }
 
-    /** ItemStackHandler#deserializeNBT resizes itself from the saved "Size" tag, so data from
-     *  a build with fewer slots (e.g. before the battery slot existed) silently shrinks this
-     *  handler and leaves later slots out of range. Force the expected size after every load. */
+    /** The slot-count guard lives in {@link FixedSizeStackHandler}; the loading flag still has to
+     *  wrap it so the resize doesn't fire a sync for every block in a reloaded chunk. */
     @Override
     public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
         loading = true;
         try {
             super.deserializeNBT(provider, nbt);
-            if (getSlots() != FluxiteAssemblerBlockEntity.SLOT_COUNT) {
-                setSize(FluxiteAssemblerBlockEntity.SLOT_COUNT);
-            }
         } finally {
             loading = false;
         }

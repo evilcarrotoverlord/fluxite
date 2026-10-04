@@ -12,7 +12,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.util.Mth;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 /** Assembler GUI. The slot grid must match FluxiteAssemblerMenu's; chrome comes from the shared
@@ -28,7 +27,6 @@ public class FluxiteAssemblerScreen extends FluxiteScreen<FluxiteAssemblerMenu> 
     private static final int ENERGY_BAR_X = 8;
     private static final int ENERGY_BAR_Y = 30;
     private static final int ENERGY_BAR_WIDTH = 100;
-    private static final int ENERGY_BAR_HEIGHT = 7;
 
     /** Vertical craft-time progress bar, drawn with drawVerticalProgressBar's ROTATION BASE
      *  (x/y is the base, NOT the top-left): the -90deg transform renders the visible bar's
@@ -53,9 +51,6 @@ public class FluxiteAssemblerScreen extends FluxiteScreen<FluxiteAssemblerMenu> 
     };
 
     private boolean popupOpen = false;
-
-    private boolean dragging;
-    private double dragOffX, dragOffY;
 
     public FluxiteAssemblerScreen(FluxiteAssemblerMenu menu, Inventory playerInv, Component title) {
         super(menu, playerInv, title);
@@ -90,28 +85,10 @@ public class FluxiteAssemblerScreen extends FluxiteScreen<FluxiteAssemblerMenu> 
             return true;
         }
         if (button == 0 && !popupOpen && AdvancedModularMachineScreen.inTitleBar(mouseX, mouseY, leftPos, topPos, imageWidth)) {
-            dragging = true;
-            dragOffX = mouseX - leftPos;
-            dragOffY = mouseY - topPos;
+            beginTitleBarDrag(mouseX, mouseY);
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
-    }
-
-    @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        dragging = false;
-        return super.mouseReleased(mouseX, mouseY, button);
-    }
-
-    @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
-        if (dragging) {
-            leftPos = Mth.clamp((int) (mouseX - dragOffX), 0, Math.max(0, width - imageWidth));
-            topPos = Mth.clamp((int) (mouseY - dragOffY), 0, Math.max(0, height - imageHeight));
-            return true;
-        }
-        return super.mouseDragged(mouseX, mouseY, button, dx, dy);
     }
 
     @Override

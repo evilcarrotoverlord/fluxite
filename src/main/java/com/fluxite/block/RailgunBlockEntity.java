@@ -70,6 +70,10 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
 
     private int fireCooldown = 0;
 
+    /** Cached line-of-sight result to avoid repeated raycasts. */
+    private Boolean cachedLosResult;
+    private long cachedLosTick = -1L;
+
     // Client-only cosmetic timers, never persisted or synced via the update tag.
     public static final int FIRE_EFFECT_DURATION_TICKS = 10;
 
@@ -153,8 +157,17 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
      *  (RailgunModel#setCustomAnimations). */
     public boolean hasLineOfSightToSun() {
         if (!isValidLocation()) return false;
+        long tick = level.getGameTime();
+        if (tick == cachedLosTick && cachedLosResult != null) {
+            return cachedLosResult;
+        }
+
         Vector3f sunDir = SunPosition.direction(level.getTimeOfDay(1.0F));
-        if (sunDir.y <= 0.0F) return false;
+        if (sunDir.y <= 0.0F) {
+            cachedLosResult = false;
+            cachedLosTick = tick;
+            return false;
+        }
         Vec3 start = new Vec3(
                 worldPosition.getX() + 0.5D,
                 worldPosition.getY() + HEAD_PIVOT_Y,
@@ -163,8 +176,17 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
                 sunDir.x * SunPosition.SUN_DISTANCE,
                 sunDir.y * SunPosition.SUN_DISTANCE,
                 sunDir.z * SunPosition.SUN_DISTANCE);
-        return level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER,
+        boolean result = level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, CollisionContext.empty())).getType() == HitResult.Type.MISS;
+        cachedLosResult = result;
+        cachedLosTick = tick;
+        return result;
+    }
+
+    /** Invalidate cached LOS when neighbor blocks change. */
+    public void invalidateLosCache() {
+        cachedLosResult = null;
+        cachedLosTick = -1L;
     }
 
     /** Sweeps every living entity along the fired beam (same ray start and direction the visuals
@@ -196,6 +218,70 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
 
     public boolean hasTarget() {
         return targetFace >= 0 && targetPixel >= 0;
+    }
+
+    /** Aims this railgun at a sphere pixel on behalf of {@code actor}, applying the exact rules
+     *  the GUI's pixel click uses: "one unfinished pixel per player until it's completed", frame
+     *  mode restricted to the actor's own sail-complete pixels, and pixels someone else is
+     *  actively building are refused. Shared by {@code ServerPayloadHandler.handleShootSail} and
+     *  the CC:Tweaked peripheral so the two can never disagree.
+     *  Returns null on success, or the reason it was rejected. */
+    public static String tryTargetPixel(ServerLevel level, RailgunBlockEntity railgun, UUID actor,
+                                        int face, int pixelIdx) {
+        if (face < 0 || face >= 6) return "face must be 1-6";
+        DysonSphereSavedData data = DysonSphereSavedData.get(level);
+        if (pixelIdx < 0 || pixelIdx >= data.grid[face].length) return "pixel index out of range";
+        if (data.isPixelLockedByMove(face, pixelIdx)) return "pixel is being moved";
+        SpherePixel pixel = data.grid[face][pixelIdx];
+        if (railgun.frameMode) {
+            if (pixel.owner == null || !pixel.owner.equals(actor)
+                    || pixel.sailCount < DysonConfig.sailsPerPixel()
+                    || pixel.frameCount >= DysonConfig.framesPerPixel()) {
+                return "frame mode needs your own sail-complete pixel with frame room";
+            }
+        } else if (pixel.sailCount >= DysonConfig.sailsPerPixel()) {
+            return "pixel is already full";
+        }
+
+        PlayerNetworkData pData = data.playerData(actor);
+        // Sail mode keeps the strict "one unfinished pixel at a time" rule: a leftover target
+        // that's still filling can't be redirected. Frame mode skips the lock entirely, so a
+        // stale sail target can't block picking a frame target - any valid frame pixel wins.
+        if (!railgun.frameMode && pData.hasActiveTarget()) {
+            SpherePixel current = data.grid[pData.targetFace][pData.targetPixel];
+            boolean finished = current.sailCount >= DysonConfig.sailsPerPixel();
+            if (finished) {
+                pData.clearTarget();
+            } else if (pData.targetFace != face || pData.targetPixel != pixelIdx) {
+                return "you already have an unfinished pixel targeted";
+            }
+        }
+
+        if (pixel.owner != null && !pixel.owner.equals(actor) && pixel.sailCount > 0) {
+            return "another player is building this pixel";
+        }
+
+        if (railgun.frameMode) {
+            // Frame target is tracked separately from the sail target, so sail railguns
+            // finishing their own pixel can never wipe a frame selection (and vice versa).
+            pData.frameTargetFace = face;
+            pData.frameTargetPixel = pixelIdx;
+        } else {
+            pData.targetFace = face;
+            pData.targetPixel = pixelIdx;
+            if (pixel.owner == null) {
+                pixel.owner = actor;
+            }
+        }
+
+        railgun.targetFace = face;
+        railgun.targetPixel = pixelIdx;
+        railgun.setChanged();
+        railgun.syncToClients();
+
+        data.markDirty();
+        data.setDirty();
+        return null;
     }
 
     /** Fires one sail per SHOT_INTERVAL_TICKS into the pixel this railgun is aimed at, while it

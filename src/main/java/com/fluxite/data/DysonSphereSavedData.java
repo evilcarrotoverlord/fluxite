@@ -165,17 +165,8 @@ public class DysonSphereSavedData extends SavedData {
      *  generation-per-tick are derived from this so a complete cell produces/stores up to ~2.8x. */
     public double effectiveSails(UUID owner) {
         if (owner == null) return 0.0;
-        int sailsPerPixel = DysonConfig.sailsPerPixel();
-        int framesPerPixel = Math.max(1, DysonConfig.framesPerPixel());
-        double total = 0.0;
-        for (int face = 0; face < grid.length; face++) {
-            SpherePixel[] facePixels = grid[face];
-            for (int index = 0; index < facePixels.length; index++) {
-                total += contributionFor(facePixels, gridSize, index, facePixels[index],
-                        owner, sailsPerPixel, framesPerPixel);
-            }
-        }
-        return total;
+        Map<UUID, Double> all = effectiveSailsAll();
+        return all.getOrDefault(owner, 0.0);
     }
 
     /** Batched variant: one grid pass accumulating every owner's effective sails. Used by

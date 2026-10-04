@@ -1,16 +1,13 @@
 package com.fluxite.energy;
 
-import com.fluxite.block.GeneratorBlockEntity;
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import com.fluxite.block.BaseGeneratorBlockEntity;
 
-/** FE capability for the Generator: extract-only - it exports energy and never takes a charge
- *  from outside, so receiveEnergy is a no-op. */
-public class GeneratorEnergyStorage implements IEnergyStorage {
+/** Output-only view of a generator's buffer, shared by the fuel and solar generators (both are
+ *  {@link BaseGeneratorBlockEntity}s that fill their own buffer and never accept FE). */
+public class GeneratorEnergyStorage extends BaseEnergyStorage {
 
-    private final GeneratorBlockEntity be;
-
-    public GeneratorEnergyStorage(GeneratorBlockEntity be) {
-        this.be = be;
+    public GeneratorEnergyStorage(BaseGeneratorBlockEntity be) {
+        super(be::getEnergyStoredLong, be::getMaxEnergyStoredLong, be::setEnergyStoredLong);
     }
 
     @Override
@@ -20,21 +17,11 @@ public class GeneratorEnergyStorage implements IEnergyStorage {
 
     @Override
     public int extractEnergy(int maxExtract, boolean simulate) {
-        long stored = be.getEnergyStoredLong();
+        long stored = getStoredLong();
         long extracted = Math.min(maxExtract, stored);
         if (extracted <= 0) return 0;
-        if (!simulate) be.setEnergyStoredLong(stored - extracted);
+        if (!simulate) setStoredLong(stored - extracted);
         return (int) Math.min(extracted, Integer.MAX_VALUE);
-    }
-
-    @Override
-    public int getEnergyStored() {
-        return (int) Math.min(be.getEnergyStoredLong(), Integer.MAX_VALUE);
-    }
-
-    @Override
-    public int getMaxEnergyStored() {
-        return (int) Math.min(be.getMaxEnergyStoredLong(), Integer.MAX_VALUE);
     }
 
     @Override

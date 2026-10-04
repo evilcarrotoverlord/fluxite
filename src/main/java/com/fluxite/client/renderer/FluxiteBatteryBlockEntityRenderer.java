@@ -1,6 +1,5 @@
 package com.fluxite.client.renderer;
 
-import com.fluxite.FluxiteMod;
 import com.fluxite.block.BatteryFaceMode;
 import com.fluxite.block.FluxiteBatteryBlockEntity;
 import com.fluxite.client.model.FluxiteBatteryModel;
@@ -10,7 +9,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.object.GeoCube;
@@ -26,15 +24,11 @@ import software.bernie.geckolib.renderer.GeoBlockRenderer;
  *  16 (empty) -> 32 (full). All other cubes of those bones render through the normal pass. */
 public class FluxiteBatteryBlockEntityRenderer extends GeoBlockRenderer<FluxiteBatteryBlockEntity> {
 
-    private static final int FULL_BRIGHT = 15728880;
-    private static final ResourceLocation TEXTURE =
-            ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png");
-
     private static final int COLOR_PUSH = 0xA9C3E8;   // muted blue - exports through this face
     private static final int COLOR_PULL = 0xE8B0A9;   // muted red - imports through this face
 
     // Hoisted: the plate pass' RenderType is rebuilt once, not per frame per bone.
-    private static final RenderType SOLID = RenderType.entitySolid(TEXTURE);
+    private static final RenderType SOLID = RenderType.entitySolid(RenderSupport.ATLAS);
 
     private static final int[] TIER_COLORS = {
             0x158528, // Tier 1: green
@@ -68,7 +62,7 @@ public class FluxiteBatteryBlockEntityRenderer extends GeoBlockRenderer<FluxiteB
             // never looks see-through, tinted by its face mode and keeping its authored UVs. Only
             // the 1.6-size glass corners (above) stay translucent.
             super.renderRecursively(poseStack, animatable, bone, SOLID, bufferSource,
-                    bufferSource.getBuffer(SOLID), isReRender, partialTick, FULL_BRIGHT, packedOverlay,
+                    bufferSource.getBuffer(SOLID), isReRender, partialTick, RenderSupport.FULL_BRIGHT, packedOverlay,
                     0xFF000000 | tint);
             return;
         }

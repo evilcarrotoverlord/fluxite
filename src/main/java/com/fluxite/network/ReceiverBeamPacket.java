@@ -9,9 +9,12 @@ import net.minecraft.resources.ResourceLocation;
 
 /** S2C cosmetic sync: a receiver's sun-beam turned on/off, broadcast like the railgun fire
  *  effect so the beam is visible from as far away (no need for the block entity to be loaded).
- *  Carries the transfer rate so the sky pass can size the beam without the tile entity, and the
- *  beam colour (0xRRGGBB) so it matches the owner's Dyson-sphere colour on screen. */
-public record ReceiverBeamPacket(BlockPos pos, boolean charging, long transferRatePerTick, int color) implements CustomPacketPayload {
+ *  Carries the energy actually flowing in from the owner's Dyson network last tick
+ *  ({@code ReceiverBlockEntity#lastChargedPerTick}) so the sky pass can size the beam by how much
+ *  power is really going through it, without the tile entity. Deliberately NOT the structure's
+ *  transfer-rate ceiling, which is a fixed number derived from transformer/ring counts and never
+ *  reflects real throughput. The beam colour (0xRRGGBB) matches the owner's Dyson-sphere colour. */
+public record ReceiverBeamPacket(BlockPos pos, boolean charging, long throughputPerTick, int color) implements CustomPacketPayload {
     public static final Type<ReceiverBeamPacket> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "receiver_beam"));
 
@@ -27,7 +30,7 @@ public record ReceiverBeamPacket(BlockPos pos, boolean charging, long transferRa
     public void write(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
         buf.writeBoolean(charging);
-        buf.writeVarLong(transferRatePerTick);
+        buf.writeVarLong(throughputPerTick);
         buf.writeInt(color);
     }
 

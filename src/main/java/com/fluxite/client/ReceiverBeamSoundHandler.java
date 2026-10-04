@@ -29,10 +29,12 @@ public final class ReceiverBeamSoundHandler {
     private ReceiverBeamSoundHandler() {}
 
     /** Called once per rendered receiver per frame. Starts the hum loop when the receiver
-     *  starts charging and stops it when charging ends. */
+     *  starts charging and stops it when charging ends. Uses SunBeamClientState (packet-driven)
+     *  so the sound starts immediately when the beam packet arrives, not waiting for BE sync. */
     public static void tick(ReceiverBlockEntity receiver) {
         BlockPos pos = receiver.getBlockPos();
-        boolean charging = receiver.charging;
+        // Use packet-driven state from SunBeamClientState for immediate sync, fall back to BE field
+        boolean charging = SunBeamClientState.receiverBeams().containsKey(pos.immutable()) || receiver.charging;
         boolean playing = ACTIVE.containsKey(pos);
 
         if (charging && !playing) {
@@ -53,8 +55,11 @@ public final class ReceiverBeamSoundHandler {
         Iterator<Map.Entry<BlockPos, SoundInstance>> it = ACTIVE.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<BlockPos, SoundInstance> entry = it.next();
-            if (Minecraft.getInstance().level == null
-                    || Minecraft.getInstance().level.getBlockEntity(entry.getKey()) == null) {
+            // Check both packet state and BE existence
+            boolean stillCharging = SunBeamClientState.receiverBeams().containsKey(entry.getKey().immutable());
+            boolean beExists = Minecraft.getInstance().level != null
+                    && Minecraft.getInstance().level.getBlockEntity(entry.getKey()) != null;
+            if (!stillCharging && !beExists) {
                 Minecraft.getInstance().getSoundManager().stop(entry.getValue());
                 it.remove();
             }

@@ -218,13 +218,6 @@ public final class CubeGrid {
         return crossFace[(face * area + index) * 4 + edge];
     }
 
-    /** The packed ids of every cell adjacent to (face, index): in-plane, same-face neighbours plus
-     *  the single cell across a touched cube edge when the cell sits on that edge. Returned ids are
-     *  packed like {@link #cellId cellId(gridSize, face, index)}. */
-    public int[] neighborsOf(int face, int index) {
-        return neighbors[cellId(gridSize, face, index)];
-    }
-
     /** All cells reachable from {@code src} by stepping through unoccupied cells ({@code free}
      *  fails on walls / the destination cannot cross them). The source itself is never returned.
      *  Returned ids are packed like {@link #cellId cellId(gridSize, face, index)}. */
@@ -252,26 +245,7 @@ public final class CubeGrid {
     /** True when {@code dst} is reachable from {@code src} through unoccupied cells only. */
     public boolean isReachable(int srcFace, int srcIndex, int dstFace, int dstIndex,
                                BiPredicate<Integer, Integer> free) {
-        int area = gridSize * gridSize;
-        int src = cellId(gridSize, srcFace, srcIndex);
-        int dst = cellId(gridSize, dstFace, dstIndex);
-        if (src == dst) return true;
-        if (!free.test(dstFace, dstIndex)) return false;
-        Set<Integer> visited = new HashSet<>();
-        Deque<Integer> queue = new ArrayDeque<>();
-        visited.add(src);
-        queue.add(src);
-        while (!queue.isEmpty()) {
-            int id = queue.poll();
-            for (int nb : neighbors[id]) {
-                if (!visited.add(nb)) continue;
-                int f = nb / area, i = nb % area;
-                if (!free.test(f, i)) continue;
-                if (nb == dst) return true;
-                queue.add(nb);
-            }
-        }
-        return false;
+        return path(srcFace, srcIndex, dstFace, dstIndex, free) != null;
     }
 
     /** The shortest cell-by-cell route from src to dst that never steps on an occupied pixel, or

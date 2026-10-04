@@ -1,6 +1,8 @@
 package com.fluxite.menu;
 
 import com.fluxite.block.BaseGeneratorBlockEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -9,7 +11,10 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.ItemStackHandler;
+
+
 
 public abstract class BaseGeneratorMenu extends AbstractContainerMenu {
 
@@ -40,6 +45,17 @@ public abstract class BaseGeneratorMenu extends AbstractContainerMenu {
     protected abstract void addMachineSlots();
     protected abstract int getMachineSlotCount();
     protected abstract Block getBlock();
+
+    protected static <T extends BaseGeneratorBlockEntity, M extends BaseGeneratorMenu> M fromNetwork(
+            int windowId, Inventory playerInv, RegistryFriendlyByteBuf buf,
+            Class<T> beClass, TriFunction<Integer, Inventory, T, M> factory) {
+        BlockPos pos = buf.readBlockPos();
+        BlockEntity be = playerInv.player.level().getBlockEntity(pos);
+        if (!beClass.isInstance(be)) {
+            throw new IllegalStateException("No " + beClass.getSimpleName() + " block entity at " + pos);
+        }
+        return factory.apply(windowId, playerInv, beClass.cast(be));
+    }
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {

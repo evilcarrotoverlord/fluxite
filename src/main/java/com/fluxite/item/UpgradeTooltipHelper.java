@@ -1,7 +1,6 @@
 package com.fluxite.item;
 
 import com.fluxite.client.FluxiteAssemblerScreen;
-import com.fluxite.menu.ReceiverScreen;
 import net.minecraft.client.Minecraft;
 
 /** Provides machine-specific tooltip lines for upgrade items, so the tooltip changes based on

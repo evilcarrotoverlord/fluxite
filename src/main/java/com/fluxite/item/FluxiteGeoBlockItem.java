@@ -1,6 +1,5 @@
 package com.fluxite.item;
 
-import com.fluxite.client.model.FluxiteItemGeoModel;
 import com.fluxite.client.renderer.FluxiteGeoBlockItemRenderer;
 import com.fluxite.energy.FeFormat;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
@@ -85,6 +84,9 @@ public class FluxiteGeoBlockItem extends BlockItem implements GeoItem {
             tooltip.add(Component.literal("Base capacity: " + FeFormat.format(com.fluxite.block.InfusedCapacitorBlockEntity.BASE_CAPACITY) + " FE"));
         } else if (block instanceof com.fluxite.block.BaseCapacitorBlock) {
             tooltip.add(Component.literal("Base capacity: " + FeFormat.format(com.fluxite.block.BaseCapacitorBlockEntity.BASE_CAPACITY) + " FE"));
+        } else if (block instanceof com.fluxite.block.TransformerBlock) {
+            tooltip.add(Component.literal("Adds 20M RF/t base transfer rate"));
+            tooltip.add(Component.literal("Used to extract energy from the reciever multistructure"));
         }
     }
 

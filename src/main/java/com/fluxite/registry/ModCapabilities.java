@@ -6,6 +6,10 @@ import com.fluxite.block.FluxiteAssemblerBlockEntity;
 import com.fluxite.energy.AbilityCoreEnergyStorage;
 import com.fluxite.energy.BatteryItemEnergyStorage;
 import com.fluxite.energy.IEnergyStorageLong;
+import com.fluxite.compat.curios.FluxiteCuriosCompat;
+import com.fluxite.compat.computercraft.ComputerCraftCompat;
+import com.fluxite.compat.draconicevolution.DraconicEvolutionCompat;
+import com.fluxite.block.TransformerBlock;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -128,19 +132,20 @@ public final class ModCapabilities {
 
         // Only touches Curios API classes when Curios is loaded.
         if (ModList.get().isLoaded("curios")) {
-            com.fluxite.compat.curios.FluxiteCuriosCompat.registerCapability(event);
+            FluxiteCuriosCompat.registerCapability(event);
         }
 
         // ─── Railgun (merged in from the standalone "fluxiterg" addon) ────────
-        // The receiver/capacitor expose no energy capability: only the transformer can pull
-        // power out of a receiver structure. FACING points at the capacitor (the connection
-        // fills that cell, so no cable can reach it); the cable hooks in on the opposite
-        // face - the glass/model-north side - where exported energy is pushed out.
+        // The transformer pulls power out of a receiver structure; the receiver additionally
+        // exports on its own faces (see its BLOCK registration above). Capacitors expose no energy
+        // capability at all. FACING points at the capacitor (the connection fills that cell, so no
+        // cable can reach it); the cable hooks in on the opposite face - the glass/model-north
+        // side - where exported energy is pushed out.
         event.registerBlockEntity(
                 Capabilities.EnergyStorage.BLOCK,
                 ModBlockEntities.TRANSFORMER_BE.get(),
                 (be, side) -> side == null
-                        || side == be.getBlockState().getValue(com.fluxite.block.TransformerBlock.FACING).getOpposite()
+                        || side == be.getBlockState().getValue(TransformerBlock.FACING).getOpposite()
                         ? be : null
         );
         // The long readout capability is exposed on every side of the structure blocks (not
@@ -153,6 +158,14 @@ public final class ModCapabilities {
         );
         event.registerBlockEntity(
                 ENERGY_STORAGE_LONG,
+                ModBlockEntities.RECEIVER_BE.get(),
+                (be, side) -> be
+        );
+        // The receiver also exports straight into the world: a cable or machine attached to the
+        // receiver block itself draws power with no transformer in between, hard-capped per tick
+        // at ReceiverBlockEntity#DIRECT_OUTPUT_PER_TICK on its own separate budget. Output only.
+        event.registerBlockEntity(
+                Capabilities.EnergyStorage.BLOCK,
                 ModBlockEntities.RECEIVER_BE.get(),
                 (be, side) -> be
         );
@@ -179,7 +192,15 @@ public final class ModCapabilities {
 
         // Infusion Bridge east/west facades - only touches DE classes with DE installed.
         if (ModList.get().isLoaded("draconicevolution")) {
-            com.fluxite.compat.draconicevolution.DraconicEvolutionCompat.registerCapabilities(event);
+            DraconicEvolutionCompat.registerCapabilities(event);
+        }
+
+        // Railgun + receiver peripherals for CC:Tweaked - only touches CC classes with CC installed.
+        // CC:Tweaked's mod id is "computercraft", not "cc_tweaked": with the wrong id this guard is
+        // always false, no peripheral is registered, and CC falls back to its GenericPeripheralProvider,
+        // which names itself after the block and exposes only the BE's energy + inventory.
+        if (ModList.get().isLoaded("computercraft")) {
+            ComputerCraftCompat.registerCapabilities(event);
         }
     }
 }

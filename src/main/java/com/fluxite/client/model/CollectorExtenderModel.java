@@ -1,20 +1,20 @@
 package com.fluxite.client.model;
 
-import com.fluxite.FluxiteMod;
 import com.fluxite.block.CollectorExtenderBlock;
 import com.fluxite.block.CollectorExtenderBlockEntity;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.animation.AnimationState;
-import software.bernie.geckolib.model.DefaultedBlockGeoModel;
 
 /**
- * collector_extender.geo.json carries two authored orientations: the "collector extender s-w"
- * bone set (straight sides) and the "collector extender w" bone set (corners).
+ * collector_extender.geo.json carries two authored piece shapes, identified by which faces
+ * their connector bumps sit on:
+ * "collector extender s-w" has connectors on the north and south faces (mirrored east/west
+ * arms), so it is the straight piece and it joins a ring edge by reaching north and south.
+ * "collector extender w" has connectors on the north and west faces (an L of east/south arms),
+ * so it is the corner piece and it joins a north neighbour to a west neighbour.
  * setCustomAnimations hides the inactive set based on the block's corner state; yaw rotation
  * is done by the renderer.
  */
-public class CollectorExtenderModel extends DefaultedBlockGeoModel<CollectorExtenderBlockEntity> {
+public class CollectorExtenderModel extends FluxiteBlockGeoModel<CollectorExtenderBlockEntity> {
 
     private static final String[] STRAIGHT_BONES = {
             "collector extender s-w", "connectors", "outer ring", "middle ring", "inner ring"
@@ -23,27 +23,8 @@ public class CollectorExtenderModel extends DefaultedBlockGeoModel<CollectorExte
             "collector extender w", "connectors2", "outer_ring2", "middle_ring2", "inner_ring2"
     };
 
-    // Hoisted: the texture never changes, so the RenderType is rebuilt once, not per frame.
-    private static final RenderType RENDER_TYPE = RenderType.entityCutoutNoCull(
-            ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png"));
-
     public CollectorExtenderModel() {
-        super(ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "collector_extender"));
-    }
-
-    @Override
-    public ResourceLocation getModelResource(CollectorExtenderBlockEntity object) {
-        return ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "geo/collector_extender.geo.json");
-    }
-
-    @Override
-    public ResourceLocation getTextureResource(CollectorExtenderBlockEntity object) {
-        return ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png");
-    }
-
-    @Override
-    public RenderType getRenderType(CollectorExtenderBlockEntity animatable, ResourceLocation texture) {
-        return RENDER_TYPE;
+        super("collector_extender", "geo/collector_extender.geo.json", CUTOUT);
     }
 
     @Override

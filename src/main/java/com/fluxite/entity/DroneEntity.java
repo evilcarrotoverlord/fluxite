@@ -1,5 +1,7 @@
 package com.fluxite.entity;
 
+import com.fluxite.item.ResistorNodeItem;
+
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -187,9 +189,9 @@ public class DroneEntity extends Entity {
     private float computeDamage(LivingEntity target) {
         float damage = (float) (BASE_DAMAGE * damageMultiplier);
         if (target instanceof Player targetPlayer) {
-            int resistorTier = com.fluxite.item.ResistorNodeItem.findTier(targetPlayer);
+            int resistorTier = ResistorNodeItem.findTier(targetPlayer);
             if (resistorTier != -1) {
-                damage *= (1.0F - com.fluxite.item.ResistorNodeItem.DRONE_REDUCTION[resistorTier]);
+                damage *= (1.0F - ResistorNodeItem.DRONE_REDUCTION[resistorTier]);
             }
         }
         return damage;

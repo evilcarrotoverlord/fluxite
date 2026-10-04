@@ -1,14 +1,10 @@
 package com.fluxite.client.model;
 
-import com.fluxite.FluxiteMod;
 import com.fluxite.block.CableFaceMode;
 import com.fluxite.block.FluxiteCableBlock;
 import com.fluxite.block.FluxiteCableBlockEntity;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.animation.AnimationState;
-import software.bernie.geckolib.model.DefaultedBlockGeoModel;
 
 /** Cable model (geo/cable.geo.json). Each strut is a pair of bones: the physical arm ("bottom",
  *  "top", "north", "south", "east", "west") and its bright indicator collar ("main5", "main4",
@@ -18,7 +14,7 @@ import software.bernie.geckolib.model.DefaultedBlockGeoModel;
  *  nothing can exchange energy in that direction. The centre bones ("middle", "main7") stay
  *  visible always. The "hitboxes" bone (a Blockbench-generated group of transparent proxy
  *  cubes added around the block) is a collision-model artifact and is always hidden. */
-public class FluxiteCableModel extends DefaultedBlockGeoModel<FluxiteCableBlockEntity> {
+public class FluxiteCableModel extends FluxiteBlockGeoModel<FluxiteCableBlockEntity> {
 
     /** Direction -> arm bone name (direct mapping, see class javadoc). */
     private static final String[] ARM_BONES = {
@@ -32,29 +28,10 @@ public class FluxiteCableModel extends DefaultedBlockGeoModel<FluxiteCableBlockE
             Direction.UP, Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST
     };
 
-    // Hoisted: the texture never changes, so the RenderType is rebuilt once instead of once per
-    // frame per cable. Translucent instead of geckolib's default entityCutoutNoCull so the
-    // glass/middle texels of fluxiteblock.png render see-through like the generator/battery models.
-    private static final RenderType RENDER_TYPE = RenderType.entityTranslucent(
-            ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png"));
-
+    // Translucent instead of geckolib's default entityCutoutNoCull so the glass/middle texels of
+    // fluxiteblock.png render see-through like the generator/battery models.
     public FluxiteCableModel() {
-        super(ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "fluxite_cable"));
-    }
-
-    @Override
-    public ResourceLocation getModelResource(FluxiteCableBlockEntity object) {
-        return ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "geo/cable.geo.json");
-    }
-
-    @Override
-    public ResourceLocation getTextureResource(FluxiteCableBlockEntity object) {
-        return ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png");
-    }
-
-    @Override
-    public RenderType getRenderType(FluxiteCableBlockEntity animatable, ResourceLocation texture) {
-        return RENDER_TYPE;
+        super("fluxite_cable", "geo/cable.geo.json", TRANSLUCENT);
     }
 
     @Override

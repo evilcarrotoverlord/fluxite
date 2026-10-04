@@ -21,7 +21,7 @@ public class FluxiteLampBlockEntityRenderer extends GlowingBlockEntityRenderer<F
                             int packedLight, int packedOverlay, int renderColor) {
         if (!bone.getName().equals(GLOW_BONE)) return;
         int glowColor = 0xFFFFFFFF;
-        drawBone(poseStack, animatable, bone, EMISSIVE, bufferSource,
-                bufferSource.getBuffer(EMISSIVE), isReRender, partialTick, FULL_BRIGHT, packedOverlay, glowColor);
+        drawBone(poseStack, animatable, bone, RenderSupport.EMISSIVE, bufferSource,
+                bufferSource.getBuffer(RenderSupport.EMISSIVE), isReRender, partialTick, RenderSupport.FULL_BRIGHT, packedOverlay, glowColor);
     }
 }

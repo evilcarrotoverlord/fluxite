@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.state.BlockState;
  *  bone there always keeps a light glow (see InfusedCapacitorBlockEntityRenderer). */
 public class InfusedCapacitorBlockEntity extends BaseCapacitorBlockEntity {
     /** 10x the plain capacitor's own capacity contribution. */
-    public static final long BASE_CAPACITY = 10 * BaseCapacitorBlockEntity.BASE_CAPACITY;
+    public static final long BASE_CAPACITY = 10_000_000_000L;
 
     public InfusedCapacitorBlockEntity(BlockPos pos, BlockState blockState) {
         super(com.fluxite.registry.ModBlockEntities.INFUSED_CAPACITOR_BE.get(), pos, blockState);

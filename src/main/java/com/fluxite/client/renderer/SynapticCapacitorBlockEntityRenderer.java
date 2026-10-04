@@ -11,7 +11,7 @@ import software.bernie.geckolib.cache.object.GeoBone;
 
 public class SynapticCapacitorBlockEntityRenderer extends GlowingBlockEntityRenderer<SynapticCapacitorBlockEntity> {
 
-    private static final RenderType GLASS = RenderType.entityTranslucent(TEXTURE);
+    private static final RenderType GLASS = RenderType.entityTranslucent(RenderSupport.ATLAS);
 
     public SynapticCapacitorBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
         super(new CapacitorModel("synaptic_capacitor"));
@@ -35,8 +35,8 @@ public class SynapticCapacitorBlockEntityRenderer extends GlowingBlockEntityRend
         float glow = animatable.clientGlow;
         if (glow <= 0.001f) return;
         int glowColor = ((int) (glow * 255.0F) << 24) | 0xFFFFFF;
-        VertexConsumer shifted = new UVShiftVertexConsumer(bufferSource.getBuffer(EMISSIVE), 0f, GLOW_V_SHIFT);
-        drawBone(poseStack, animatable, bone, EMISSIVE, bufferSource,
-                shifted, isReRender, partialTick, FULL_BRIGHT, packedOverlay, glowColor);
+        VertexConsumer shifted = new UVShiftVertexConsumer(bufferSource.getBuffer(RenderSupport.EMISSIVE), 0f, RenderSupport.V_SHIFT);
+        drawBone(poseStack, animatable, bone, RenderSupport.EMISSIVE, bufferSource,
+                shifted, isReRender, partialTick, RenderSupport.FULL_BRIGHT, packedOverlay, glowColor);
     }
 }

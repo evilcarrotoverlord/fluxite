@@ -79,10 +79,6 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
 
     private final SphereCubeWidget cubeWidget = new SphereCubeWidget();
 
-    // Title-bar dragging (shared chrome, see AdvancedModularMachineScreen)
-    private boolean dragging;
-    private double dragOffX, dragOffY;
-
     // RGB slider state (always visible on the main screen).
     private boolean rgbInit;
     private int pickerChannel = -1;   // slider currently being dragged, -1 = none
@@ -437,9 +433,7 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
         }
 
         if (button == 0 && AdvancedModularMachineScreen.inTitleBar(mouseX, mouseY, leftPos, topPos, imageWidth)) {
-            dragging = true;
-            dragOffX = mouseX - leftPos;
-            dragOffY = mouseY - topPos;
+            beginTitleBarDrag(mouseX, mouseY);
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -498,7 +492,7 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
                 PacketDistributor.sendToServer(new ShootSailPacket(menu.blockEntity.getBlockPos(), face, pixel));
             }
         });
-        dragging = false;
+        endTitleBarDrag();
         return handled || super.mouseReleased(mouseX, mouseY, button);
     }
 
@@ -512,11 +506,6 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
             return true;
         }
         if (cubeWidget.mouseDragged(dx, dy, leftPos + CUBE_CENTER_X, topPos + CUBE_CENTER_Y, CUBE_RADIUS)) {
-            return true;
-        }
-        if (dragging) {
-            leftPos = Mth.clamp((int) (mouseX - dragOffX), 0, Math.max(0, width - imageWidth));
-            topPos = Mth.clamp((int) (mouseY - dragOffY), 0, Math.max(0, height - imageHeight));
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, dx, dy);

@@ -47,8 +47,19 @@ public class TransformerBlockEntity extends BlockEntity implements IEnergyStorag
     public float clientGlow = 0f;
     public float glowLastTime = Float.NaN;
 
+    /** Cached receiver reference - invalidated on structure changes. */
+    @Nullable
+    private ReceiverBlockEntity cachedReceiver;
+    private long cachedReceiverTick = -1L;
+
     public TransformerBlockEntity(BlockPos pos, BlockState blockState) {
         super(ModBlockEntities.TRANSFORMER_BE.get(), pos, blockState);
+    }
+
+    /** Call when neighbor structure changes to force receiver re-discovery. */
+    public void invalidateReceiverCache() {
+        cachedReceiver = null;
+        cachedReceiverTick = -1L;
     }
 
     public void syncToClients() {
@@ -78,8 +89,17 @@ public class TransformerBlockEntity extends BlockEntity implements IEnergyStorag
 
     /** Finds the receiver this transformer is attached to by moving through adjacent
      *  transformers, collector extenders and capacitors; null if not hooked up. */
+    @Nullable
     private ReceiverBlockEntity findReceiver() {
         if (level == null) return null;
+        long tick = level.getGameTime();
+        if (tick == cachedReceiverTick && cachedReceiver != null) {
+            // Verify the cached receiver is still valid (still connected)
+            if (isReceiverStillConnected(cachedReceiver)) {
+                return cachedReceiver;
+            }
+        }
+
         Set<BlockPos> visited = new HashSet<>();
         Queue<BlockPos> queue = new LinkedList<>();
         queue.add(worldPosition);
@@ -92,6 +112,8 @@ public class TransformerBlockEntity extends BlockEntity implements IEnergyStorag
                 if (!visited.add(neighborPos)) continue;
                 var be = level.getBlockEntity(neighborPos);
                 if (be instanceof ReceiverBlockEntity receiver) {
+                    cachedReceiver = receiver;
+                    cachedReceiverTick = tick;
                     return receiver;
                 } else if (be instanceof TransformerBlockEntity
                         || be instanceof CollectorExtenderBlockEntity
@@ -100,7 +122,35 @@ public class TransformerBlockEntity extends BlockEntity implements IEnergyStorag
                 }
             }
         }
+        cachedReceiver = null;
+        cachedReceiverTick = tick;
         return null;
+    }
+
+    /** Checks if the cached receiver is still connected through the structure. */
+    private boolean isReceiverStillConnected(ReceiverBlockEntity receiver) {
+        if (level == null) return false;
+        Set<BlockPos> visited = new HashSet<>();
+        Queue<BlockPos> queue = new LinkedList<>();
+        queue.add(worldPosition);
+        visited.add(worldPosition);
+
+        while (!queue.isEmpty()) {
+            BlockPos current = queue.poll();
+            for (Direction direction : Direction.values()) {
+                BlockPos neighborPos = current.relative(direction);
+                if (!visited.add(neighborPos)) continue;
+                var be = level.getBlockEntity(neighborPos);
+                if (be == receiver) {
+                    return true;
+                } else if (be instanceof TransformerBlockEntity
+                        || be instanceof CollectorExtenderBlockEntity
+                        || be instanceof BaseCapacitorBlockEntity) {
+                    queue.add(neighborPos);
+                }
+            }
+        }
+        return false;
     }
 
     /** Pulls from the attached receiver through its per-tick structure budget. */

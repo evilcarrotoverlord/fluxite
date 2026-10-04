@@ -22,8 +22,8 @@ public class BaseCapacitorBlockEntityRenderer extends GlowingBlockEntityRenderer
         float glow = animatable.clientGlow;
         if (glow <= 0.001f) return;
         int glowColor = ((int) (glow * 255.0F) << 24) | 0xFFFFFF;
-        VertexConsumer shifted = new UVShiftVertexConsumer(bufferSource.getBuffer(EMISSIVE), 0f, GLOW_V_SHIFT);
-        drawBone(poseStack, animatable, bone, EMISSIVE, bufferSource,
-                shifted, isReRender, partialTick, FULL_BRIGHT, packedOverlay, glowColor);
+        VertexConsumer shifted = new UVShiftVertexConsumer(bufferSource.getBuffer(RenderSupport.EMISSIVE), 0f, RenderSupport.V_SHIFT);
+        drawBone(poseStack, animatable, bone, RenderSupport.EMISSIVE, bufferSource,
+                shifted, isReRender, partialTick, RenderSupport.FULL_BRIGHT, packedOverlay, glowColor);
     }
 }

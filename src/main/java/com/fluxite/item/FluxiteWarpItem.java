@@ -1,6 +1,5 @@
 package com.fluxite.item;
 
-import com.fluxite.data.UpgradeTiers;
 import com.fluxite.data.WarpTargetData;
 import com.fluxite.registry.ModDataComponents;
 import net.minecraft.core.BlockPos;

@@ -8,13 +8,10 @@ import com.fluxite.data.PlayerNetworkData;
 import com.fluxite.data.SpherePixel;
 import com.fluxite.registry.ModItems;
 import com.mojang.authlib.GameProfile;
-import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.GameProfileCache;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -70,64 +67,9 @@ public class ServerPayloadHandler {
                 return;
             }
 
-            DysonSphereSavedData data = DysonSphereSavedData.get(level);
-            if (pixelIdx < 0 || pixelIdx >= data.grid[face].length) return;
-            if (data.isPixelLockedByMove(face, pixelIdx)) return; // a sail move owns this pixel for now
-            SpherePixel pixel = data.grid[face][pixelIdx];
-            if (railgun.frameMode) {
-                // Frame mode only accepts the player's own sail-COMPLETE, not-yet-frame-complete
-                // pixels; the client filters them the same way so nothing silently won't fire.
-                if (pixel.owner == null || !pixel.owner.equals(player.getUUID())
-                        || pixel.sailCount < DysonConfig.sailsPerPixel()
-                        || pixel.frameCount >= DysonConfig.framesPerPixel()) {
-                    return;
-                }
-            } else if (pixel.sailCount >= DysonConfig.sailsPerPixel()) {
-                return; // already complete
-            }
-
-            // Also creates the record if this is the player's first railgun use.
-            PlayerNetworkData pData = data.playerData(player.getUUID());
-
-            // Sail mode keeps the strict "one unfinished pixel at a time" rule: a leftover target
-            // that's still filling can't be redirected. Frame mode skips the lock entirely, so a
-            // stale sail target can't block picking a frame target - any valid frame pixel wins.
-            if (!railgun.frameMode && pData.hasActiveTarget()) {
-                SpherePixel current = data.grid[pData.targetFace][pData.targetPixel];
-                boolean finished = current.sailCount >= DysonConfig.sailsPerPixel();
-                if (finished) {
-                    // Finished since we last checked - free to pick something new.
-                    pData.clearTarget();
-                } else if (pData.targetFace != face || pData.targetPixel != pixelIdx) {
-                    // Still has an unfinished pixel elsewhere - must finish it first.
-                    return;
-                }
-            }
-
-            if (pixel.owner != null && !pixel.owner.equals(player.getUUID()) && pixel.sailCount > 0) {
-                return; // someone else is actively building this pixel
-            }
-
-            if (railgun.frameMode) {
-                // Frame target is tracked separately from the sail target, so sail railguns
-                // finishing their own pixel can never wipe a frame selection (and vice versa).
-                pData.frameTargetFace = face;
-                pData.frameTargetPixel = pixelIdx;
-            } else {
-                pData.targetFace = face;
-                pData.targetPixel = pixelIdx;
-                if (pixel.owner == null) {
-                    pixel.owner = player.getUUID();
-                }
-            }
-
-            railgun.targetFace = face;
-            railgun.targetPixel = pixelIdx;
-            railgun.setChanged();
-            railgun.syncToClients();
-
-            data.markDirty();
-            data.setDirty();
+            // Targeting rules live in RailgunBlockEntity.tryTargetPixel so the GUI and the
+            // CC:Tweaked peripheral enforce exactly the same thing.
+            RailgunBlockEntity.tryTargetPixel(level, railgun, player.getUUID(), face, pixelIdx);
         });
     }
 
@@ -154,6 +96,10 @@ public class ServerPayloadHandler {
             // Set isMainReceiver on the new receiver.
             BlockEntity newBe = level.getBlockEntity(payload.pos());
             if (newBe instanceof ReceiverBlockEntity receiver) {
+                // Ensure the receiver belongs to this player so its UI shows their network stats.
+                if (receiver.owner == null) {
+                    receiver.owner = player.getUUID();
+                }
                 receiver.isMainReceiver = true;
                 receiver.setChanged();
                 receiver.syncToClients();

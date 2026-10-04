@@ -6,9 +6,6 @@ import com.fluxite.data.UpgradeTiers;
 import com.fluxite.item.StorageUpgradeItem;
 import com.fluxite.registry.ModDataComponents;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.energy.IEnergyStorage;
-import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +13,7 @@ import java.util.List;
 /** Backs the item form's 2 slots with the stack's BatteryData component (mirrors
  *  AbilityItemStackHandler), so a held battery stays the single source of truth while its menu
  *  is open. Slot 0 = storage-cell upgrade, slot 1 = a single chargeable item. */
-public class BatteryItemStackHandler extends ItemStackHandler {
+public class BatteryItemStackHandler extends FixedSizeStackHandler {
 
     private final ItemStack batteryStack;
     private boolean loading = false;
@@ -58,8 +55,7 @@ public class BatteryItemStackHandler extends ItemStackHandler {
             return stack.getItem() instanceof StorageUpgradeItem;
         }
         if (slot == FluxiteBatteryBlockEntity.CHARGE_SLOT) {
-            IEnergyStorage energy = stack.getCapability(Capabilities.EnergyStorage.ITEM);
-            return energy != null && energy.canReceive();
+            return acceptsChargeItem(stack);
         }
         return false;
     }

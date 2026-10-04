@@ -1,7 +1,7 @@
 package com.fluxite.block;
 
 import com.fluxite.data.UpgradeTiers;
-import com.fluxite.energy.SolarGeneratorEnergyStorage;
+import com.fluxite.energy.GeneratorEnergyStorage;
 import com.fluxite.inventory.SolarGeneratorItemHandler;
 import com.fluxite.item.DamageUpgradeItem;
 import com.fluxite.menu.SolarGeneratorMenu;
@@ -30,7 +30,7 @@ public class SolarGeneratorBlockEntity extends BaseGeneratorBlockEntity {
     public SolarGeneratorBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.SOLAR_GENERATOR.get(), pos, state);
         this.itemHandler = new SolarGeneratorItemHandler(this);
-        this.energyStorage = new SolarGeneratorEnergyStorage(this);
+        this.energyStorage = new GeneratorEnergyStorage(this);
     }
 
     @Override

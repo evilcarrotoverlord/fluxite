@@ -173,6 +173,15 @@ dependencies {
     compileOnly files("libs/BrandonsCore-1.21.1-3.2.1.309.jar")
     localRuntime files("libs/BrandonsCore-1.21.1-3.2.1.309.jar")
 
+    // CC:Tweaked - optional soft dependency, powers the railgun + collector peripherals in
+    // com.fluxite.compat.computercraft. No Maven release is usable here, so the verified
+    // 1.21.1 NeoForge jar lives in libs/ and is referenced by file (despite the "forge" in its
+    // filename it ships META-INF/neoforge.mods.toml and references net.neoforged classes).
+    // Same compileOnly/localRuntime split as JEI/Curios/Jade/DE above - no forced dependency,
+    // and ModCapabilities only touches these classes when ModList reports "computercraft" loaded.
+    compileOnly files("libs/cc-tweaked-1.21.1-forge-1.120.2.jar")
+    localRuntime files("libs/cc-tweaked-1.21.1-forge-1.120.2.jar")
+
     // Example mod dependency using a mod jar from ./libs with a flat dir repository
     // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
     // The group id is ignored when searching -- in this case, it is "blank"

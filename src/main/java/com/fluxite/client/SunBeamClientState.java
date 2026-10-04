@@ -22,16 +22,18 @@ public final class SunBeamClientState {
         }
     }
 
-    /** A receiver that is mid-charging, sized by its transfer rate and timestamped so stale
-     *  entries (e.g. a missed stop packet) can be pruned. Also carries the beam colour as the
-     *  owner's Dyson-sphere colour (0xRRGGBB), set on the server from PlayerNetworkData. */
+    /** A receiver that is mid-charging, sized by how much energy actually reached it from the
+     *  owner's network last tick and timestamped so stale entries (e.g. a missed stop packet) can
+     *  be pruned. Also carries the beam colour as the owner's Dyson-sphere colour (0xRRGGBB), set
+     *  on the server from PlayerNetworkData. */
     public static final class ReceiverBeam {
-        public final long transferRatePerTick;
+        /** FE per tick actually pulled out of the network into this collector - drives beam width. */
+        public final long throughputPerTick;
         public final long lastSeenTick;
         public final int color;
 
-        ReceiverBeam(long transferRatePerTick, long lastSeenTick, int color) {
-            this.transferRatePerTick = transferRatePerTick;
+        ReceiverBeam(long throughputPerTick, long lastSeenTick, int color) {
+            this.throughputPerTick = throughputPerTick;
             this.lastSeenTick = lastSeenTick;
             this.color = color;
         }
@@ -46,9 +48,9 @@ public final class SunBeamClientState {
         RAILGUN_SHOTS.put(pos.immutable(), new Shot(gameTime));
     }
 
-    public static void setReceiverBeam(BlockPos pos, boolean charging, long transferRatePerTick, int color, long gameTime) {
+    public static void setReceiverBeam(BlockPos pos, boolean charging, long throughputPerTick, int color, long gameTime) {
         if (charging) {
-            RECEIVER_BEAMS.put(pos.immutable(), new ReceiverBeam(transferRatePerTick, gameTime, color));
+            RECEIVER_BEAMS.put(pos.immutable(), new ReceiverBeam(throughputPerTick, gameTime, color));
         } else {
             RECEIVER_BEAMS.remove(pos.immutable());
         }

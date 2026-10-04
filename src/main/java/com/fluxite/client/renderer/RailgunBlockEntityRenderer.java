@@ -1,6 +1,5 @@
 package com.fluxite.client.renderer;
 
-import com.fluxite.FluxiteMod;
 import com.fluxite.client.renderer.UVShiftVertexConsumer;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.client.util.GlowRamp;
@@ -9,7 +8,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import software.bernie.geckolib.cache.object.GeoBone;
@@ -28,20 +26,9 @@ public class RailgunBlockEntityRenderer extends GeoBlockRenderer<RailgunBlockEnt
 
     private static final float RENDER_BOUNDING_BOX_RADIUS = 64.0F;
 
-    private static final int FULL_BRIGHT = 15728880;
-    // The radiator/fin glow artwork now sits 16px below the base art on fluxiteblock.png (64x64 -
-    // the old separate railgun_glow.png is gone, so the emissive pass samples the SAME atlas at
-    // V + 16/64 = V + 0.25 (geckolib writes normalized 0..1 UVs to the buffer).
-    private static final ResourceLocation TEXTURE =
-            ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png");
-    private static final float GLOW_V_SHIFT = 0.296875f; // 19/64 = glow art sits 16+3 px below on fluxiteblock.png
-
     private static final String FINS_BONE = "fins";
     private static final String RADIATOR_BONE = "radiator";
     private static final String RADIATOR2_BONE = "radiator2";
-
-    // Hoisted: the glow pass' RenderType is rebuilt once, not per frame per bone.
-    private static final RenderType EMISSIVE = RenderType.entityTranslucentEmissive(TEXTURE);
 
     public RailgunBlockEntityRenderer() {
         super(new RailgunModel());
@@ -89,9 +76,9 @@ public class RailgunBlockEntityRenderer extends GeoBlockRenderer<RailgunBlockEnt
             float heat = animatable.finHeat;
             if (heat > 0.005F) {
                 int heatColor = ((int) (heat * 255.0F) << 24) | 0xFFFFFF;
-                VertexConsumer shifted = new UVShiftVertexConsumer(bufferSource.getBuffer(EMISSIVE), 0f, GLOW_V_SHIFT);
-                super.renderRecursively(poseStack, animatable, bone, EMISSIVE, bufferSource,
-                        shifted, isReRender, partialTick, FULL_BRIGHT, packedOverlay, heatColor);
+                VertexConsumer shifted = new UVShiftVertexConsumer(bufferSource.getBuffer(RenderSupport.EMISSIVE), 0f, RenderSupport.V_SHIFT);
+                super.renderRecursively(poseStack, animatable, bone, RenderSupport.EMISSIVE, bufferSource,
+                        shifted, isReRender, partialTick, RenderSupport.FULL_BRIGHT, packedOverlay, heatColor);
             }
         }
     }

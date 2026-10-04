@@ -12,7 +12,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 
 /** Fluxite Warp: shift+press bookmarks the current spot (free), plain press warps back.
  *  Cost is distance-based (100 FE/block) with range = BASE_RANGE x the slot's damage

@@ -1,11 +1,7 @@
 package com.fluxite.client.model;
 
-import com.fluxite.FluxiteMod;
 import com.fluxite.block.TransformerBlockEntity;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.animation.AnimationState;
-import software.bernie.geckolib.model.DefaultedBlockGeoModel;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -19,21 +15,17 @@ import java.util.Map;
  *  the rest state; when a cable or power-accepting device sits in front of the rod it slides 6px
  *  forward (smoothly) toward the neighbour. Because the offset is in the bone's own space it
  *  rotates with the block. */
-public class TransformerModel extends DefaultedBlockGeoModel<TransformerBlockEntity> {
+public class TransformerModel extends FluxiteBlockGeoModel<TransformerBlockEntity> {
 
     private static final float ENERGY_SHIFT_PX = 6f; // full slide north, in geo pixels (6/16 block)
     private static final float SLIDE_SPEED = 4f; // how fast the rod eases out, per second
-
-    // Hoisted: the texture never changes, so the RenderType is rebuilt once, not per frame.
-    private static final RenderType RENDER_TYPE = RenderType.entityTranslucent(
-            ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png"));
 
     /** Per-instance ease progress toward the target (1 = fully slid out). */
     private final Map<Long, Float> boneProgress = new HashMap<>();
     private final Map<Long, Double> lastTimes = new HashMap<>();
 
     public TransformerModel() {
-        super(ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "transformer"));
+        super("transformer", "geo/transformer.geo.json", TRANSLUCENT);
     }
 
     @Override
@@ -60,20 +52,5 @@ public class TransformerModel extends DefaultedBlockGeoModel<TransformerBlockEnt
         }
 
         getBone("energy").ifPresent(bone -> bone.setPosZ(-ENERGY_SHIFT_PX * eased));
-    }
-
-    @Override
-    public ResourceLocation getModelResource(TransformerBlockEntity object) {
-        return ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "geo/transformer.geo.json");
-    }
-
-    @Override
-    public ResourceLocation getTextureResource(TransformerBlockEntity object) {
-        return ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png");
-    }
-
-    @Override
-    public RenderType getRenderType(TransformerBlockEntity animatable, ResourceLocation texture) {
-        return RENDER_TYPE;
     }
 }

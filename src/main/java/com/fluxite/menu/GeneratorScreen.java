@@ -4,7 +4,6 @@ import com.fluxite.block.GeneratorBlockEntity;
 import com.fluxite.energy.FeFormat;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.items.SlotItemHandler;
@@ -30,9 +29,6 @@ public class GeneratorScreen extends FluxiteScreen<GeneratorMenu> {
     private static final int BURN_BAR_BASE_X = 40;
     private static final int BURN_BAR_BOTTOM_Y = 41;
     private static final int BURN_BAR_LENGTH = 18;
-
-    private boolean dragging;
-    private double dragOffX, dragOffY;
 
     public GeneratorScreen(GeneratorMenu menu, Inventory playerInv, Component title) {
         super(menu, playerInv, title);
@@ -106,27 +102,9 @@ public class GeneratorScreen extends FluxiteScreen<GeneratorMenu> {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button == 0 && AdvancedModularMachineScreen.inTitleBar(mx, my, leftPos, topPos, imageWidth)) {
-            dragging = true;
-            dragOffX = mx - leftPos;
-            dragOffY = my - topPos;
+            beginTitleBarDrag(mx, my);
             return true;
         }
         return super.mouseClicked(mx, my, button);
-    }
-
-    @Override
-    public boolean mouseReleased(double mx, double my, int button) {
-        dragging = false;
-        return super.mouseReleased(mx, my, button);
-    }
-
-    @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (dragging) {
-            leftPos = Mth.clamp((int) (mx - dragOffX), 0, Math.max(0, width - imageWidth));
-            topPos = Mth.clamp((int) (my - dragOffY), 0, Math.max(0, height - imageHeight));
-            return true;
-        }
-        return super.mouseDragged(mx, my, button, dx, dy);
     }
 }

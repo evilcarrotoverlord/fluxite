@@ -76,18 +76,6 @@ public class AbilityCoreEnergyStorage implements IEnergyStorage {
         return true;
     }
 
-    /** Adds up to {@code offeredAmount}, capped by the 0.5%-of-max transfer rate. */
-    public long chargeOneTick(long offeredAmount) {
-        long cap = getTransferRatePerTick();
-        long toAdd = Math.min(cap, offeredAmount);
-        long stored = getEnergyStoredLong();
-        long max = getMaxEnergyStoredLong();
-        long newStored = Math.min(max, stored + toAdd);
-        long actuallyAdded = newStored - stored;
-        if (actuallyAdded > 0) setEnergyStoredLong(newStored);
-        return actuallyAdded;
-    }
-
     // ----- Standard IEnergyStorage (int-clamped) for compatibility with FE cables/machines -----
 
     @Override

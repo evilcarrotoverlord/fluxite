@@ -19,7 +19,6 @@ import com.fluxite.registry.ModItems;
 import com.fluxite.registry.ModMenus;
 import com.fluxite.registry.ModRecipes;
 import com.fluxite.registry.ModSounds;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;

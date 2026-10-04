@@ -1,6 +1,5 @@
 package com.fluxite.client.renderer;
 
-import com.fluxite.FluxiteMod;
 import com.fluxite.client.renderer.UVShiftVertexConsumer;
 import com.fluxite.block.TransformerBlockEntity;
 import com.fluxite.client.model.TransformerModel;
@@ -12,7 +11,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoBlockRenderer;
 
@@ -27,17 +25,6 @@ import software.bernie.geckolib.renderer.GeoBlockRenderer;
  *  The "energy" connector rod is aimed and hidden entirely by TransformerModel (which owns the
  *  eased link state), so no pose math is needed here. */
 public class TransformerBlockEntityRenderer extends GeoBlockRenderer<TransformerBlockEntity> {
-
-    private static final int FULL_BRIGHT = 15728880;
-    // The radiator's glow artwork now lives 16px below its base art on fluxiteblock.png (64x64 -
-    // the old separate railgun_glow.png is gone, so the emissive pass samples the SAME atlas at
-    // V + 16/64 = V + 0.25 (geckolib writes normalized 0..1 UVs to the buffer).
-    private static final ResourceLocation TEXTURE =
-            ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png");
-    private static final float GLOW_V_SHIFT = 0.296875f; // 19/64 = 16+3 px below the base art on fluxiteblock.png
-
-    // Hoisted: the glow pass' RenderType is rebuilt once, not per frame per bone.
-    private static final RenderType EMISSIVE = RenderType.entityTranslucentEmissive(TEXTURE);
 
     public TransformerBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
         super(new TransformerModel());
@@ -73,8 +60,8 @@ public class TransformerBlockEntityRenderer extends GeoBlockRenderer<Transformer
         float glow = updateClientGlow(animatable, partialTick);
         if (glow <= 0.001f) return;
         int color = ((int) (glow * 255.0F) << 24) | 0xFFFFFF;
-        VertexConsumer shifted = new UVShiftVertexConsumer(bufferSource.getBuffer(EMISSIVE), 0f, GLOW_V_SHIFT);
-        super.renderRecursively(poseStack, animatable, bone, EMISSIVE, bufferSource,
-                shifted, isReRender, partialTick, FULL_BRIGHT, packedOverlay, color);
+        VertexConsumer shifted = new UVShiftVertexConsumer(bufferSource.getBuffer(RenderSupport.EMISSIVE), 0f, RenderSupport.V_SHIFT);
+        super.renderRecursively(poseStack, animatable, bone, RenderSupport.EMISSIVE, bufferSource,
+                shifted, isReRender, partialTick, RenderSupport.FULL_BRIGHT, packedOverlay, color);
     }
 }

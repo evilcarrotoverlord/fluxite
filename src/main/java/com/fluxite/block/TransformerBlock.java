@@ -31,27 +31,25 @@ import org.jetbrains.annotations.Nullable;
 public class TransformerBlock extends Block implements EntityBlock {
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-    /** Core silhouette per facing from transformer.geo.json: body [-6,1,1]/[12,14,6],
-     *  glass stem [-2,6,-8]/[4,4,9], connection plate [-4,4,7]/[8,8,1], rotated by the
-     *  renderer's 180° + GeckoLib rotateBlock (SOUTH=identity, NORTH=180°, EAST=+90°,
-     *  WEST=-90°). Thin frame/radiator fins deliberately excluded. */
+    /** Core silhouette per facing from transformer.geo.json: body [-6,1,1]/[12,14,6] and
+     *  connection plate [-4,4,7]/[8,8,1], rotated by the renderer's 180° + GeckoLib rotateBlock
+     *  (SOUTH=identity, NORTH=180°, EAST=+90°, WEST=-90°).
+     *  The 4x4 glass stem is deliberately EXCLUDED - it is too thin to be worth aiming at and
+     *  left a phantom hitbox poking out of the block. Thin frame/radiator fins are excluded too.
+     *  The geo model still draws the stem; only the hitbox drops it. */
     private static final VoxelShape[] SHAPES = new VoxelShape[4];
     static {
         SHAPES[Direction.NORTH.get2DDataValue()] = Shapes.or(
                 Block.box(2, 1, 1, 14, 15, 7),
-                Block.box(6, 6, 7, 10, 10, 16),
                 Block.box(4, 4, 0, 12, 12, 1));
         SHAPES[Direction.SOUTH.get2DDataValue()] = Shapes.or(
                 Block.box(2, 1, 9, 14, 15, 15),
-                Block.box(6, 6, 0, 10, 10, 9),
                 Block.box(4, 4, 15, 12, 12, 16));
         SHAPES[Direction.WEST.get2DDataValue()] = Shapes.or(
                 Block.box(1, 1, 2, 7, 15, 14),
-                Block.box(7, 6, 6, 16, 10, 10),
                 Block.box(0, 4, 4, 1, 12, 12));
         SHAPES[Direction.EAST.get2DDataValue()] = Shapes.or(
                 Block.box(9, 1, 2, 15, 15, 14),
-                Block.box(0, 6, 6, 9, 10, 10),
                 Block.box(15, 4, 4, 16, 12, 12));
     }
 
@@ -106,6 +104,15 @@ public class TransformerBlock extends Block implements EntityBlock {
     @Override
     protected BlockState updateShape(BlockState state, Direction facing, BlockState facingState, LevelAccessor level, BlockPos currentPos, BlockPos facingPos) {
         return this.canSurvive(state, level, currentPos) ? state : Blocks.AIR.defaultBlockState();
+    }
+
+    /** Invalidate cached receiver when neighbor structure changes. */
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, BlockPos neighborPos, boolean movedByPiston) {
+        super.neighborChanged(state, level, pos, neighborBlock, neighborPos, movedByPiston);
+        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof TransformerBlockEntity transformer) {
+            transformer.invalidateReceiverCache();
+        }
     }
 
     @Nullable

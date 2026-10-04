@@ -7,6 +7,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import com.fluxite.compat.draconicevolution.DraconicEvolutionCompat;
 
 /** The dedicated "Fluxite" creative tab - registering an item does not put it in any tab
  *  by itself, that's this separate step. */
@@ -57,7 +58,7 @@ output.accept(ModItems.GENERATOR.get());
                         output.accept(ModItems.COLLECTOR_EXTENDER_ITEM.get());
                         // Infusion Bridge (reactor refueling) only exists with DE installed.
                         if (net.neoforged.fml.ModList.get().isLoaded("draconicevolution")) {
-                            output.accept(com.fluxite.compat.draconicevolution.DraconicEvolutionCompat.INFUSION_BRIDGE_ITEM.get());
+                            output.accept(DraconicEvolutionCompat.INFUSION_BRIDGE_ITEM.get());
                         }
                         output.accept(ModItems.TRANSFORMER_ITEM.get());
                         output.accept(ModItems.FLUXITE_LAMP_ITEM.get());

@@ -131,6 +131,7 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
     public void cycleFace(Direction direction, boolean reverse) {
         faces.put(direction, reverse ? faces.get(direction).previous() : faces.get(direction).next());
         topologyVersion++;
+        cachedNetworkData = null;
         cachedShapeTick = -1L;
         syncToClients();
     }
@@ -160,13 +161,26 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
 
     // ─── Network discovery ────────────────────────────────────────────────────
 
+    /** Cached network data including aggregated totals. */
+    private static class NetworkData {
+        final List<FluxiteCableBlockEntity> cables;
+        final long totalStored;
+        final long totalCapacity;
+
+        NetworkData(List<FluxiteCableBlockEntity> cables, long totalStored, long totalCapacity) {
+            this.cables = cables;
+            this.totalStored = totalStored;
+            this.totalCapacity = totalCapacity;
+        }
+    }
+
     /** The set of cables reachable from this one through faces that are NEUTRAL on both sides -
      *  i.e. the connected network this cable belongs to (including itself). Rebuilt at most once
      *  per game tick or whenever a face's mode changes. */
-    private List<FluxiteCableBlockEntity> collectNetwork() {
+    private NetworkData collectNetwork() {
         long tick = level != null ? level.getGameTime() : 0L;
-        if (tick == cachedNetworkTick && topologyVersion == cachedTopologyVersion) {
-            return cachedNetwork;
+        if (tick == cachedNetworkTick && topologyVersion == cachedTopologyVersion && cachedNetworkData != null) {
+            return cachedNetworkData;
         }
         List<FluxiteCableBlockEntity> result = new ArrayList<>();
         List<FluxiteCableBlockEntity> queue = new ArrayList<>();
@@ -174,8 +188,10 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
         queue.add(this);
         result.add(this);
         seen.add(this);
+        long totalStored = 0L;
         while (!queue.isEmpty()) {
             FluxiteCableBlockEntity cable = queue.remove(queue.size() - 1);
+            totalStored += cable.storedEnergy;
             for (Direction direction : Direction.values()) {
                 if (cable.getFace(direction) != CableFaceMode.NEUTRAL) continue;
                 BlockPos neighborPos = cable.worldPosition.relative(direction);
@@ -187,11 +203,16 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
                 queue.add(next);
             }
         }
+        long totalCapacity = (long) result.size() * ENERGY_PER_CABLE;
+        cachedNetworkData = new NetworkData(result, totalStored, totalCapacity);
         cachedNetwork = result;
         cachedNetworkTick = tick;
         cachedTopologyVersion = topologyVersion;
-        return result;
+        return cachedNetworkData;
     }
+
+    /** Cached network data with aggregated totals. */
+    private NetworkData cachedNetworkData;
 
     private void resetBudgetIfNeeded(long tick) {
         if (tick != budgetTick) {
@@ -203,14 +224,12 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
 
     /** Sum of this network's energy slices. */
     public long networkStored() {
-        long total = 0L;
-        for (FluxiteCableBlockEntity cable : collectNetwork()) total += cable.storedEnergy;
-        return total;
+        return collectNetwork().totalStored;
     }
 
     /** Total capacity of the whole cluster (count * per-cable slice). */
     public long networkCapacity() {
-        return (long) collectNetwork().size() * ENERGY_PER_CABLE;
+        return collectNetwork().totalCapacity;
     }
 
     // ─── Energy movement ──────────────────────────────────────────────────────
@@ -220,7 +239,7 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
     public long pullFromNetwork(long maxExtract, boolean simulate) {
         long remaining = maxExtract;
         long total = 0L;
-        for (FluxiteCableBlockEntity cable : collectNetwork()) {
+        for (FluxiteCableBlockEntity cable : collectNetwork().cables) {
             if (remaining <= 0) break;
             long canSend = TRANSFER_PER_CABLE - cable.outThisTick;
             long from = Math.min(cable.storedEnergy, Math.min(remaining, canSend));
@@ -241,7 +260,7 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
     public long pushToNetwork(long maxReceive, boolean simulate) {
         long remaining = maxReceive;
         long total = 0L;
-        for (FluxiteCableBlockEntity cable : collectNetwork()) {
+        for (FluxiteCableBlockEntity cable : collectNetwork().cables) {
             if (remaining <= 0) break;
             long canReceive = TRANSFER_PER_CABLE - cable.inThisTick;
             long free = ENERGY_PER_CABLE - cable.storedEnergy;
@@ -281,7 +300,7 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
     /** How much energy this network could still push out this tick. */
     private long networkOutBudget() {
         long budget = 0L;
-        for (FluxiteCableBlockEntity cable : collectNetwork()) {
+        for (FluxiteCableBlockEntity cable : collectNetwork().cables) {
             budget += Math.max(0L, TRANSFER_PER_CABLE - cable.outThisTick);
         }
         return budget;
@@ -290,7 +309,7 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
     /** How much energy this network could still pull in this tick. */
     private long networkInBudget() {
         long budget = 0L;
-        for (FluxiteCableBlockEntity cable : collectNetwork()) {
+        for (FluxiteCableBlockEntity cable : collectNetwork().cables) {
             budget += Math.max(0L, TRANSFER_PER_CABLE - cable.inThisTick);
         }
         return budget;
@@ -453,6 +472,7 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
         }
         storedEnergy = tag.getLong("StoredEnergy");
         topologyVersion++;
+        cachedNetworkData = null;
     }
 
     @Override

@@ -77,6 +77,10 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
     private int shareTimer = 0;
     private boolean tickDirty = false;
 
+    /** Cached cluster membership - rebuilt by shareWithNeighbors every SHARE_INTERVAL ticks. */
+    private List<FluxiteBatteryBlockEntity> cachedCluster = List.of();
+    private long cachedClusterTick = -1L;
+
     public FluxiteBatteryBlockEntity(BlockPos pos, BlockState blockState) {
         super(ModBlockEntities.FLUXITE_BATTERY.get(), pos, blockState);
         for (Direction direction : Direction.values()) {
@@ -96,6 +100,8 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
      *  tracking clients so the model/renderer react immediately. */
     public void cycleFace(Direction direction, boolean reverse) {
         faces.put(direction, reverse ? getFace(direction).previous() : getFace(direction).next());
+        cachedCluster = List.of();
+        cachedClusterTick = -1L;
         setChangedAndSync();
     }
 
@@ -171,6 +177,19 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
             long own = getMaxEnergyStoredLong();
             return new long[]{Math.min(storedEnergy, own), own};
         }
+        // Use cached cluster from shareWithNeighbors (updated every 10 ticks)
+        long tick = level.getGameTime();
+        if (tick == cachedClusterTick && !cachedCluster.isEmpty()) {
+            long total = 0;
+            long totalCapacity = 0;
+            for (FluxiteBatteryBlockEntity battery : cachedCluster) {
+                long capacity = battery.getMaxEnergyStoredLong();
+                total += Math.min(battery.getEnergyStoredLong(), capacity);
+                totalCapacity += capacity;
+            }
+            return new long[]{total, totalCapacity};
+        }
+        // Fallback: compute fresh if cache is stale (should be rare)
         Set<BlockPos> visited = new HashSet<>();
         Deque<BlockPos> frontier = new ArrayDeque<>();
         frontier.push(getBlockPos());
@@ -267,6 +286,10 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
                 }
             }
         }
+        // Cache the cluster for getClusterEnergyStats (Jade overlays)
+        cachedCluster = cluster;
+        cachedClusterTick = level.getGameTime();
+
         if (cluster.size() < 2) return;
 
         long total = 0;
@@ -435,6 +458,8 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
                 }
             }
         }
+        cachedCluster = List.of();
+        cachedClusterTick = -1L;
     }
 
     @Override

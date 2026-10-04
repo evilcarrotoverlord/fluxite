@@ -11,6 +11,6 @@ public final class ReceiverBeamClientHandler {
 	public static void handle(ReceiverBeamPacket payload) {
 		Level level = Minecraft.getInstance().level;
 		long gameTime = level != null ? level.getGameTime() : 0L;
-		SunBeamClientState.setReceiverBeam(payload.pos(), payload.charging(), payload.transferRatePerTick(), payload.color(), gameTime);
+		SunBeamClientState.setReceiverBeam(payload.pos(), payload.charging(), payload.throughputPerTick(), payload.color(), gameTime);
 	}
 }

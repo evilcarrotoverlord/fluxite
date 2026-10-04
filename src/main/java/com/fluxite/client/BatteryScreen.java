@@ -13,7 +13,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.util.Mth;
 import net.neoforged.neoforge.items.SlotItemHandler;
 import org.lwjgl.glfw.GLFW;
 
@@ -62,10 +61,6 @@ public class BatteryScreen extends FluxiteScreen<BatteryMenu> {
     private static final int BASE_BAR_COLOR = 0xFFFFFFFF;
 
     private boolean popupOpen;
-
-    // Title-bar dragging (shared chrome, see AdvancedModularMachineScreen)
-    private boolean dragging;
-    private double dragOffX, dragOffY;
 
     public BatteryScreen(BatteryMenu menu, Inventory playerInv, Component title) {
         super(menu, playerInv, title);
@@ -159,28 +154,10 @@ public class BatteryScreen extends FluxiteScreen<BatteryMenu> {
             return true;
         }
         if (button == 0 && AdvancedModularMachineScreen.inTitleBar(mouseX, mouseY, leftPos, topPos, imageWidth)) {
-            dragging = true;
-            dragOffX = mouseX - leftPos;
-            dragOffY = mouseY - topPos;
+            beginTitleBarDrag(mouseX, mouseY);
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
-    }
-
-    @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        dragging = false;
-        return super.mouseReleased(mouseX, mouseY, button);
-    }
-
-    @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
-        if (dragging) {
-            leftPos = Mth.clamp((int) (mouseX - dragOffX), 0, Math.max(0, width - imageWidth));
-            topPos = Mth.clamp((int) (mouseY - dragOffY), 0, Math.max(0, height - imageHeight));
-            return true;
-        }
-        return super.mouseDragged(mouseX, mouseY, button, dx, dy);
     }
 
     /** Escape closes the popup first; a second press closes the window. */

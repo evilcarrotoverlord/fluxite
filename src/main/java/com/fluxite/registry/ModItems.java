@@ -12,7 +12,7 @@ import com.fluxite.item.ResistorNodeItem;
 import com.fluxite.item.SpeedUpgradeItem;
 import com.fluxite.item.StorageUpgradeItem;
 import com.fluxite.item.SolarSailItem;
-import net.minecraft.core.registries.Registries;
+import com.fluxite.registry.ModBlocks;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
@@ -81,23 +81,23 @@ public final class ModItems {
             ITEMS.register("fluxite_plate_infused", () -> new Item(new Item.Properties()));
 
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> FLUXITE_ASSEMBLER =
-            ITEMS.register("fluxite_assembler", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.FLUXITE_ASSEMBLER.get(),
+            ITEMS.register("fluxite_assembler", () -> new FluxiteGeoBlockItem(ModBlocks.FLUXITE_ASSEMBLER.get(),
                     new Item.Properties(), geo("assembler.geo.json"), blockTexture("fluxiteblock"), itemAnimation("assembler")));
 
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> SOLAR_GENERATOR =
-            ITEMS.register("fluxite_solar_generator", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.SOLAR_GENERATOR.get(),
+            ITEMS.register("fluxite_solar_generator", () -> new FluxiteGeoBlockItem(ModBlocks.SOLAR_GENERATOR.get(),
                     new Item.Properties(), geo("fluxite_solar_generator.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxite_solar_generator")));
 
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> GENERATOR =
-            ITEMS.register("fluxite_generator", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.GENERATOR.get(),
+            ITEMS.register("fluxite_generator", () -> new FluxiteGeoBlockItem(ModBlocks.GENERATOR.get(),
                     new Item.Properties(), geo("fluxite_generator.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxite_generator")));
 
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> FLUXITE_CABLE =
-            ITEMS.register("fluxite_cable", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.FLUXITE_CABLE.get(),
+            ITEMS.register("fluxite_cable", () -> new FluxiteGeoBlockItem(ModBlocks.FLUXITE_CABLE.get(),
                     new Item.Properties(), geo("cable.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxite_cable")));
 
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteBatteryItem> FLUXITE_BATTERY =
-            ITEMS.register("fluxite_battery", () -> new FluxiteBatteryItem(com.fluxite.registry.ModBlocks.FLUXITE_BATTERY.get()));
+            ITEMS.register("fluxite_battery", () -> new FluxiteBatteryItem(ModBlocks.FLUXITE_BATTERY.get()));
 
     // ─── Railgun (merged in from the standalone "fluxiterg" addon) ─────────────
 
@@ -115,30 +115,30 @@ public final class ModItems {
      *  for the boost pushing it back). NOTE: this is the frame/front direction; if the held-item
      *  side of the same axis goes the wrong way in hand, we split the offset per context. */
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> RAILGUN_ITEM =
-            ITEMS.register("railgun", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.RAILGUN.get(),
+            ITEMS.register("railgun", () -> new FluxiteGeoBlockItem(ModBlocks.RAILGUN.get(),
                     new Item.Properties(), geo("railgun.geo.json"), blockTexture("fluxiteblock"), itemAnimation("railgun"),
                     null, 1.5f, new float[]{0f, 0f, -0.1f}));
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> RECEIVER_ITEM =
-            ITEMS.register("receiver", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.RECEIVER.get(),
+            ITEMS.register("receiver", () -> new FluxiteGeoBlockItem(ModBlocks.RECEIVER.get(),
                     new Item.Properties(), geo("collector.geo.json"), blockTexture("fluxiteblock"), itemAnimation("collector")));
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> CAPACITOR_ITEM =
-            ITEMS.register("capacitor", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.CAPACITOR.get(),
+            ITEMS.register("capacitor", () -> new FluxiteGeoBlockItem(ModBlocks.CAPACITOR.get(),
                     new Item.Properties(), geo("capacitor.geo.json"), blockTexture("fluxiteblock"), itemAnimation("capacitor")));
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> INFUSED_CAPACITOR_ITEM =
-            ITEMS.register("infused_capacitor", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.INFUSED_CAPACITOR.get(),
+            ITEMS.register("infused_capacitor", () -> new FluxiteGeoBlockItem(ModBlocks.INFUSED_CAPACITOR.get(),
                     new Item.Properties(), geo("infused_capacitor.geo.json"), blockTexture("fluxiteblock"), itemAnimation("infused_capacitor")));
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> SYNAPTIC_CAPACITOR_ITEM =
-            ITEMS.register("synaptic_capacitor", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.SYNAPTIC_CAPACITOR.get(),
+            ITEMS.register("synaptic_capacitor", () -> new FluxiteGeoBlockItem(ModBlocks.SYNAPTIC_CAPACITOR.get(),
                     new Item.Properties(), geo("synaptic_capacitor.geo.json"), blockTexture("fluxiteblock"), itemAnimation("synaptic_capacitor")));
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> COLLECTOR_EXTENDER_ITEM =
-            ITEMS.register("collector_extender", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.COLLECTOR_EXTENDER.get(),
+            ITEMS.register("collector_extender", () -> new FluxiteGeoBlockItem(ModBlocks.COLLECTOR_EXTENDER.get(),
                     new Item.Properties(), geo("collector_extender.geo.json"), blockTexture("fluxiteblock"), itemAnimation("collector_extender")));
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> TRANSFORMER_ITEM =
-            ITEMS.register("transformer", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.TRANSFORMER.get(),
+            ITEMS.register("transformer", () -> new FluxiteGeoBlockItem(ModBlocks.TRANSFORMER.get(),
                     new Item.Properties(), geo("transformer.geo.json"), blockTexture("fluxiteblock"), itemAnimation("transformer")));
 
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> FLUXITE_LAMP_ITEM =
-            ITEMS.register("fluxite_lamp", () -> new FluxiteGeoBlockItem(com.fluxite.registry.ModBlocks.FLUXITE_LAMP.get(),
+            ITEMS.register("fluxite_lamp", () -> new FluxiteGeoBlockItem(ModBlocks.FLUXITE_LAMP.get(),
                     new Item.Properties(), geo("fluxite_lamp.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxite_lamp")));
 
     private static ResourceLocation geo(String file) {

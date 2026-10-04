@@ -1,13 +1,11 @@
 package com.fluxite.client.renderer;
 
-import com.fluxite.FluxiteMod;
 import com.fluxite.block.BaseCapacitorBlockEntity;
 import com.fluxite.client.util.GlowRamp;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import software.bernie.geckolib.animatable.GeoAnimatable;
 import software.bernie.geckolib.cache.object.GeoBone;
@@ -15,12 +13,6 @@ import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoBlockRenderer;
 
 public abstract class GlowingBlockEntityRenderer<T extends BlockEntity & GeoAnimatable> extends GeoBlockRenderer<T> {
-
-    protected static final int FULL_BRIGHT = 15728880;
-    protected static final ResourceLocation TEXTURE =
-            ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/block/fluxiteblock.png");
-    protected static final float GLOW_V_SHIFT = 0.296875f;
-    protected static final RenderType EMISSIVE = RenderType.entityTranslucentEmissive(TEXTURE);
 
     protected GlowingBlockEntityRenderer(GeoModel<T> model) {
         super(model);

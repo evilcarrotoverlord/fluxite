@@ -20,8 +20,6 @@ import software.bernie.geckolib.renderer.GeoBlockRenderer;
 
 public class FluxiteAssemblerBlockEntityRenderer extends GeoBlockRenderer<FluxiteAssemblerBlockEntity> {
 
-    private static final int FULL_BRIGHT = 15728880;
-
     // Baked model-space positions for each slot's front face center.
     // Derived from assembler.geo.json: baked_x = -(authoring_cx)/16, baked_y = authoring_cy/16.
     private static final float[][] SLOT_POSITIONS = {
@@ -125,7 +123,7 @@ public class FluxiteAssemblerBlockEntityRenderer extends GeoBlockRenderer<Fluxit
             poseStack.scale(ICON_SCALE, ICON_SCALE, ICON_SCALE);
 
             Minecraft.getInstance().getItemRenderer().renderStatic(
-                    stack, ItemDisplayContext.FIXED, FULL_BRIGHT, packedOverlay,
+                    stack, ItemDisplayContext.FIXED, RenderSupport.FULL_BRIGHT, packedOverlay,
                     poseStack, bufferSource, animatable.getLevel(), 0);
 
             poseStack.popPose();

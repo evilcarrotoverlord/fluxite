@@ -64,6 +64,15 @@ public final class SunBeamRenderHandler {
     private static final float CORE_RADIUS = 0.2F;
     private static final float GLOW_RADIUS = 0.25F;
 
+    /** How far the receiver column's near end is sunk below the emitter cap (model y=13/16).
+     *  The column is a square section of radius GLOW_RADIUS around its axis, so starting it at the
+     *  cap put its top edge at 0.84+0.25 = 1.09 - just above the block's top face, and the beam
+     *  visibly clipped out of the collector's silhouette when viewed from the side or below.
+     *  Sinking it 0.3 keeps the whole section inside the block at any angle.
+     *  Only the NEAR end moves: the far end is base+top == the scaled sun offset, so the column
+     *  still reaches the sun unchanged (it just gets 0.3 blocks longer). */
+    private static final float BASE_SINK = 0.3F;
+
     /** The sunbeam.png sprite is authored 8x24 but renders too squished at the raw tile rate (the
      *  vanilla formula repeats a 1-unit v tile every (0.5/r) blocks for the core and every 1 block
      *  for the glow). Treating it as an 8x48 sprite - the user's request to "assume it's 8x48 so it
@@ -149,10 +158,16 @@ public final class SunBeamRenderHandler {
         Map<BlockPos, SunBeamClientState.ReceiverBeam> beams = SunBeamClientState.receiverBeams();
         long gameTime = level.getGameTime();
         beams.keySet().removeIf(pos -> {
-            if (gameTime - beams.get(pos).lastSeenTick > 12000L) return true;
+            SunBeamClientState.ReceiverBeam beam = beams.get(pos);
+            if (gameTime - beam.lastSeenTick > 12000L) return true;
             // Chunk loaded: the tile entity is authoritative, so a missed stop packet can't
-            // leave a phantom beam behind.
-            if (level.getBlockEntity(pos) instanceof ReceiverBlockEntity receiver) {
+            // leave a phantom beam behind. Only trust it once the BE has had time to catch up
+            // with the packet though - the BE sync trails ReceiverBeamPacket by a tick or two,
+            // so pruning on a fresh packet drops the beam the instant charging starts and it
+            // only comes back on the next 100-tick rebroadcast (the sound, which reads the
+            // packet directly, would already be playing).
+            if (gameTime - beam.lastSeenTick > 20L
+                    && level.getBlockEntity(pos) instanceof ReceiverBlockEntity receiver) {
                 return !receiver.charging;
             }
             return false;
@@ -195,15 +210,16 @@ public final class SunBeamRenderHandler {
             BlockPos pos = entry.getKey();
             SunBeamClientState.ReceiverBeam beam = entry.getValue();
             // Camera-relative anchors (world - camera), exactly like the AFTER_SKY sun-cube pass.
-            // Base = just above the collector's emitter cap (model y=13/16) so the column emerges
-            // from the dish; top = the point on the sun's line reach blocks away, so the shaft is
-            // parallel to the sun direction and extends past the disc to ~the far plane - the
-            // beacon's "it goes further" behaviour. Only pulls the far end closer when the sun
-            // centre itself would sit past ~95% of the effective far plane (capped server view
-            // distance), which would clip the shaft before the disc.
+            // Base = the collector's emitter cap (model y=13/16) sunk BASE_SINK into the block, so
+            // the column's square section can't poke out of the collector at an angle; top = the
+            // point on the sun's line reach blocks away, so the shaft is parallel to the sun
+            // direction and extends past the disc to ~the far plane - the beacon's "it goes
+            // further" behaviour. Only pulls the far end closer when the sun centre itself would
+            // sit past ~95% of the effective far plane (capped server view distance), which would
+            // clip the shaft before the disc.
             Vector3f base = new Vector3f(
                     (float) (pos.getX() + 0.5 - camera.x),
-                    (float) (pos.getY() + 13.5f / 16f - camera.y),
+                    (float) (pos.getY() + (13.5f / 16f - BASE_SINK) - camera.y),
                     (float) (pos.getZ() + 0.5 - camera.z));
             Vector3f top = new Vector3f(
                     (float) (sunOffset.x * (reach / SunPosition.SUN_DISTANCE) - base.x),
@@ -215,7 +231,7 @@ public final class SunBeamRenderHandler {
             float r = ((beam.color >> 16) & 0xFF) / 255f;
             float g = ((beam.color >> 8) & 0xFF) / 255f;
             float b = (beam.color & 0xFF) / 255f;
-            float scale = tierScale(beam.transferRatePerTick);
+            float scale = tierScale(beam.throughputPerTick);
 
             // Same UV layout as vanilla: v runs down the column (v0 at the far end, v1 at the
             // base), u across each face; the scroll frac makes the shaft crawl upward.
@@ -247,14 +263,27 @@ public final class SunBeamRenderHandler {
                 sunDir.z * SunPosition.SUN_DISTANCE);
     }
 
-    private static float tierScale(long transferPerTick) {
-        long g = Math.floorDiv(transferPerTick, 1_000_000_000L);
-        int exp = 0;
-        while (g >= 10 && exp < 8) {
-            g /= 10;
-            exp++;
-        }
-        return (float) (1L << exp);
+    /** Beam thickness multiplier from the energy actually flowing through the beam (FE/t), so the
+     *  shaft visibly swells with real throughput rather than with the structure's fixed rating.
+     *  One decade per step: 1 k -> 0.1, 10 k -> 0.25, 100 k -> 0.5, 1 M -> 1, 10 M -> 2, 100 M -> 3,
+     *  1 G -> 4, 10 G -> 5, 100 G -> 6, 1 T -> 7, 10 T -> 8, 100 T -> 9, 1000 T -> 10.
+     *  1.0 is the reference width (the vanilla beacon beam this was forked from); the sub-1.0
+     *  steps give a low-throughput beam a visibly thinner core instead of a barely-there sliver.
+     *  Values under 1 kFE/t clamp to the thinnest step, so a beam never disappears entirely. */
+    private static float tierScale(long throughputPerTick) {
+        if (throughputPerTick < 1_000L) return 0.1F;
+        if (throughputPerTick < 10_000L) return 0.25F;
+        if (throughputPerTick < 100_000L) return 0.5F;
+        if (throughputPerTick < 1_000_000L) return 1.0F;
+        if (throughputPerTick < 10_000_000L) return 2.0F;
+        if (throughputPerTick < 100_000_000L) return 3.0F;
+        if (throughputPerTick < 1_000_000_000L) return 4.0F;
+        if (throughputPerTick < 10_000_000_000L) return 5.0F;
+        if (throughputPerTick < 100_000_000_000L) return 6.0F;
+        if (throughputPerTick < 1_000_000_000_000L) return 7.0F;
+        if (throughputPerTick < 10_000_000_000_000L) return 8.0F;
+        if (throughputPerTick < 100_000_000_000_000L) return 9.0F;
+        return 10.0F;
     }
 
     private static Vector3f[] perpendicularFrame(Vector3f axis) {

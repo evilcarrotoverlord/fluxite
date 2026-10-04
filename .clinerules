@@ -36,3 +36,10 @@
 - Perform a build step (`mvn compile`, `./gradlew build`, etc.) to verify no compilation errors exist before concluding. Copy/move the compiled JAR artifact to the project root directory for rapid local testing.
 - Clean up `workingmemory.md` upon successful task completion.
 - Verification Gate: Verify `codeindex` accurately reflects all package structures and file additions/deletions performed during this session before emitting task completion.
+
+## Versioning
+- Current mod version: 0.42.0 (defined in `src/main/resources/META-INF/neoforge.mods.toml`)
+- The output jar file name must NOT be renamed (keep as `fluxite-1.0.0.jar` — it is the testing name)
+- The version shown in the mod info page comes from `neoforge.mods.toml` → `version = "0.42.X"`
+- Every round of edits (when the user asks for changes), increment the patch version by 1 (e.g. 0.42.0 → 0.42.1 → 0.42.2 ...)
+- This helps tracking which build may have broken stuff

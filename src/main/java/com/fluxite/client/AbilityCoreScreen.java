@@ -45,10 +45,6 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
     private static final int BAR_Y = 7;
     private static final int BAR_HEIGHT = 7;
 
-    // Title-bar dragging (shared chrome, see AdvancedModularMachineScreen)
-    private boolean dragging;
-    private double dragOffX, dragOffY;
-
     public AbilityCoreScreen(AbilityCoreMenu menu, Inventory playerInv, Component title) {
         super(menu, playerInv, title);
         this.imageWidth = 178;   // trimmed down from 230 - was mostly empty space
@@ -117,28 +113,10 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0 && AdvancedModularMachineScreen.inTitleBar(mouseX, mouseY, leftPos, topPos, imageWidth)) {
-            dragging = true;
-            dragOffX = mouseX - leftPos;
-            dragOffY = mouseY - topPos;
+            beginTitleBarDrag(mouseX, mouseY);
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
-    }
-
-    @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        dragging = false;
-        return super.mouseReleased(mouseX, mouseY, button);
-    }
-
-    @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
-        if (dragging) {
-            leftPos = net.minecraft.util.Mth.clamp((int) (mouseX - dragOffX), 0, Math.max(0, width - imageWidth));
-            topPos = net.minecraft.util.Mth.clamp((int) (mouseY - dragOffY), 0, Math.max(0, height - imageHeight));
-            return true;
-        }
-        return super.mouseDragged(mouseX, mouseY, button, dx, dy);
     }
 
     private void renderChargeBar(GuiGraphics graphics, int x, int y) {

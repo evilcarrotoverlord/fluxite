@@ -1,11 +1,11 @@
 {
   "type": "fluxite:assembling",
   "ingredients": [
-    { "item": "fluxite:infused_capacitor" },
+    { "item": "fluxite:fluxite_plate" },
     { "item": "fluxite:infused_capacitor" },
     { "item": "fluxite:fluxite_neural_processor" },
     { "item": "fluxite:infused_capacitor" },
-    { "item": "fluxite:infused_capacitor" },
+    { "item": "fluxite:fluxite_plate" },
     { "item": "fluxite:infused_capacitor" },
     { "item": "fluxite:fluxite_neural_processor" },
     { "item": "fluxite:infused_capacitor" }

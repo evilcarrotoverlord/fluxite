@@ -30,7 +30,7 @@ public class BaseCapacitorBlockEntity extends BlockEntity implements IEnergyStor
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     /** Capacity this capacitor contributes to a collector it's chained to. */
-    public static final long BASE_CAPACITY = 100_000_000L;
+    public static final long BASE_CAPACITY = 1_000_000_000L;
 
     /** Single upgrade bay: a StorageUpgradeItem here adds to this capacitor's capacity
      *  contribution, on the same UpgradeTiers formula the Assembler's battery slot uses.
