@@ -7,34 +7,40 @@ import java.util.Iterator;
 import java.util.List;
 
 /** Client-only orbital-laser state: whether the key is currently arming a target, and the
- *  visual shots already in flight. Nothing here is authoritative - the shot is cosmetic for now,
- *  so it never leaves the client and a missed server round-trip can't desync it. */
+ *  visual shots already in flight. Nothing here is authoritative - the server decides whether a
+ *  shot happens at all and says so if not (see OrbitalLaserFailPayload). */
 public final class OrbitalLaserClientState {
 
     /** How long the key stays armed before giving up when no block was locked in (5s). */
     public static final long TARGET_TIMEOUT_TICKS = 100L;
 
-    /** Total lifetime of one shot's visuals: spin-in, then the thick beam, then gone. */
-    public static final long SHOT_LIFETIME_TICKS =
-            (long) (OrbitalLaserRenderHandler.SPIN_TICKS + OrbitalLaserRenderHandler.BEAM_TICKS);
-
     public enum Phase { IDLE, TARGETING }
 
-    /** One fired shot, kept alive for SHOT_LIFETIME_TICKS and then dropped. */
+    /** One fired shot, kept alive for its own lifetime and then dropped. The length varies per
+     *  shot because the full-width hold scales with the module's power upgrades. */
     public static final class Shot {
         public final BlockPos pos;
         public final long startTime;
         public final float maxWidth;
+        /** Ticks the beam sits at full width before shrinking away. */
+        public final int holdTicks;
         public final int color;
         /** Randomises the spin phase so two shots on the same block don't animate in lockstep. */
         public final float phaseOffset;
 
-        Shot(BlockPos pos, long startTime, float maxWidth, int color, float phaseOffset) {
+        Shot(BlockPos pos, long startTime, float maxWidth, int holdTicks, int color, float phaseOffset) {
             this.pos = pos.immutable();
             this.startTime = startTime;
             this.maxWidth = maxWidth;
+            this.holdTicks = holdTicks;
             this.color = color;
             this.phaseOffset = phaseOffset;
+        }
+
+        /** Spin-in, grow, hold, then shrink away - the whole visual life of this shot. */
+        public int lifetimeTicks() {
+            return (int) (OrbitalLaserRenderHandler.SPIN_TICKS
+                    + (OrbitalLaserRenderHandler.GROW_TICKS + holdTicks + OrbitalLaserRenderHandler.SHRINK_TICKS));
         }
     }
 
@@ -79,14 +85,16 @@ public final class OrbitalLaserClientState {
         }
     }
 
-    public static void addShot(BlockPos pos, long gameTime, float maxWidth, int color, float phaseOffset) {
-        shots.add(new Shot(pos, gameTime, maxWidth, color, phaseOffset));
+    public static void addShot(BlockPos pos, long gameTime, float maxWidth, int holdTicks, int color,
+                               float phaseOffset) {
+        shots.add(new Shot(pos, gameTime, maxWidth, holdTicks, color, phaseOffset));
     }
 
     /** Drops finished shots. Called every client tick. */
     public static void pruneShots(long gameTime) {
         for (Iterator<Shot> it = shots.iterator(); it.hasNext(); ) {
-            if (gameTime - it.next().startTime >= SHOT_LIFETIME_TICKS) it.remove();
+            Shot shot = it.next();
+            if (gameTime - shot.startTime >= shot.lifetimeTicks()) it.remove();
         }
     }
 

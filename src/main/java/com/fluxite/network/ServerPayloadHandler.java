@@ -1,6 +1,8 @@
 package com.fluxite.network;
 
+import com.fluxite.ability.Ability;
 import com.fluxite.ability.OrbitalLaserAbility;
+import com.fluxite.ability.OrbitalLaserFailure;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.block.ReceiverBlockEntity;
 import com.fluxite.config.DysonConfig;
@@ -40,26 +42,47 @@ public class ServerPayloadHandler {
      *  than rejecting legitimate shots right at the limit. */
     private static final double MAX_ORBITAL_TARGET_DIST_SQR = 68.0 * 68.0;
 
-    /** Handles the confirmed orbital-laser shot. The client's highlight is cosmetic, so the
-     *  position is re-checked here - the block has to still be loaded and within targeting
-     *  range of the firer - and the module is re-resolved server-side for its real power-upgrade
-     *  count, so neither the target nor the beam width can be spoofed by the client. */
+    /** Handles the confirmed orbital-laser shot. Every rejection path replies with a reason so the
+     *  keypress explains itself - the client's highlight is cosmetic, so without this a refusal is
+     *  indistinguishable from aiming at nothing or having no module slotted. Nothing is charged
+     *  or broadcast until every check has passed.
+     *
+     *  <p>The target and the beam width are both re-derived here rather than trusted from the
+     *  client: the block has to still be loaded and in range of the firer, and the power-upgrade
+     *  count comes from the server's own view of the core. */
     public static void handleOrbitalLaserFire(OrbitalLaserFirePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
 
             ServerLevel level = player.serverLevel();
             BlockPos pos = payload.pos();
-            if (!level.isLoaded(pos)) return;
-            if (player.distanceToSqr(Vec3.atCenterOf(pos)) > MAX_ORBITAL_TARGET_DIST_SQR) return;
-            // The beams come from the sun, so it only fires inside the daylight window. The
-            // client blocks aiming outside it too, but the server is the one that decides.
-            if (!OrbitalLaserAbility.isFiringWindow(level.getDayTime())) return;
 
             var module = OrbitalLaserAbility.resolveSlotted(player);
-            if (module.isEmpty()) return;
+            if (module.isEmpty()) {
+                fail(player, OrbitalLaserFailure.NOT_SLOTTED);
+                return;
+            }
+            if (!level.isLoaded(pos)
+                    || player.distanceToSqr(Vec3.atCenterOf(pos)) > MAX_ORBITAL_TARGET_DIST_SQR) {
+                fail(player, OrbitalLaserFailure.OUT_OF_RANGE);
+                return;
+            }
+            // The beams come from the sun, so it only fires inside the daylight window. The
+            // client blocks aiming outside it too, but the server is the one that decides.
+            if (!OrbitalLaserAbility.isFiringWindow(level.getDayTime())) {
+                fail(player, OrbitalLaserFailure.SUN_TOO_LOW);
+                return;
+            }
 
-            float maxWidth = OrbitalLaserAbility.maxWidth(module.get().context().powerItemCount());
+            Ability.AbilityContext abilityContext = module.get().context();
+            long cost = OrbitalLaserAbility.shotCost(abilityContext);
+            if (abilityContext.energy().getEnergyStoredLong() < cost) {
+                fail(player, OrbitalLaserFailure.NOT_ENOUGH_ENERGY);
+                return;
+            }
+            abilityContext.energy().consumeEnergy(cost);
+
+            int powerUpgrades = abilityContext.powerItemCount();
 
             // The watching clients colour the beam from the firer's network colour, so resolve it
             // server-side the same way the receiver beam does (DysonSphereClientCache is
@@ -70,8 +93,15 @@ public class ServerPayloadHandler {
             // Same broadcast the railgun fire effect uses: everyone already viewing the target's
             // chunk sees the shot, without the block itself needing a block entity.
             PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkPos(pos),
-                    new OrbitalLaserShotPayload(pos, color, maxWidth));
+                    new OrbitalLaserShotPayload(pos, color, OrbitalLaserAbility.maxWidth(powerUpgrades),
+                            OrbitalLaserAbility.holdTicks(powerUpgrades)));
         });
+    }
+
+    /** Tells one player why their shot was refused. Action bar, so it reads the same as the
+     *  "Targeting orbital laser" notice rather than spamming the chat. */
+    private static void fail(ServerPlayer player, OrbitalLaserFailure reason) {
+        PacketDistributor.sendToPlayer(player, new OrbitalLaserFailPayload(reason));
     }
 
     public static void handleUpdatePlayerColor(UpdatePlayerColorPacket payload, IPayloadContext context) {

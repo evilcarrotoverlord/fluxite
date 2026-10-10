@@ -13,11 +13,9 @@ import java.util.Optional;
  *  {@link #BASE_WIDTH} plus {@link #WIDTH_PER_UPGRADE} each, up to {@link #MAX_POWER_UPGRADES},
  *  which is exactly the one-stack cap the expansion row allows.
  *
- *  <p>The shot is deliberately a client-only visual right now: it damages nothing and never
- *  reaches the server. Targeting (highlight + lock) lives in {@link ClientOrbitalLaserInput} /
- *  {@link OrbitalLaserClientState} and the drawing in {@link OrbitalLaserRenderHandler}, so this
- *  is the socketable marker plus the width formula the tooltip and the renderer both read.
- *  When the damage phase lands, {@link #baseActivationCost()} is where FE gets charged. */
+ *  <p>The shot is deliberately a client-only visual right now: it damages nothing. Targeting
+ *  lives in {@link ClientOrbitalLaserInput} / {@link OrbitalLaserClientState} and the drawing in
+ *  {@link OrbitalLaserRenderHandler}; the server only validates and broadcasts. */
 public class OrbitalLaserAbility implements Ability {
 
     /** Width in blocks of the finished beam with no upgrades slotted. */
@@ -27,13 +25,28 @@ public class OrbitalLaserAbility implements Ability {
     /** One stack - the most an expansion slot can hold, and the most the width ever reads. */
     public static final int MAX_POWER_UPGRADES = 64;
 
-    /** In-game time the firing window opens, in day ticks (24 h = 24000, so 1 h = 1000). */
-    public static final long DAY_START = 8000L;   // 08:00
-    /** In-game time the firing window closes. Exclusive. */
-    public static final long DAY_END = 18000L;    // 18:00
+    /** Seconds the finished beam holds at full width with no upgrades slotted. */
+    private static final float BASE_HOLD_SECONDS = 2.0F;
+    /** Extra seconds of full-width hold per power upgrade. */
+    private static final float HOLD_SECONDS_PER_UPGRADE = 0.5F;
 
-    /** The laser is a solar weapon: the beams are aimed along the sun, so it only fires while
-     *  the sun is up, between 08:00 and 18:00. Takes {@code level.getDayTime()}, not game time,
+    /** FE charged per shot, before the slot's power-cost and efficiency multipliers. */
+    public static final long BASE_COST = 50_000L;
+
+    /**
+     * The laser is a solar weapon, so it only fires while the sun is high enough. The bounds are
+     * in {@code level.getDayTime()}, but they are chosen to match the clock the player actually
+     * reads: vanilla's HUD shows {@code (dayTime / 1000 + 6) mod 24}, so dayTime 0 displays as
+     * 06:00. Displayed 08:00 is therefore dayTime 2000 and displayed 18:00 is dayTime 12000.
+     *
+     * <p>An earlier version used 8000/18000 while labelling them "08:00"/"18:00", which the HUD
+     * reads as 14:00/00:00 - a 2pm-to-midnight window that looked broken. Keep these in step with
+     * the six-hour display offset.
+     */
+    public static final long DAY_START = 2000L;   // displayed 08:00
+    public static final long DAY_END = 12000L;   // displayed 18:00
+
+    /** Whether the sun is high enough to fire. Takes {@code level.getDayTime()}, not game time,
      *  so /time set and the day/night cycle both move the window. */
     public static boolean isFiringWindow(long dayTime) {
         return dayTime >= DAY_START && dayTime < DAY_END;
@@ -41,8 +54,18 @@ public class OrbitalLaserAbility implements Ability {
 
     /** Final beam width in blocks for the given number of slotted power upgrades. */
     public static float maxWidth(int powerItemCount) {
-        int count = Math.min(MAX_POWER_UPGRADES, Math.max(0, powerItemCount));
-        return BASE_WIDTH + WIDTH_PER_UPGRADE * count;
+        return BASE_WIDTH + WIDTH_PER_UPGRADE * cappedUpgrades(powerItemCount);
+    }
+
+    /** Ticks the beam sits at full width before it shrinks away. Scales with the same upgrades
+     *  as the width, so a heavily upgraded module both hits wider and burns longer. */
+    public static int holdTicks(int powerItemCount) {
+        float seconds = BASE_HOLD_SECONDS + HOLD_SECONDS_PER_UPGRADE * cappedUpgrades(powerItemCount);
+        return (int) (seconds * 20.0F);
+    }
+
+    private static int cappedUpgrades(int powerItemCount) {
+        return Math.min(MAX_POWER_UPGRADES, Math.max(0, powerItemCount));
     }
 
     /** The first ability slot holding a control module, with its expansion stats baked in. Both
@@ -58,12 +81,18 @@ public class OrbitalLaserAbility implements Ability {
         return Optional.empty();
     }
 
+    /** This slot's FE cost for one shot after its power-cost and efficiency multipliers. */
+    public static long shotCost(AbilityContext context) {
+        return UpgradeTiers.computeFinalCost(BASE_COST, context.powerCostMultiplier(),
+                context.efficiencyPercent());
+    }
+
     @Override
     public void tick(Player player, AbilityContext context) {}
 
     @Override
     public long baseActivationCost() {
-        return 0L; // visuals only for now - the damage phase is what will charge FE
+        return BASE_COST;
     }
 
     @Override
@@ -73,7 +102,11 @@ public class OrbitalLaserAbility implements Ability {
 
     @Override
     public List<Component> extraTooltipLines(AbilitySlotResolver.ExpansionStats stats) {
-        return List.of(Component.translatable("fluxite.tooltip.orbital_laser_width",
-                String.format("%.1f", maxWidth(stats.powerItemCount()))));
+        return List.of(
+                Component.translatable("fluxite.tooltip.orbital_laser_width",
+                        String.format("%.1f", maxWidth(stats.powerItemCount()))),
+                Component.translatable("fluxite.tooltip.orbital_laser_hold",
+                        String.format("%.1f", holdTicks(stats.powerItemCount()) / 20.0F))
+        );
     }
 }

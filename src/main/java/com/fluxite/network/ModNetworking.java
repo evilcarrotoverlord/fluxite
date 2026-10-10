@@ -108,6 +108,11 @@ public final class ModNetworking {
                 OrbitalLaserShotPayload.STREAM_CODEC,
                 ClientPayloadHandler::handleOrbitalLaserShot
         );
+        registrar.playToClient(
+                OrbitalLaserFailPayload.TYPE,
+                OrbitalLaserFailPayload.STREAM_CODEC,
+                ClientPayloadHandler::handleOrbitalLaserFail
+        );
     }
 
     private static void handleAbilitySlotPress(AbilitySlotPressPayload payload, IPayloadContext context) {

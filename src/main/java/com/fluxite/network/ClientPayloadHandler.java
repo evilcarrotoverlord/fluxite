@@ -40,8 +40,16 @@ public class ClientPayloadHandler {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.level == null) return;
             long gameTime = minecraft.level.getGameTime();
-            OrbitalLaserClientState.addShot(payload.pos(), gameTime, payload.maxWidth(), payload.color(),
-                    (gameTime % 360) / 60.0F);
+            OrbitalLaserClientState.addShot(payload.pos(), gameTime, payload.maxWidth(), payload.holdTicks(),
+                    payload.color(), (gameTime % 360) / 60.0F);
+        });
+    }
+
+    public static void handleOrbitalLaserFail(OrbitalLaserFailPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.player == null) return;
+            minecraft.player.displayClientMessage(payload.reason().message(), true);
         });
     }
 }
