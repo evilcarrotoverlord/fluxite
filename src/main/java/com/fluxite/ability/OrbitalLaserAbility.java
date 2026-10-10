@@ -36,6 +36,14 @@ public class OrbitalLaserAbility implements Ability {
      *  curve below doing the real gating. */
     public static final long BASE_COST = 8_000_000L;
 
+    /** FE the CONTROL MODULE spends per shot from the orbital network. Flat: the power upgrades
+ *  slotted in the core affect the beam's width and how long it holds, but never this cost.
+     *
+     *  <p>Distinct from {@link #laserCost(int)}, which is what the RAILGUN pays to install a
+     *  laser module into a pixel and which does scale with upgrades - that is the expensive,
+     *  pool-gated end of the system. */
+    public static final long MODULE_COST = 2_000_000L;
+
     /** Every power upgrade in the module's row multiplies the cost by 1.23: 8, 9.84, 12.1032,
      *  14.886936 ... MFE, and on up through the module's full 64-stack.
      *
@@ -102,13 +110,6 @@ public class OrbitalLaserAbility implements Ability {
         return Optional.empty();
     }
 
-    /** This slot's FE cost for one shot after its power-cost and efficiency multipliers.
-     *  The shot itself is charged at {@link #laserCost(int)} - this remains what the GUI
-     *  tooltip and the generic ability cost handling read. */
-    public static long shotCost(AbilityContext context) {
-        return laserCost(context.powerItemCount());
-    }
-
     /** FE for one shot given the number of power upgrades slotted in the module: 8 MFE at zero
      *  upgrades, then x1.23 each, across the module's whole 64 stack. Rounded up to a whole FE
      *  so a fractional result can never read as a shot the network cannot quite afford. */
@@ -140,7 +141,7 @@ public class OrbitalLaserAbility implements Ability {
                 Component.translatable("fluxite.tooltip.orbital_laser_hold",
                         String.format("%.1f", holdTicks(stats.powerItemCount()) / 20.0F)),
                 Component.translatable("fluxite.tooltip.orbital_laser_cost",
-                        FeFormat.format(laserCost(stats.powerItemCount())))
+                        FeFormat.format(MODULE_COST))
         );
     }
 }

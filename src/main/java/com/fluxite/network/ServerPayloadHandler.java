@@ -76,7 +76,10 @@ public class ServerPayloadHandler {
 
             Ability.AbilityContext abilityContext = module.get().context();
             int powerUpgrades = abilityContext.powerItemCount();
-            long cost = OrbitalLaserAbility.laserCost(powerUpgrades);
+            // Flat: the module's own shot never scales with the upgrades in the core, however
+            // many are slotted. Only the railgun's install cost (OrbitalLaserAbility#laserCost)
+            // follows the upgrade curve.
+            long cost = OrbitalLaserAbility.MODULE_COST;
 
             // The module needs a laser pixel of its own to draw from at all, then a max laser
             // energy pool big enough to cover what this many upgrades has scaled the shot to,

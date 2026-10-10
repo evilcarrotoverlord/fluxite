@@ -211,7 +211,7 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
             tooltip.addAll(ability.extraTooltipLines(stats));
         }
         if (ability instanceof OrbitalLaserAbility && this.minecraft != null && this.minecraft.player != null) {
-            tooltip.addAll(orbitalLaserCapacityLines(this.minecraft.player, stats));
+            tooltip.addAll(orbitalLaserCapacityLines(this.minecraft.player));
         }
         return tooltip;
     }
@@ -221,14 +221,14 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
      *  against, over the client's own copy of the grid, so this can never claim the module can
      *  fire when the server would refuse. */
     private static List<Component> orbitalLaserCapacityLines(
-            net.minecraft.world.entity.player.Player player,
-            AbilitySlotResolver.ExpansionStats stats) {
+            net.minecraft.world.entity.player.Player player) {
         List<Component> lines = new ArrayList<>();
         long pool = DysonSphereSavedData.laserPoolFor(DysonSphereClientCache.grid(),
                 DysonSphereClientCache.gridSize(), player.getUUID(),
                 DysonConfig.sailsPerPixel(), Math.max(1, DysonConfig.framesPerPixel()),
                 DysonConfig.capacityPerSail());
-        long cost = OrbitalLaserAbility.laserCost(stats.powerItemCount());
+        // Flat module cost: upgrades change the beam's width and hold, never this.
+        long cost = OrbitalLaserAbility.MODULE_COST;
         boolean enough = pool >= cost;
         String colour = enough ? "§a" : "§c";
         lines.add(Component.literal(colour + "Laser capacity: " + FeFormat.format(pool) + " FE"));
