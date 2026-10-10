@@ -43,8 +43,8 @@ public class OrbitalLaserAbility implements Ability {
      * reads as 14:00/00:00 - a 2pm-to-midnight window that looked broken. Keep these in step with
      * the six-hour display offset.
      */
-    public static final long DAY_START = 2000L;   // displayed 08:00
-    public static final long DAY_END = 12000L;   // displayed 18:00
+    public static final long DAY_START = 3000L;   // displayed 09:00
+    public static final long DAY_END = 11000L;   // displayed 17:00
 
     /** Whether the sun is high enough to fire.
      *

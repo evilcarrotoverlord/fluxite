@@ -3,17 +3,15 @@ package com.fluxite.client;
 import com.fluxite.FluxiteMod;
 import com.fluxite.util.SunPosition;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
@@ -60,8 +58,8 @@ public final class OrbitalLaserRenderHandler {
     /** The orbital laser's own beam texture, same role as sunbeam.png has there. */
     private static final ResourceLocation ORBITAL_LOCATION =
             ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/gui/orbitallaser.png");
-    private static final RenderType ORBITAL_CORE = RenderType.beaconBeam(ORBITAL_LOCATION, false);
-    private static final RenderType ORBITAL_GLOW = RenderType.beaconBeam(ORBITAL_LOCATION, true);
+    private static final RenderType ORBITAL_CORE = orbitalBeam(false);
+    private static final RenderType ORBITAL_GLOW = orbitalBeam(true);
     private static final int FULL_BRIGHT = 15728880;
     private static final float CORE_RADIUS = 0.2F;
     private static final float GLOW_RADIUS = 0.25F;
@@ -70,6 +68,33 @@ public final class OrbitalLaserRenderHandler {
     private static final float BEAM_TILE_V_SCALE = 24.0F / 48.0F;
     private static final float GLOW_ALPHA = 32F / 255F;
     // ── End fork ────────────────────────────────────────────────────────────
+
+    /** {@link RenderType#beaconBeam} with culling switched off, and nothing else changed.
+     *
+     *  <p>The beam is a thin translucent shell you can stand inside, and beaconBeam's composite
+     *  state takes the builder's default cull state - back faces are discarded. From outside
+     *  that is what you want; from inside it means the far walls vanish and you see no beam at
+     *  all, just the world. Culling here has to be off in the render type's own state rather
+     *  than via a RenderSystem call, because the composite state re-applies its cull setting
+     *  every time the batch is flushed.
+     *
+     *  <p>The shard order and the transparent/non-transparent pairs are transcribed from
+     *  beaconBeam's own composite state (bytecode, not guesswork): beam shader, the texture at
+     *  no-mipmap/no-blur, TRANSLUCENT+COLOR_WRITE when transparent and
+     *  NO_TRANSPARENCY+COLOR_DEPTH_WRITE when not, in a BLOCK-format quad buffer. */
+    private static RenderType orbitalBeam(boolean transparent) {
+        RenderType.CompositeState state = RenderType.CompositeState.builder()
+                .setShaderState(RenderStateShard.RENDERTYPE_BEACON_BEAM_SHADER)
+                .setTextureState(new RenderStateShard.TextureStateShard(ORBITAL_LOCATION, false, false))
+                .setTransparencyState(transparent
+                        ? RenderStateShard.TRANSLUCENT_TRANSPARENCY : RenderStateShard.NO_TRANSPARENCY)
+                .setWriteMaskState(transparent
+                        ? RenderStateShard.COLOR_WRITE : RenderStateShard.COLOR_DEPTH_WRITE)
+                .setCullState(RenderStateShard.NO_CULL)
+                .createCompositeState(false);
+        return RenderType.create("fluxite_orbital_beam", DefaultVertexFormat.BLOCK,
+                VertexFormat.Mode.QUADS, 256, state);
+    }
 
     /** Ticks the three spin-in beams spend converging. */
     public static final float SPIN_TICKS = 45.0F;
@@ -97,15 +122,6 @@ public final class OrbitalLaserRenderHandler {
     /** Multiplier on the collector's texture scroll rate. At the collector's pace the crawl is
      *  barely perceptible along a beam hundreds of blocks long. */
     private static final float SCROLL_SPEED = 4.0F;
-    /** Vanilla's own underwater overlay sprite. Used for the screen wash when the camera is
-     *  inside the beam, so it reads the same as being submerged rather than as a flat colour. */
-    private static final ResourceLocation UNDERWATER_OVERLAY =
-            ResourceLocation.withDefaultNamespace("textures/misc/underwater.png");
-    /** Blue the wash is tinted, matching the look of standing in water. */
-    private static final float SCREEN_TINT_R = 0.13F;
-    private static final float SCREEN_TINT_G = 0.40F;
-    private static final float SCREEN_TINT_B = 0.78F;
-    private static final float SCREEN_TINT_ALPHA = 0.35F;
 
     private static final float TAU = (float) (Math.PI * 2.0);
 
@@ -172,10 +188,6 @@ public final class OrbitalLaserRenderHandler {
 
         VertexConsumer core = buffers.getBuffer(ORBITAL_CORE);
         VertexConsumer glow = buffers.getBuffer(ORBITAL_GLOW);
-        // No back-face culling for the beam: the columns are thin translucent shells, so from
-        // inside the beam the far walls have to draw too, otherwise standing in it just shows
-        // the world with no beam texture at all around you.
-        RenderSystem.disableCull();
 
         double farBlocks = Minecraft.getInstance().options.getEffectiveRenderDistance() * 64.0;
         float reach = (float) Math.max(SunPosition.SUN_DISTANCE, farBlocks * 0.95);
@@ -190,8 +202,6 @@ public final class OrbitalLaserRenderHandler {
         float spinSin = (float) Math.sin(rotationDeg * 0.0174532925F);
         // ── End fork ────────────────────────────────────────────────────────
 
-        boolean cameraInside = false;
-
         for (OrbitalLaserClientState.Shot shot : shots) {
             float elapsed = (gameTime - shot.startTime) + partialTick;
             if (elapsed < 0.0F) continue;
@@ -202,7 +212,7 @@ public final class OrbitalLaserRenderHandler {
                     (float) (shot.pos.getZ() + 0.5 - camera.z));
             // The drawn column starts below/past the target down the beam's own line, so it
             // still reads as reaching the block from any angle instead of stopping flush on the
-            // near face. The inside test stays on the true block centre.
+            // near face.
             Vector3f base = new Vector3f(centre).sub(new Vector3f(sunDirection).mul(BASE_EXTENSION));
 
             float r = ((shot.color >> 16) & 0xFF) / 255.0F;
@@ -213,22 +223,16 @@ public final class OrbitalLaserRenderHandler {
                 renderSpinIn(core, glow, matrix, base, sunOffset, reach, r, g, b, elapsed,
                         shot.phaseOffset, f2, spinSin, spinCos);
             } else {
-                float halfWidth = renderThickBeam(core, glow, matrix, base, sunOffset, reach, r, g, b,
+                renderThickBeam(core, glow, matrix, base, sunOffset, reach, r, g, b,
                         elapsed - SPIN_TICKS, shot.maxWidth, shot.holdTicks, f2, spinSin, spinCos);
-                if (halfWidth > 0.0F && insideBeam(centre, sunOffset, halfWidth)) cameraInside = true;
             }
         }
 
         buffers.endBatch(ORBITAL_GLOW);
         buffers.endBatch(ORBITAL_CORE);
 
-        RenderSystem.enableCull();
         RenderSystem.setShaderFogStart(fogStart);
         RenderSystem.setShaderFogEnd(fogEnd);
-
-        // Standing in the column washes the screen in the beam's colour. Drawn after the fog is
-        // restored so the tint itself is never fogged out.
-        if (cameraInside) drawScreenTint(shots.get(shots.size() - 1).color);
     }
 
     /** Phase one: three of the collector beam's columns, evenly spaced around the target,
@@ -260,13 +264,11 @@ public final class OrbitalLaserRenderHandler {
     }
 
     /** Phase two: one collector-beam column swelling out to full width, holding, then
-     *  shrinking away. The damage phase would sit in the hold, once it exists.
-     *
-     *  @return the beam's half-width this frame, so the caller can test for the camera inside it. */
-    private static float renderThickBeam(VertexConsumer core, VertexConsumer glow, Matrix4f matrix, Vector3f base,
-                                         Vector3f sunOffset, float reach, float r, float g, float b,
-                                         float elapsed, float maxWidth, int holdTicks,
-                                         float vScroll, float spinSin, float spinCos) {
+     *  shrinking away. The damage phase would sit in the hold, once it exists. */
+    private static void renderThickBeam(VertexConsumer core, VertexConsumer glow, Matrix4f matrix, Vector3f base,
+                                        Vector3f sunOffset, float reach, float r, float g, float b,
+                                        float elapsed, float maxWidth, int holdTicks,
+                                        float vScroll, float spinSin, float spinCos) {
         float full = maxWidth * 0.5F;
         float halfWidth;
 
@@ -276,16 +278,15 @@ public final class OrbitalLaserRenderHandler {
             halfWidth = full;
         } else {
             float shrink = (elapsed - GROW_TICKS - holdTicks) / SHRINK_TICKS;
-            if (shrink >= 1.0F) return 0.0F;
+            if (shrink >= 1.0F) return;
             halfWidth = full * (1.0F - shrink);
         }
 
         Vector3f top = farPointFrom(sunOffset, reach, base);
-        if (top.lengthSquared() < 1e-4f) return 0.0F;
+        if (top.lengthSquared() < 1e-4f) return;
 
         addBeamColumn(core, glow, matrix, base, top, beamScale(halfWidth), r, g, b,
                 vScroll, spinSin, spinCos);
-        return halfWidth;
     }
 
     /** Converts a desired half-width in blocks into the sun-beam's scale factor, so the forked
@@ -338,40 +339,6 @@ public final class OrbitalLaserRenderHandler {
      *  the single tile the collector beam uses. */
     private static float tilesAcross(float halfWidth) {
         return Math.max(1.0F, halfWidth * 2.0F);
-    }
-
-    /** Whether the camera (the origin of this camera-relative space) lies inside the column:
-     *  within its radius of the axis, and between the target and the far end. */
-    private static boolean insideBeam(Vector3f base, Vector3f sunOffset, float halfWidth) {
-        Vector3f toCamera = new Vector3f(0.0F, 0.0F, 0.0F).sub(base);
-        Vector3f axis = new Vector3f(sunOffset).normalize();
-        float along = toCamera.dot(axis);
-        if (along < 0.0F) return false;
-        float radial = new Vector3f(toCamera).sub(new Vector3f(axis).mul(along)).length();
-        return radial <= halfWidth;
-    }
-
-    /** Full-screen wash for a camera standing inside the beam. Uses vanilla's own underwater
-     *  overlay sprite rather than a flat colour quad, so it reads the way being submerged or in
-     *  powdered snow does instead of a plain colour film over the screen. */
-    private static void drawScreenTint(int color) {
-        RenderSystem.depthMask(false);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        RenderSystem.setShaderTexture(0, UNDERWATER_OVERLAY);
-        RenderSystem.setShaderColor(SCREEN_TINT_R, SCREEN_TINT_G, SCREEN_TINT_B, SCREEN_TINT_ALPHA);
-        // Clip space: -1..1 maps to the full viewport regardless of resolution or FOV.
-        BufferBuilder builder = Tesselator.getInstance()
-                .begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        builder.addVertex(-1.0F, -1.0F, 0.0F).setUv(0.0F, 0.0F);
-        builder.addVertex(1.0F, -1.0F, 0.0F).setUv(1.0F, 0.0F);
-        builder.addVertex(1.0F, 1.0F, 0.0F).setUv(1.0F, 1.0F);
-        builder.addVertex(-1.0F, 1.0F, 0.0F).setUv(0.0F, 1.0F);
-        BufferUploader.drawWithShader(builder.buildOrThrow());
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.depthMask(true);
-        RenderSystem.disableBlend();
     }
 
     // ── Forked verbatim from SunBeamRenderHandler ───────────────────────────

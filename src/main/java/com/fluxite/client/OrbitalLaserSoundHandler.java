@@ -84,7 +84,7 @@ public final class OrbitalLaserSoundHandler {
         stopCharge();
         // AMBIENT_BASALT_DELTAS_LOOP is a Holder.Reference in 1.21.1, so it needs unwrapping;
         // BEE_LOOP is a plain SoundEvent.
-        charge = new Loop(SoundEvents.AMBIENT_BASALT_DELTAS_LOOP.value(), pos, 3.0F, 2.0F);
+        charge = new Loop(SoundEvents.AMBIENT_BASALT_DELTAS_LOOP.value(), pos, 4.0F, 2.0F);
         chargePos = pos;
         Minecraft.getInstance().getSoundManager().play(charge);
     }
@@ -96,7 +96,7 @@ public final class OrbitalLaserSoundHandler {
         }
         if (strike != null && pos.equals(strikePos)) return;
         stopStrike();
-        strike = new Loop(SoundEvents.BEE_LOOP, pos, 3.0F, 0.4F);
+        strike = new Loop(SoundEvents.BEE_LOOP, pos, 5.0F, 0.4F);
         strikePos = pos;
         Minecraft.getInstance().getSoundManager().play(strike);
     }
