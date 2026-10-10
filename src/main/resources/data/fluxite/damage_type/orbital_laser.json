@@ -1,0 +1,6 @@
+{
+  "message_id": "death.attack.fluxite.orbital_laser",
+  "scaling": "whenCausedByLava",
+  "effects": "hurt",
+  "exhaustion": 0.1
+}

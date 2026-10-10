@@ -1,6 +1,7 @@
 package com.fluxite.ability;
 
 import com.fluxite.config.DysonConfig;
+import com.fluxite.registry.ModDamageTypes;
 import com.fluxite.util.SunPosition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -122,7 +123,9 @@ public final class OrbitalLaserServerShots {
             // The firer is not caught in their own beam.
             if (entity instanceof ServerPlayer player && player.getUUID().equals(shot.owner)) continue;
             if (!intersectsBeam(entity.getBoundingBox(), beamStart, axis, radius)) continue;
-            entity.hurt(shot.level.damageSources().generic(), shot.damage);
+            // The mod's own damage type, so a kill is attributed to the laser and named
+            // "vaporized by an orbital laser" rather than showing as generic damage.
+            entity.hurt(ModDamageTypes.orbitalLaser(shot.level), shot.damage);
         }
     }
 
