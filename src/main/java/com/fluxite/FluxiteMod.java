@@ -4,6 +4,7 @@ import com.fluxite.ability.AbilityRegistry;
 import com.fluxite.ability.FluxiteBlinkStrikeAbility;
 import com.fluxite.ability.FluxiteDroneAbility;
 import com.fluxite.ability.FluxiteWarpAbility;
+import com.fluxite.ability.OrbitalLaserAbility;
 import com.fluxite.event.ModEvents;
 import com.fluxite.network.ModNetworking;
 import com.fluxite.client.DysonConfigScreenFactory;
@@ -66,6 +67,7 @@ public class FluxiteMod {
             AbilityRegistry.register(ModItems.FLUXITE_DRONE.get(), new FluxiteDroneAbility());
             AbilityRegistry.register(ModItems.FLUXITE_WARP.get(), new FluxiteWarpAbility());
             AbilityRegistry.register(ModItems.FLUXITE_BLINK_STRIKE.get(), new FluxiteBlinkStrikeAbility());
+            AbilityRegistry.register(ModItems.DYSON_LASER_CONTROL_MODULE.get(), new OrbitalLaserAbility());
         });
     }
 }

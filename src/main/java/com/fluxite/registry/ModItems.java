@@ -2,6 +2,7 @@ package com.fluxite.registry;
 
 import com.fluxite.item.AbilityCoreItem;
 import com.fluxite.item.DamageUpgradeItem;
+import com.fluxite.item.DysonLaserControlModuleItem;
 import com.fluxite.item.EfficiencyUpgradeItem;
 import com.fluxite.item.FluxiteBatteryItem;
 import com.fluxite.item.FluxiteBlinkStrikeItem;
@@ -114,9 +115,12 @@ public final class ModItems {
     public static final DeferredHolder<Item, Item> DYSON_LASER =
             ITEMS.register("dyson_laser", () -> new Item(new Item.Properties()));
 
-    /** Seven fluxite plates around a neural processor with the laser slotted in at the top middle. */
+    /** Seven fluxite plates around a neural processor with the laser slotted in at the top middle.
+     *  A stackable module (see DysonLaserControlModuleItem) so its expansion row can hold the
+     *  one stack of power upgrades the orbital beam's width scales by. */
     public static final DeferredHolder<Item, Item> DYSON_LASER_CONTROL_MODULE =
-            ITEMS.register("dyson_lasercontrolmodule", () -> new Item(new Item.Properties()));
+            ITEMS.register("dyson_lasercontrolmodule",
+                    () -> new DysonLaserControlModuleItem(new Item.Properties()));
 
     // Geo-rendered block items depict the same model as their in-world block entity.
     /** Railgun item: NO bounds override (auto-fit, the look that renders fine) + x1.5 boost, and a
