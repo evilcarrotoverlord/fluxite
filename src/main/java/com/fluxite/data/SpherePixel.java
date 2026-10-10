@@ -11,10 +11,15 @@ public class SpherePixel {
      *  appears once this reaches the frames-per-pixel config; partial fills boost the pixel's
      *  power output/storage proportionally (see DysonSphereSavedData#effectiveSails). */
     public int frameCount;
-    /** Laser modules fired into this pixel by a laser-mode railgun, exactly parallel to sails and
-     *  frames. A pixel with at least one is a laser pixel: it contributes to the owner's max
-     *  laser energy pool (see DysonSphereSavedData#laserPoolFor), and the owner's Dyson Laser
-     *  Control Module can only fire while they own at least one. */
+    /** Laser modules fired into this pixel by a laser-mode railgun. Capped at
+     *  {@link #LASERS_PER_PIXEL} - a pixel either carries a laser or it does not. A pixel with
+     *  one is a laser pixel: it contributes to the owner's max laser energy pool (see
+     *  DysonSphereSavedData#laserPoolFor), and their Dyson Laser Control Module needs at least
+     *  one to fire at all. */
+    /** How many laser modules one pixel takes. One: a pixel either carries a laser or it does not,
+     *  and once it has one there is nothing more to install there. */
+    public static final int LASERS_PER_PIXEL = 1;
+
     public int laserCount;
 
     public SpherePixel() {
@@ -24,10 +29,15 @@ public class SpherePixel {
         this.laserCount = 0;
     }
 
-    /** True when this pixel carries at least one laser module, which is what makes it count
-     *  towards the owner's laser energy pool. */
+    /** True when this pixel carries a laser module, which is what makes it count towards the
+     *  owner's laser energy pool. Also its "full" state - see {@link #LASERS_PER_PIXEL}. */
     public boolean isLaserPixel() {
         return laserCount > 0;
+    }
+
+    /** True when this pixel cannot take another laser module. */
+    public boolean isLaserComplete() {
+        return laserCount >= LASERS_PER_PIXEL;
     }
 
     /** True when this pixel is a fully-built dyson frame: sails at 100% AND frames full. Such a

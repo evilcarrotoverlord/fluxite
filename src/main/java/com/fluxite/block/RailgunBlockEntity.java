@@ -282,6 +282,9 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
             if (pixel.owner != null && !pixel.owner.equals(actor)) {
                 return "another player owns this pixel";
             }
+            if (pixel.isLaserComplete()) {
+                return "this pixel already has a laser";
+            }
         } else if (railgun.isFrameMode()) {
             if (pixel.owner == null || !pixel.owner.equals(actor)
                     || pixel.sailCount < DysonConfig.sailsPerPixel()
@@ -382,6 +385,15 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
             if (pixel.owner != null && !pixel.owner.equals(be.owner)) {
                 PlayerNetworkData stale = data.players.get(be.owner);
                 if (stale != null) stale.clearLaserTarget();
+                be.clearTargetAndSync();
+                return;
+            }
+            // One laser per pixel: once it has one, release the target exactly as the sail and
+            // frame paths do when their pixel fills up, so the railgun settles back to "no
+            // target" and another pixel can be picked instead of re-firing here forever.
+            if (pixel.isLaserComplete()) {
+                PlayerNetworkData done = data.players.get(be.owner);
+                if (done != null) done.clearLaserTarget();
                 be.clearTargetAndSync();
                 return;
             }
@@ -514,6 +526,11 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         PlayerNetworkData pData = data.players.get(be.owner);
         long cost = OrbitalLaserAbility.laserCost(ownerLaserUpgrades(level, be));
         if (pData == null || pData.totalStoredEnergy < cost) return false;
+
+        // Belt and braces: the tick path already clears a complete pixel's target, but never
+        // pay for a shot there is nowhere to put.
+        if (pixel.isLaserComplete()) return false;
+
         pData.totalStoredEnergy -= cost;
 
         // Same as the sail and frame paths: one laser item per shot, plus the railgun's own
