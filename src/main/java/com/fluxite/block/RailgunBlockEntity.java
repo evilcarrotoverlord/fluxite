@@ -275,11 +275,12 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         if (data.isPixelLockedByMove(face, pixelIdx)) return "pixel is being moved";
         SpherePixel pixel = data.grid[face][pixelIdx];
         if (railgun.isLaserMode()) {
-            // Laser modules are fired into a pixel the actor already owns, the same way frames
-            // are fired into their own sail-complete pixel. Never into an empty or someone
-            // else's cell.
-            if (pixel.owner == null || !pixel.owner.equals(actor)) {
-                return "laser mode needs your own pixel";
+            // A laser may go into any pixel that isn't someone else's. How many sails or frames
+            // it already holds is irrelevant, and an unclaimed pixel is simply taken over - the
+            // same way a sail claims an empty one. It does NOT require a sail-complete pixel
+            // the way frame mode does.
+            if (pixel.owner != null && !pixel.owner.equals(actor)) {
+                return "another player owns this pixel";
             }
         } else if (railgun.isFrameMode()) {
             if (pixel.owner == null || !pixel.owner.equals(actor)
@@ -376,8 +377,9 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         int framesPerPixel = DysonConfig.framesPerPixel();
 
         if (be.isLaserMode()) {
-            // Laser modules only ever go into the owner's own pixel, same as frames.
-            if (pixel.owner == null || !pixel.owner.equals(be.owner)) {
+            // Laser modules only ever go into pixels the owner holds or can claim, same as
+            // frames and sails. Sail/frame counts are irrelevant here.
+            if (pixel.owner != null && !pixel.owner.equals(be.owner)) {
                 PlayerNetworkData stale = data.players.get(be.owner);
                 if (stale != null) stale.clearLaserTarget();
                 be.clearTargetAndSync();
@@ -456,18 +458,22 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
 
     /** Whether this railgun could fire a laser module right now, WITHOUT spending anything. Used to
      *  gate the charge animation, which otherwise starts, never completes and restarts forever
-     *  whenever a laser shot is impossible (no laser pixel, pool too small, network empty).
-     *  Deliberately the same three gates as {@link #fireLaserShot}. */
+     *  whenever a laser shot is impossible.
+     *
+     *  <p>Deliberately does NOT check for an existing laser pixel or the max laser energy pool.
+     *  Those gate the CONTROL MODULE's ground-targeted orbital laser, not this: demanding a
+     *  laser pixel in order to install the first one made the whole thing unreachable, since
+     *  with no laser pixels the pool is 0 and the first module could never be paid for. */
     private static boolean canFireLaser(ServerLevel level, RailgunBlockEntity be,
                                         DysonSphereSavedData data) {
+        // Sun in range
         if (!OrbitalLaserAbility.isFiringWindow(level.getDayTime()) || !be.hasLineOfSightToSun()) {
             return false;
         }
-        if (data.laserPixelCount(be.owner) <= 0) return false;
-        long cost = OrbitalLaserAbility.laserCost(ownerLaserUpgrades(level, be));
-        if (data.laserPoolFor(be.owner) < cost) return false;
+        // Network can pay for it
         PlayerNetworkData pData = data.players.get(be.owner);
-        return pData != null && pData.totalStoredEnergy >= cost;
+        return pData != null
+                && pData.totalStoredEnergy >= OrbitalLaserAbility.laserCost(ownerLaserUpgrades(level, be));
     }
 
     /** The owner's slotted power-upgrade count, which scales the laser cost. An offline owner
@@ -480,17 +486,19 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
                 .orElse(0);
     }
 
-    /** Fires one orbital laser module into {@code pixel}, which the owner already owns.
+    /** Fires one orbital laser module into {@code pixel}.
      *
-     *  <p>The three gates run in the order the user specified, and nothing is spent or emitted
-     *  until all three pass:
+     *  <p>Two gates, in order, and nothing is spent or emitted until both pass:
      *  <ol>
-     *   <li><b>time</b> - the sun has to be in range (the same daylight window the orbital laser
-     *       uses, plus the railgun's own cached line-of-sight to the sun).</li>
-     *   <li><b>laser</b> - the owner must already have at least one laser pixel, and their max
-     *       laser energy pool (the summed capacity of their laser pixels) must cover the cost.</li>
+     *   <li><b>time</b> - the sun has to be in range: the same daylight window the orbital laser
+     *       uses, plus the railgun's own cached line-of-sight to the sun.</li>
      *   <li><b>network</b> - the orbital network must actually hold the energy to pay for it.</li>
      *  </ol>
+     *
+     *  <p>There is deliberately no "do you already have a laser pixel" or pool check here. Those
+     *  gate the control module's orbital laser; applying them here too meant the first laser
+     *  module could never be installed, because with no laser pixels the pool is zero. Any pixel
+     *  may receive a laser regardless of how many sails or frames it holds.
      *
      *  <p>Like the sail and frame paths, one laser item is consumed per shot; the ENERGY behind
      *  it comes out of the orbital network, not the railgun's capacitor. Returns true when a
@@ -502,19 +510,18 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
             return false;
         }
 
-        // 2. laser - at least one laser pixel, and a pool that can cover the cost.
-        long cost = OrbitalLaserAbility.laserCost(ownerLaserUpgrades(level, be));
-        if (data.laserPixelCount(be.owner) <= 0) return false;
-        if (data.laserPoolFor(be.owner) < cost) return false;
-
-        // 3. network energy
+        // 2. network energy
         PlayerNetworkData pData = data.players.get(be.owner);
+        long cost = OrbitalLaserAbility.laserCost(ownerLaserUpgrades(level, be));
         if (pData == null || pData.totalStoredEnergy < cost) return false;
         pData.totalStoredEnergy -= cost;
 
         // Same as the sail and frame paths: one laser item per shot, plus the railgun's own
-        // capacitor pays its shot cost.
+        // capacitor pays its shot cost. An unclaimed pixel is taken over, like a sail would.
         be.shoot();
+        if (pixel.owner == null) {
+            pixel.owner = be.owner;
+        }
         pixel.laserCount++;
         PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkPos(be.getBlockPos()),
                 new RailgunFireEffectPacket(be.getBlockPos()));
