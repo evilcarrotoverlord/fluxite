@@ -4,6 +4,7 @@ import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.config.DysonConfig;
 import com.fluxite.data.DysonSphereSavedData;
 import com.fluxite.data.PlayerNetworkData;
+import com.fluxite.data.RailgunMode;
 import com.fluxite.data.SpherePixel;
 import dan200.computercraft.api.lua.LuaException;
 import dan200.computercraft.api.lua.LuaFunction;
@@ -74,8 +75,11 @@ public class RailgunPeripheral implements IPeripheral {
     @LuaFunction(mainThread = true)
     public Object getState() {
         Map<String, Object> t = new LinkedHashMap<>();
-        t.put("mode", railgun.frameMode ? "frame" : "sail");
-        t.put("frameMode", railgun.frameMode);
+        // "mode" is the raw selection (auto/sail/frame/laser); "effectiveMode" is what AUTO currently
+        // resolves to from the ammunition slot, which is what the automation actually cares about.
+        t.put("mode", railgun.mode.name().toLowerCase(java.util.Locale.ROOT));
+        t.put("effectiveMode", railgun.effectiveMode().name().toLowerCase(java.util.Locale.ROOT));
+        t.put("frameMode", railgun.isFrameMode());
         t.put("owner", ownerName());
         t.put("hasTarget", railgun.hasTarget());
         t.put("targetFace", railgun.hasTarget() ? railgun.targetFace : -1);
@@ -178,19 +182,24 @@ public class RailgunPeripheral implements IPeripheral {
 
     // ─── mutations ────────────────────────────────────────────────────────────
 
-    /** Switches between "sail" and "frame" mode, like the GUI's mode button. */
+    /** Switches launch mode, like the GUI's mode button. Now covers all four modes, since laser
+     *  work has to be reachable from automation too. */
     @LuaFunction(mainThread = true)
     public boolean setMode(String mode) throws LuaException {
-        boolean frame;
-        if (mode == null || mode.equalsIgnoreCase("sail")) {
-            frame = false;
+        RailgunMode chosen;
+        if (mode == null || mode.equalsIgnoreCase("auto")) {
+            chosen = RailgunMode.AUTO;
+        } else if (mode.equalsIgnoreCase("sail")) {
+            chosen = RailgunMode.SAIL;
         } else if (mode.equalsIgnoreCase("frame")) {
-            frame = true;
+            chosen = RailgunMode.FRAME;
+        } else if (mode.equalsIgnoreCase("laser")) {
+            chosen = RailgunMode.LASER;
         } else {
-            throw new LuaException("mode must be \"sail\" or \"frame\"");
+            throw new LuaException("mode must be \"auto\", \"sail\", \"frame\" or \"laser\"");
         }
-        if (railgun.frameMode != frame) {
-            railgun.frameMode = frame;
+        if (railgun.mode != chosen) {
+            railgun.mode = chosen;
             railgun.setChanged();
             railgun.syncToClients();
         }

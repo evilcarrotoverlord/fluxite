@@ -11,11 +11,23 @@ public class SpherePixel {
      *  appears once this reaches the frames-per-pixel config; partial fills boost the pixel's
      *  power output/storage proportionally (see DysonSphereSavedData#effectiveSails). */
     public int frameCount;
+    /** Laser modules fired into this pixel by a laser-mode railgun, exactly parallel to sails and
+     *  frames. A pixel with at least one is a laser pixel: it contributes to the owner's max
+     *  laser energy pool (see DysonSphereSavedData#laserPoolFor), and the owner's Dyson Laser
+     *  Control Module can only fire while they own at least one. */
+    public int laserCount;
 
     public SpherePixel() {
         this.owner = null;
         this.sailCount = 0;
         this.frameCount = 0;
+        this.laserCount = 0;
+    }
+
+    /** True when this pixel carries at least one laser module, which is what makes it count
+     *  towards the owner's laser energy pool. */
+    public boolean isLaserPixel() {
+        return laserCount > 0;
     }
 
     /** True when this pixel is a fully-built dyson frame: sails at 100% AND frames full. Such a
@@ -56,6 +68,7 @@ public class SpherePixel {
         }
         tag.putInt("SailCount", sailCount);
         tag.putInt("FrameCount", frameCount);
+        tag.putInt("LaserCount", laserCount);
         return tag;
     }
 
@@ -66,6 +79,7 @@ public class SpherePixel {
         }
         pixel.sailCount = tag.getInt("SailCount");
         pixel.frameCount = tag.getInt("FrameCount");
+        pixel.laserCount = tag.getInt("LaserCount");
         return pixel;
     }
 }

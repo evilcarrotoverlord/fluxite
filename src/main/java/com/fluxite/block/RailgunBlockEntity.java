@@ -1,9 +1,11 @@
 package com.fluxite.block;
 
+import com.fluxite.ability.OrbitalLaserAbility;
 import com.fluxite.block.BlockEntitySync;
 import com.fluxite.config.DysonConfig;
 import com.fluxite.data.DysonSphereSavedData;
 import com.fluxite.data.PlayerNetworkData;
+import com.fluxite.data.RailgunMode;
 import com.fluxite.data.SpherePixel;
 import com.fluxite.network.RailgunChargeStartPacket;
 import com.fluxite.network.RailgunFireEffectPacket;
@@ -16,6 +18,7 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -62,11 +65,30 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     public int targetFace = -1;
     public int targetPixel = -1;
 
-    /** False (default) fires solar sails to fill an unbuilt pixel; true fires dyson_frame items
-     *  into the owner's own sail-COMPLETE pixels to fill their frameCount. Toggled from the GUI's
-     *  mode button (ToggleRailgunModePacket), persisted and synced with everything else. In frame
-     *  mode targeting is restricted to pixels the owner owns that are full of sails. */
-    public boolean frameMode = false;
+    /** What this railgun launches. AUTO (the default) reads the ammunition slot, so a piped railgun
+     *  does the right thing without being told; SAIL and FRAME pin the behaviour for automation
+     *  that wants it fixed; LASER fires orbital laser modules into a pixel the owner owns.
+     *  Cycled from the GUI's mode button (ToggleRailgunModePacket), persisted and synced with
+     *  everything else. */
+    public RailgunMode mode = RailgunMode.AUTO;
+
+    /** Resolved mode: LASER is itself, SAIL/FRAME are themselves, and AUTO takes its behaviour
+     *  from what is loaded. Centralised so the GUI, the fire path and the targeting rules can
+     *  never disagree about what the railgun is currently doing. */
+    public RailgunMode effectiveMode() {
+        if (mode != RailgunMode.AUTO) return mode;
+        ItemStack ammo = itemHandler.getStackInSlot(0);
+        if (!ammo.isEmpty() && ammo.getItem() == ModItems.DYSON_FRAME.get()) return RailgunMode.FRAME;
+        return RailgunMode.SAIL;
+    }
+
+    public boolean isFrameMode() {
+        return effectiveMode() == RailgunMode.FRAME;
+    }
+
+    public boolean isLaserMode() {
+        return mode == RailgunMode.LASER;
+    }
 
     private int fireCooldown = 0;
 
@@ -97,10 +119,13 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     public final ItemStackHandler itemHandler = new ItemStackHandler(1) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            // Mode-gated: frame mode only accepts dyson_frames, sail mode only solar_sails, so
-            // hoppers/pipes (which honour isItemValid) can only feed the right ammunition and the
-            // GUI slot refuses the wrong kind outright.
-            return frameMode
+            // Laser mode launches no ammunition - the shot is paid for out of the orbital
+            // network - so it accepts either item and simply leaves them alone.
+            if (isLaserMode()) return true;
+            // Otherwise mode-gated: frame work only accepts dyson_frames, sail work only
+            // solar_sails, so hoppers/pipes (which honour isItemValid) can only feed the right
+            // ammunition and the GUI slot refuses the wrong kind outright.
+            return isFrameMode()
                     ? stack.getItem() == ModItems.DYSON_FRAME.get()
                     : stack.getItem() == ModItems.SOLAR_SAIL.get();
         }
@@ -116,14 +141,21 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     }
 
     public boolean canShoot() {
+        // Laser mode spends network energy and no ammunition, so it bypasses the slot and the
+        // railgun's own capacitor entirely; the real gating lives in fireLaserShot.
+        if (isLaserMode()) return true;
         ItemStack ammo = itemHandler.getStackInSlot(0);
         if (storedEnergy < costPerShot || ammo.isEmpty()) return false;
-        return frameMode
+        return isFrameMode()
                 ? ammo.getItem() == ModItems.DYSON_FRAME.get()
                 : ammo.getItem() == ModItems.SOLAR_SAIL.get();
     }
 
     public void shoot() {
+        if (isLaserMode()) {
+            setChanged();
+            return;
+        }
         if (canShoot()) {
             storedEnergy -= costPerShot;
             itemHandler.getStackInSlot(0).shrink(1);
@@ -233,7 +265,14 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         if (pixelIdx < 0 || pixelIdx >= data.grid[face].length) return "pixel index out of range";
         if (data.isPixelLockedByMove(face, pixelIdx)) return "pixel is being moved";
         SpherePixel pixel = data.grid[face][pixelIdx];
-        if (railgun.frameMode) {
+        if (railgun.isLaserMode()) {
+            // Laser modules are fired into a pixel the actor already owns, the same way frames
+            // are fired into their own sail-complete pixel. Never into an empty or someone
+            // else's cell.
+            if (pixel.owner == null || !pixel.owner.equals(actor)) {
+                return "laser mode needs your own pixel";
+            }
+        } else if (railgun.isFrameMode()) {
             if (pixel.owner == null || !pixel.owner.equals(actor)
                     || pixel.sailCount < DysonConfig.sailsPerPixel()
                     || pixel.frameCount >= DysonConfig.framesPerPixel()) {
@@ -247,7 +286,7 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         // Sail mode keeps the strict "one unfinished pixel at a time" rule: a leftover target
         // that's still filling can't be redirected. Frame mode skips the lock entirely, so a
         // stale sail target can't block picking a frame target - any valid frame pixel wins.
-        if (!railgun.frameMode && pData.hasActiveTarget()) {
+        if (!railgun.isFrameMode() && !railgun.isLaserMode() && pData.hasActiveTarget()) {
             SpherePixel current = data.grid[pData.targetFace][pData.targetPixel];
             boolean finished = current.sailCount >= DysonConfig.sailsPerPixel();
             if (finished) {
@@ -261,12 +300,11 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
             return "another player is building this pixel";
         }
 
-        if (railgun.frameMode) {
-            // Frame target is tracked separately from the sail target, so sail railguns
-            // finishing their own pixel can never wipe a frame selection (and vice versa).
-            pData.frameTargetFace = face;
-            pData.frameTargetPixel = pixelIdx;
-        } else {
+        if (railgun.isLaserMode()) {
+            // Laser target is tracked separately again, so sail and frame work is never disturbed.
+            pData.laserTargetFace = face;
+            pData.laserTargetPixel = pixelIdx;
+        } else if (railgun.isFrameMode()) {
             pData.targetFace = face;
             pData.targetPixel = pixelIdx;
             if (pixel.owner == null) {
@@ -316,7 +354,19 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         int sailsPerPixel = DysonConfig.sailsPerPixel();
         int framesPerPixel = DysonConfig.framesPerPixel();
 
-        if (be.frameMode) {
+        if (be.isLaserMode()) {
+            // Laser modules only ever go into the owner's own pixel, same as frames.
+            if (pixel.owner == null || !pixel.owner.equals(be.owner)) {
+                PlayerNetworkData stale = data.players.get(be.owner);
+                if (stale != null) stale.clearLaserTarget();
+                be.clearTargetAndSync();
+                return;
+            }
+            if (!fireLaserShot(serverLevel, be, data, pixel)) return;
+            return;
+        }
+
+        if (be.isFrameMode()) {
             // Frame launching only ever targets the owner's own sail-COMPLETE pixels that still
             // have room for more frames. Anything else means the target is no longer valid.
             boolean valid = pixel.owner != null
@@ -347,7 +397,7 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         be.shoot();
         damageEntitiesInBeam(serverLevel, pos, SunPosition.direction(serverLevel.getTimeOfDay(1.0F)));
         PacketDistributor.sendToPlayersTrackingChunk(serverLevel, new ChunkPos(pos), new RailgunFireEffectPacket(pos));
-        if (be.frameMode) {
+        if (be.isFrameMode()) {
             pixel.frameCount++;
         } else {
             pixel.sailCount++;
@@ -357,17 +407,17 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         }
 
         PlayerNetworkData pData = data.players.computeIfAbsent(be.owner, k -> new PlayerNetworkData());
-        if (!be.frameMode) {
+        if (!be.isFrameMode()) {
             // Frames don't add power of their own - the boost is derived live from each pixel's
             // frameCount (see DysonSphereSavedData#effectiveSails), so only sails are totalled.
             pData.totalSails++;
         }
 
-        boolean completed = be.frameMode
+        boolean completed = be.isFrameMode()
                 ? pixel.frameCount >= framesPerPixel
                 : pixel.sailCount >= sailsPerPixel;
         if (completed) {
-            if (be.frameMode) {
+            if (be.isFrameMode()) {
                 pData.clearFrameTarget();
             } else {
                 pData.clearTarget();
@@ -383,17 +433,77 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         data.setDirty();
     }
 
+    /** Fires one orbital laser module into {@code pixel}, which the owner already owns.
+     *
+     *  <p>The three gates run in the order the user specified, and nothing is spent or emitted
+     *  until all three pass:
+     *  <ol>
+     *   <li><b>time</b> - the sun has to be in range (the same daylight window the orbital laser
+     *       uses, plus the railgun's own cached line-of-sight to the sun).</li>
+     *   <li><b>laser</b> - the owner must already have at least one laser pixel, and their max
+     *       laser energy pool (the summed capacity of their laser pixels) must cover the cost.</li>
+     *   <li><b>network</b> - the orbital network must actually hold the energy to pay for it.</li>
+     *  </ol>
+     *
+     *  <p>Energy comes out of the orbital network, never the railgun's own capacitor and never
+     *  the ability core. Returns true when a module was fired. */
+    private static boolean fireLaserShot(ServerLevel level, RailgunBlockEntity be,
+                                        DysonSphereSavedData data, SpherePixel pixel) {
+        // 1. time
+        if (!OrbitalLaserAbility.isFiringWindow(level.getDayTime()) || !be.hasLineOfSightToSun()) {
+            return false;
+        }
+
+        // 2. laser - at least one laser pixel, and a pool that can cover the cost.
+        // The cost scales with the owner's control-module upgrades, resolved live the same way a
+        // player-initiated shot resolves them; an offline owner counts as unupgraded.
+        int upgrades = 0;
+        ServerPlayer owner = level.getServer().getPlayerList().getPlayer(be.owner);
+        if (owner != null) {
+            upgrades = OrbitalLaserAbility.resolveSlotted(owner)
+                    .map(resolved -> resolved.context().powerItemCount())
+                    .orElse(0);
+        }
+        int laserPixels = data.laserPixelCount(be.owner);
+        if (laserPixels <= 0) return false;
+        long pool = data.laserPoolFor(be.owner);
+        long cost = OrbitalLaserAbility.laserCost(upgrades);
+        if (pool < cost) return false;
+
+        // 3. network energy
+        PlayerNetworkData pData = data.players.get(be.owner);
+        if (pData == null || pData.totalStoredEnergy < cost) return false;
+        pData.totalStoredEnergy -= cost;
+
+        pixel.laserCount++;
+        be.fireCooldown = SHOT_INTERVAL_TICKS;
+        be.setChanged();
+        be.syncToClients();
+        data.markDirty();
+        data.setDirty();
+        return true;
+    }
+
     /** Mirrors the owner's single shared target onto this railgun, which is what makes a newly
      *  placed railgun pick up the pixel they're already working and makes all of their
      *  railguns clear together the moment it completes. Frame-mode rails follow the owner's
      *  FRAME target, sail-mode rails the SAIL target, so two modes never stomp each other. */
     private void followOwnerTarget(ServerLevel level) {
         PlayerNetworkData pData = DysonSphereSavedData.get(level).players.get(owner);
+        RailgunMode effective = effectiveMode();
         int newFace = -1;
         int newPixel = -1;
         if (pData != null) {
-            newFace = frameMode ? pData.frameTargetFace : pData.targetFace;
-            newPixel = frameMode ? pData.frameTargetPixel : pData.targetPixel;
+            if (effective == RailgunMode.LASER) {
+                newFace = pData.laserTargetFace;
+                newPixel = pData.laserTargetPixel;
+            } else if (effective == RailgunMode.FRAME) {
+                newFace = pData.frameTargetFace;
+                newPixel = pData.frameTargetPixel;
+            } else {
+                newFace = pData.targetFace;
+                newPixel = pData.targetPixel;
+            }
         }
         if (newFace != targetFace || newPixel != targetPixel) {
             targetFace = newFace;
@@ -467,7 +577,7 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         tag.put("Inventory", itemHandler.serializeNBT(registries));
         tag.putInt("TargetFace", targetFace);
         tag.putInt("TargetPixel", targetPixel);
-        tag.putBoolean("FrameMode", frameMode);
+        tag.putInt("Mode", mode.ordinal());
         if (owner != null) {
             tag.putUUID("Owner", owner);
         }
@@ -482,7 +592,13 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         }
         targetFace = tag.contains("TargetFace") ? tag.getInt("TargetFace") : -1;
         targetPixel = tag.contains("TargetPixel") ? tag.getInt("TargetPixel") : -1;
-        frameMode = tag.getBoolean("FrameMode");
+        // "Mode" supersedes the old boolean "FrameMode" key. The boolean is still read so a world
+        // saved by an older build upgrades in place instead of resetting every railgun to AUTO.
+        if (tag.contains("Mode")) {
+            mode = RailgunMode.byOrdinal(tag.getInt("Mode"));
+        } else {
+            mode = tag.getBoolean("FrameMode") ? RailgunMode.FRAME : RailgunMode.AUTO;
+        }
         owner = tag.hasUUID("Owner") ? tag.getUUID("Owner") : null;
     }
 

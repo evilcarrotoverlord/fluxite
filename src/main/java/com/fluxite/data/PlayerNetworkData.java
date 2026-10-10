@@ -24,6 +24,11 @@ public class PlayerNetworkData {
     public int frameTargetFace = -1;
     public int frameTargetPixel = -1;
 
+    /** The pixel this player's LASER-mode railguns shoot at; (-1,-1) means no target. A third
+     *  independent pair, so neither sail nor frame railguns can be disturbed by laser work. */
+    public int laserTargetFace = -1;
+    public int laserTargetPixel = -1;
+
     public PlayerNetworkData() {
         this.color = 0xFFFFFF; // Default white
         this.totalStoredEnergy = 0;
@@ -50,6 +55,15 @@ public class PlayerNetworkData {
         frameTargetPixel = -1;
     }
 
+    public boolean hasLaserTarget() {
+        return laserTargetFace >= 0 && laserTargetPixel >= 0;
+    }
+
+    public void clearLaserTarget() {
+        laserTargetFace = -1;
+        laserTargetPixel = -1;
+    }
+
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Color", color);
@@ -59,6 +73,8 @@ public class PlayerNetworkData {
         tag.putInt("TargetPixel", targetPixel);
         tag.putInt("FrameTargetFace", frameTargetFace);
         tag.putInt("FrameTargetPixel", frameTargetPixel);
+        tag.putInt("LaserTargetFace", laserTargetFace);
+        tag.putInt("LaserTargetPixel", laserTargetPixel);
         if (mainReceiverPos != null && mainReceiverDim != null) {
             tag.putLong("MainReceiverPos", mainReceiverPos.asLong());
             tag.putString("MainReceiverDim", mainReceiverDim.location().toString());
@@ -75,6 +91,8 @@ public class PlayerNetworkData {
         data.targetPixel = tag.contains("TargetPixel") ? tag.getInt("TargetPixel") : -1;
         data.frameTargetFace = tag.contains("FrameTargetFace") ? tag.getInt("FrameTargetFace") : -1;
         data.frameTargetPixel = tag.contains("FrameTargetPixel") ? tag.getInt("FrameTargetPixel") : -1;
+        data.laserTargetFace = tag.contains("LaserTargetFace") ? tag.getInt("LaserTargetFace") : -1;
+        data.laserTargetPixel = tag.contains("LaserTargetPixel") ? tag.getInt("LaserTargetPixel") : -1;
         if (tag.contains("MainReceiverPos") && tag.contains("MainReceiverDim")) {
             data.mainReceiverPos = BlockPos.of(tag.getLong("MainReceiverPos"));
             data.mainReceiverDim = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(tag.getString("MainReceiverDim")));

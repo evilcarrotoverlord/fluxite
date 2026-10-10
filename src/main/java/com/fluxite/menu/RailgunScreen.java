@@ -6,6 +6,7 @@ import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.client.DysonSphereClientCache;
 import com.fluxite.client.gui.SphereCubeWidget;
 import com.fluxite.config.DysonConfig;
+import com.fluxite.data.RailgunMode;
 import com.fluxite.data.SpherePixel;
 import com.fluxite.network.ShootSailPacket;
 import com.fluxite.network.StartSailMovePacket;
@@ -208,12 +209,16 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
         graphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0xA0A0A0, false);
 
         RailgunBlockEntity be = menu.blockEntity;
+        RailgunMode effective = be.effectiveMode();
 
         String statusText;
         int statusColor;
-        boolean hasLoad = be.frameMode
-                ? be.itemHandler.getStackInSlot(0).getItem() == ModItems.DYSON_FRAME.get()
-                : be.itemHandler.getStackInSlot(0).getItem() == ModItems.SOLAR_SAIL.get();
+        // Laser mode launches no ammunition - it is paid for out of the orbital network - so it
+        // has no load requirement.
+        boolean hasLoad = be.isLaserMode() || switch (effective) {
+            case FRAME -> be.itemHandler.getStackInSlot(0).getItem() == ModItems.DYSON_FRAME.get();
+            default -> be.itemHandler.getStackInSlot(0).getItem() == ModItems.SOLAR_SAIL.get();
+        };
         if (!be.isValidLocation()) {
             statusText = "Invalid location";
             statusColor = 0xFF7777;
@@ -221,9 +226,9 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
             statusText = "No target";
             statusColor = 0x999999;
         } else if (!hasLoad) {
-            statusText = be.frameMode ? "No frames" : "No sails";
+            statusText = effective == RailgunMode.FRAME ? "No frames" : "No sails";
             statusColor = 0x999999;
-        } else if (be.storedEnergy < be.costPerShot) {
+        } else if (!be.isLaserMode() && be.storedEnergy < be.costPerShot) {
             statusText = "No power";
             statusColor = 0xFFAA55;
         } else if (!be.hasLineOfSightToSun()) {
@@ -249,11 +254,12 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
             SpherePixel target = DysonSphereClientCache.pixel(be.targetFace, be.targetPixel);
             int gridSize = DysonSphereClientCache.gridSize();
             int col = be.targetPixel % gridSize, row = be.targetPixel / gridSize;
-            centeredHint = be.frameMode
-                    ? "Target: face " + be.targetFace + " (" + col + "," + row + ") - "
-                            + target.frameCount + " / " + DysonConfig.framesPerPixel() + " frames"
-                    : "Target: face " + be.targetFace + " (" + col + "," + row + ") - "
-                            + target.sailCount + " / " + DysonConfig.sailsPerPixel() + " sails";
+            String prefix = "Target: face " + be.targetFace + " (" + col + "," + row + ") - ";
+            centeredHint = switch (effective) {
+                case FRAME -> prefix + target.frameCount + " / " + DysonConfig.framesPerPixel() + " frames";
+                case LASER -> prefix + target.laserCount + " lasers";
+                default -> prefix + target.sailCount + " / " + DysonConfig.sailsPerPixel() + " sails";
+            };
             hintColor = 0xAADFFF;
         } else {
             centeredHint = "No target - drag to rotate, click to target it";
@@ -277,12 +283,12 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
     private void drawModeButton(GuiGraphics graphics, int mouseX, int mouseY) {
         int bx = leftPos + MODE_BTN_X;
         int by = topPos + MODE_BTN_Y;
-        boolean frame = menu.blockEntity.frameMode;
-        AdvancedModularMachineScreen.drawButton(graphics, bx, by, MODE_BTN_W, MODE_BTN_H, frame, mouseX, mouseY);
-        String label = frame ? "MODE: FRAME" : "MODE: SAIL";
-        int color = frame ? 0xFF88FF : 0x88DDFF;
+        RailgunMode mode = menu.blockEntity.mode;
+        AdvancedModularMachineScreen.drawButton(graphics, bx, by, MODE_BTN_W, MODE_BTN_H,
+                mode == RailgunMode.FRAME || mode == RailgunMode.LASER, mouseX, mouseY);
+        String label = "MODE: " + mode.label();
         graphics.drawString(font, label, bx + (MODE_BTN_W - font.width(label)) / 2,
-                by + (MODE_BTN_H - 9) / 2, color, false);
+                by + (MODE_BTN_H - 9) / 2, mode.colour(), false);
     }
 
     @Override
@@ -321,11 +327,14 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
                     : Component.literal(ownerName != null ? "Owner: " + ownerName : "Owner: unknown player");
             java.util.List<Component> lines = new ArrayList<>();
             lines.add(head);
-            if (be.frameMode) {
+            if (be.effectiveMode() == RailgunMode.FRAME || be.effectiveMode() == RailgunMode.LASER) {
                 lines.add(Component.literal(pixel.sailCount + " / " + DysonConfig.sailsPerPixel() + " sails"));
                 lines.add(Component.literal(pixel.frameCount + " / " + DysonConfig.framesPerPixel() + " frames"));
             } else {
                 lines.add(Component.literal(pixel.sailCount + " / " + DysonConfig.sailsPerPixel() + " sails"));
+            }
+            if (pixel.laserCount > 0 || be.effectiveMode() == RailgunMode.LASER) {
+                lines.add(Component.literal(pixel.laserCount + " lasers"));
             }
             if (pixel.isComplete(DysonConfig.sailsPerPixel(), DysonConfig.framesPerPixel())) {
                 int connections = SpherePixel.connectionCount(DysonSphereClientCache.pixels(face),
@@ -360,11 +369,17 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
         if (AdvancedModularMachineScreen.inRect(mouseX, mouseY,
                 x + MODE_BTN_X, y + MODE_BTN_Y, MODE_BTN_W, MODE_BTN_H)) {
             RailgunBlockEntity be = menu.blockEntity;
+            RailgunMode mode = be.mode;
+            String detail = switch (mode) {
+                case AUTO -> "Auto: launches whatever is loaded ("
+                        + (be.effectiveMode() == RailgunMode.FRAME ? "frames" : "sails") + " now)";
+                case SAIL -> "Fires solar sails to build pixels";
+                case FRAME -> "Fires dyson frames into your sail-complete pixels";
+                case LASER -> "Fires orbital lasers into your own pixels (network energy)";
+            };
             renderTooltipLines(graphics, mouseX, mouseY,
-                    Component.literal(be.frameMode ? "Frame launching: on" : "Frame launching: off"),
-                    Component.literal(be.frameMode
-                            ? "Fires dyson frames into your sail-complete pixels"
-                            : "Fires solar sails to build pixels"));
+                    Component.literal("Mode: " + mode.label()),
+                    Component.literal(detail));
             return;
         }
 
@@ -373,10 +388,16 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
         if (AdvancedModularMachineScreen.inRect(mouseX, mouseY, x + sailSlot.x - 1, y + sailSlot.y - 1, 18, 18)
                 && !sailSlot.hasItem()) {
             RailgunBlockEntity be = menu.blockEntity;
-            renderTooltipLines(graphics, mouseX, mouseY,
-                    Component.literal(be.frameMode ? "Load dyson frames" : "Load solar sails"),
-                    Component.literal("Each shot consumes one "
-                            + (be.frameMode ? "frame" : "sail")));
+            if (be.effectiveMode() == RailgunMode.LASER) {
+                renderTooltipLines(graphics, mouseX, mouseY,
+                        Component.literal("Laser mode launches no ammunition"),
+                        Component.literal("Each shot is paid for out of your orbital network"));
+            } else {
+                boolean frames = be.effectiveMode() == RailgunMode.FRAME;
+                renderTooltipLines(graphics, mouseX, mouseY,
+                        Component.literal(frames ? "Load dyson frames" : "Load solar sails"),
+                        Component.literal("Each shot consumes one " + (frames ? "frame" : "sail")));
+            }
             return;
         }
 

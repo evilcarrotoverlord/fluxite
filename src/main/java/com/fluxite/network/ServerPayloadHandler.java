@@ -75,20 +75,35 @@ public class ServerPayloadHandler {
             }
 
             Ability.AbilityContext abilityContext = module.get().context();
-            long cost = OrbitalLaserAbility.shotCost(abilityContext);
-            if (abilityContext.energy().getEnergyStoredLong() < cost) {
+            int powerUpgrades = abilityContext.powerItemCount();
+            long cost = OrbitalLaserAbility.laserCost(powerUpgrades);
+
+            // The module needs a laser pixel of its own to draw from at all, then a max laser
+            // energy pool big enough to cover what this many upgrades has scaled the shot to,
+            // and finally real energy in the orbital network to actually pay it.
+            DysonSphereSavedData data = DysonSphereSavedData.get(level);
+            if (data.laserPixelCount(player.getUUID()) <= 0) {
+                fail(player, OrbitalLaserFailure.NO_LASER_PIXEL);
+                return;
+            }
+            if (data.laserPoolFor(player.getUUID()) < cost) {
+                fail(player, OrbitalLaserFailure.LASER_POOL_TOO_SMALL);
+                return;
+            }
+
+            PlayerNetworkData network = data.players.get(player.getUUID());
+            if (network == null || network.totalStoredEnergy < cost) {
                 fail(player, OrbitalLaserFailure.NOT_ENOUGH_ENERGY);
                 return;
             }
-            abilityContext.energy().consumeEnergy(cost);
-
-            int powerUpgrades = abilityContext.powerItemCount();
+            // Paid out of the orbital network, never the ability core.
+            network.totalStoredEnergy -= cost;
+            data.setDirty();
 
             // The watching clients colour the beam from the firer's network colour, so resolve it
             // server-side the same way the receiver beam does (DysonSphereClientCache is
             // client-only and has no place here).
-            PlayerNetworkData network = DysonSphereSavedData.get(level).players.get(player.getUUID());
-            int color = network != null ? network.color : 0xFFFFFF;
+            int color = network.color;
 
             // Same broadcast the railgun fire effect uses: everyone already viewing the target's
             // chunk sees the shot, without the block itself needing a block entity.
@@ -218,15 +233,16 @@ public class ServerPayloadHandler {
             } else if (!railgun.owner.equals(player.getUUID())) {
                 return;
             }
-            railgun.frameMode = !railgun.frameMode;
-            // A toggled railgun refuses the other ammunition from now on (the slot's isItemValid
-            // is mode-gated), so hand any incompatible stack back to the player instead of letting
-            // it sit there silently unable to fire.
-            ItemStack inSlot = railgun.itemHandler.getStackInSlot(0);
-            if (!inSlot.isEmpty()) {
-                boolean matches = railgun.frameMode
-                        ? inSlot.getItem() == ModItems.DYSON_FRAME.get()
-                        : inSlot.getItem() == ModItems.SOLAR_SAIL.get();
+railgun.mode = railgun.mode.next();
+        // A railgun whose mode changed refuses the other ammunition from now on (the slot's
+        // isItemValid is mode-gated), so hand any incompatible stack back to the player instead
+        // of letting it sit there silently unable to fire. Laser mode launches no ammunition,
+        // so whatever is loaded is left alone.
+        ItemStack inSlot = railgun.itemHandler.getStackInSlot(0);
+        if (!inSlot.isEmpty() && !railgun.isLaserMode()) {
+            boolean matches = railgun.isFrameMode()
+                    ? inSlot.getItem() == ModItems.DYSON_FRAME.get()
+                    : inSlot.getItem() == ModItems.SOLAR_SAIL.get();
                 if (!matches) {
                     railgun.itemHandler.setStackInSlot(0, ItemStack.EMPTY);
                     if (!player.getInventory().add(inSlot)) {

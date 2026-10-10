@@ -169,6 +169,48 @@ public class DysonSphereSavedData extends SavedData {
         return all.getOrDefault(owner, 0.0);
     }
 
+    /** How many of {@code owner}'s pixels carry at least one laser module. Zero means their Dyson
+     *  Laser Control Module cannot fire at all. */
+    public int laserPixelCount(UUID owner) {
+        if (owner == null) return 0;
+        int count = 0;
+        for (SpherePixel[] face : grid) {
+            for (SpherePixel pixel : face) {
+                if (pixel.isLaserPixel() && owner.equals(pixel.owner)) count++;
+            }
+        }
+        return count;
+    }
+
+    /** This owner's max laser energy pool: the sum, over every laser pixel they own, of that
+     *  pixel's own attributable capacity (its effective sails x capacityPerSail).
+     *
+     *  <p>This is a CEILING on what their laser can draw, not a wallet. The energy actually spent
+     *  comes out of the network pool ({@link PlayerNetworkData#totalStoredEnergy}), and both are
+     *  checked before a shot fires - the pool to confirm the module can cover the cost at all,
+     *  the network to confirm there is energy to pay it with. */
+    public long laserPoolFor(UUID owner) {
+        if (owner == null) return 0L;
+        int sailsPerPixel = DysonConfig.sailsPerPixel();
+        int framesPerPixel = Math.max(1, DysonConfig.framesPerPixel());
+        long capacityPerSail = DysonConfig.capacityPerSail();
+        long pool = 0L;
+
+        for (int face = 0; face < grid.length; face++) {
+            SpherePixel[] facePixels = grid[face];
+            for (int index = 0; index < facePixels.length; index++) {
+                SpherePixel pixel = facePixels[index];
+                if (!pixel.isLaserPixel() || pixel.owner == null || !owner.equals(pixel.owner)) continue;
+                double contribution = contributionFor(facePixels, gridSize, index, pixel,
+                        owner, sailsPerPixel, framesPerPixel);
+                if (contribution <= 0) continue;
+                long add = (long) (contribution * capacityPerSail);
+                pool = add > Long.MAX_VALUE - pool ? Long.MAX_VALUE : pool + add;
+            }
+        }
+        return pool;
+    }
+
     /** Batched variant: one grid pass accumulating every owner's effective sails. Used by
      *  {@link #tick()} so P players cost one scan instead of P full scans. */
     public Map<UUID, Double> effectiveSailsAll() {
@@ -394,20 +436,22 @@ public class DysonSphereSavedData extends SavedData {
         int cleared = 0;
         for (SpherePixel[] face : grid) {
             for (SpherePixel pixel : face) {
-                if (owner.equals(pixel.owner)) {
-                    pixel.owner = null;
-                    pixel.sailCount = 0;
-                    pixel.frameCount = 0;
-                    cleared++;
-                }
+if (owner.equals(pixel.owner)) {
+                pixel.owner = null;
+                pixel.sailCount = 0;
+                pixel.frameCount = 0;
+                pixel.laserCount = 0;
+                cleared++;
+            }
             }
         }
         boolean removedAnyMove = sailMoves.removeIf(task -> owner.equals(task.owner));
         PlayerNetworkData pData = players.get(owner);
         if (pData != null) {
-            pData.totalSails = 0;
-            pData.clearTarget();
-            pData.clearFrameTarget();
+pData.totalSails = 0;
+        pData.clearTarget();
+        pData.clearFrameTarget();
+        pData.clearLaserTarget();
         }
         if (cleared > 0 || removedAnyMove) {
             markDirty();
@@ -432,7 +476,7 @@ public class DysonSphereSavedData extends SavedData {
         for (int i = 0; i < 6; i++) {
             for (int j = 0; j < grid[i].length; j++) {
                 SpherePixel pixel = grid[i][j];
-                if (pixel.owner != null || pixel.sailCount > 0) {
+                if (pixel.owner != null || pixel.sailCount > 0 || pixel.laserCount > 0) {
                     CompoundTag pixelTag = pixel.save();
                     pixelTag.putInt("Face", i);
                     pixelTag.putInt("Pixel", j);

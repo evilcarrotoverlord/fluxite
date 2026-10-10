@@ -11,6 +11,11 @@ public enum OrbitalLaserFailure {
     NOT_SLOTTED("fluxite.orbital_laser.fail.not_slotted"),
     /** Outside the daylight window - the sun is too low to fire. */
     SUN_TOO_LOW("fluxite.orbital_laser.fail.sun_too_low"),
+    /** The owner has no laser pixel at all, so the module has nothing to draw power from. */
+    NO_LASER_PIXEL("fluxite.orbital_laser.fail.no_laser_pixel"),
+    /** The owner has laser pixels, but their combined max laser energy pool cannot cover the
+     *  cost the slotted upgrades have scaled this shot up to. */
+    LASER_POOL_TOO_SMALL("fluxite.orbital_laser.fail.pool_too_small"),
     /** The core could not pay this slot's shot cost. */
     NOT_ENOUGH_ENERGY("fluxite.orbital_laser.fail.not_enough_energy"),
     /** Target block out of range, or in a chunk the server does not have loaded. */

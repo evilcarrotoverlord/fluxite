@@ -122,6 +122,8 @@ public final class OrbitalLaserRenderHandler {
     /** Multiplier on the collector's texture scroll rate. At the collector's pace the crawl is
      *  barely perceptible along a beam hundreds of blocks long. */
     private static final float SCROLL_SPEED = 4.0F;
+    /** Blocks of beam width one copy of the sprite covers. */
+    private static final float U_TILE_BLOCKS = 8.0F;
 
     private static final float TAU = (float) (Math.PI * 2.0);
 
@@ -335,10 +337,12 @@ public final class OrbitalLaserRenderHandler {
                 v0, glowV1, tilesAcross(glowRadius), spinSin, spinCos);
     }
 
-    /** Texture repeats across a face of the given half-width: one per block, never fewer than
-     *  the single tile the collector beam uses. */
+    /** Texture repeats across a face of the given half-width. One repeat every {@link #U_TILE_BLOCKS}
+     *  blocks of width, floored at a single tile. Tiling once per block (the earlier setting)
+     *  packed a 33-block beam with 33 copies of an 8px sprite, which read as a field of dots
+     *  rather than a beam; a repeat every 8 blocks gives the sprite room to actually be seen. */
     private static float tilesAcross(float halfWidth) {
-        return Math.max(1.0F, halfWidth * 2.0F);
+        return Math.max(1.0F, halfWidth * 2.0F / U_TILE_BLOCKS);
     }
 
     // ── Forked verbatim from SunBeamRenderHandler ───────────────────────────

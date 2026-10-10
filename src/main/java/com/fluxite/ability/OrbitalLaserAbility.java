@@ -1,6 +1,7 @@
 package com.fluxite.ability;
 
 import com.fluxite.data.UpgradeTiers;
+import com.fluxite.energy.FeFormat;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 
@@ -30,8 +31,20 @@ public class OrbitalLaserAbility implements Ability {
     /** Extra seconds of full-width hold per power upgrade. */
     private static final float HOLD_SECONDS_PER_UPGRADE = 0.5F;
 
-    /** FE charged per shot, before the slot's power-cost and efficiency multipliers. */
-    public static final long BASE_COST = 50_000L;
+    /** FE charged per shot with no upgrades slotted, drawn from the orbital network rather than
+     *  the core. 8 MFE - low enough that an unupgraded module is actually usable, with the cost
+     *  curve below doing the real gating. */
+    public static final long BASE_COST = 8_000_000L;
+    /** Every power upgrade in the module's row adds 50% to the cost: 8, 12, 18, 27, 40.5 ...
+     *  MFE. Steeper than a flat bump so a heavily upgraded module is genuinely expensive while
+     *  the low tiers stay reachable. */
+    private static final double COST_PER_UPGRADE = 1.5D;
+    /** The cost curve is tabulated to here; past this the multiplier is held flat rather than
+     *  growing without bound. */
+    private static final int MAX_COST_LEVEL = 31;
+    /** Results are rounded up to this step so the cost reads as whole numbers rather than the
+     *  long decimal tail the raw multiplier produces. */
+    private static final long COST_ROUNDING = 100_000L;
 
     /**
      * The laser is a solar weapon, so it only fires while the sun is high enough. The bounds are
@@ -87,10 +100,21 @@ public class OrbitalLaserAbility implements Ability {
         return Optional.empty();
     }
 
-    /** This slot's FE cost for one shot after its power-cost and efficiency multipliers. */
+    /** This slot's FE cost for one shot after its power-cost and efficiency multipliers.
+     *  The shot itself is charged at {@link #laserCost(int)} - this remains what the GUI
+     *  tooltip and the generic ability cost handling read. */
     public static long shotCost(AbilityContext context) {
-        return UpgradeTiers.computeFinalCost(BASE_COST, context.powerCostMultiplier(),
-                context.efficiencyPercent());
+        return laserCost(context.powerItemCount());
+    }
+
+    /** FE for one shot given the number of power upgrades slotted in the module: 8 MFE at zero
+     *  upgrades, then x1.5 per upgrade, rounded up to a whole 100k. */
+    public static long laserCost(int powerItemCount) {
+        int level = Math.min(MAX_COST_LEVEL, Math.max(0, powerItemCount));
+        double raw = BASE_COST * Math.pow(COST_PER_UPGRADE, level);
+        if (raw >= Long.MAX_VALUE - COST_ROUNDING) return Long.MAX_VALUE;
+        long rounded = (long) Math.ceil(raw / COST_ROUNDING) * COST_ROUNDING;
+        return Math.max(BASE_COST, rounded);
     }
 
     @Override
@@ -112,7 +136,9 @@ public class OrbitalLaserAbility implements Ability {
                 Component.translatable("fluxite.tooltip.orbital_laser_width",
                         String.format("%.1f", maxWidth(stats.powerItemCount()))),
                 Component.translatable("fluxite.tooltip.orbital_laser_hold",
-                        String.format("%.1f", holdTicks(stats.powerItemCount()) / 20.0F))
+                        String.format("%.1f", holdTicks(stats.powerItemCount()) / 20.0F)),
+                Component.translatable("fluxite.tooltip.orbital_laser_cost",
+                        FeFormat.format(laserCost(stats.powerItemCount())))
         );
     }
 }

@@ -38,6 +38,7 @@ public record SyncDysonSpherePacket(SpherePixel[][] grid, Map<UUID, Integer> pla
                 }
                 grid[i][j].sailCount = buf.readInt();
                 grid[i][j].frameCount = buf.readInt();
+                grid[i][j].laserCount = buf.readInt();
             }
         }
         return grid;
@@ -87,6 +88,7 @@ public record SyncDysonSpherePacket(SpherePixel[][] grid, Map<UUID, Integer> pla
                 }
                 buf.writeInt(pixel.sailCount);
                 buf.writeInt(pixel.frameCount);
+                buf.writeInt(pixel.laserCount);
             }
         }
         buf.writeVarInt(playerColors.size());

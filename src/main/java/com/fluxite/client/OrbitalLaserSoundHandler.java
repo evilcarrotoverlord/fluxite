@@ -1,12 +1,12 @@
 package com.fluxite.client;
 
 import com.fluxite.FluxiteMod;
+import com.fluxite.registry.ModSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.neoforged.api.distmarker.Dist;
@@ -84,7 +84,11 @@ public final class OrbitalLaserSoundHandler {
         stopCharge();
         // AMBIENT_BASALT_DELTAS_LOOP is a Holder.Reference in 1.21.1, so it needs unwrapping;
         // BEE_LOOP is a plain SoundEvent.
-        charge = new Loop(SoundEvents.AMBIENT_BASALT_DELTAS_LOOP.value(), pos, 4.0F, 2.0F);
+        // The vanilla AMBIENT_BASALT_DELTAS_LOOP / BEE_LOOP events are variable-range, so their
+        // audible radius scales with playback volume and they die out within a few blocks of
+        // the beam - the bee loop was inaudible from outside it. These are the same two sounds
+        // re-declared in sounds.json under our own ids so they can be fixed-range instead.
+        charge = new Loop(ModSounds.ORBITAL_CHARGE.get(), pos, 4.0F, 2.0F);
         chargePos = pos;
         Minecraft.getInstance().getSoundManager().play(charge);
     }
@@ -96,7 +100,7 @@ public final class OrbitalLaserSoundHandler {
         }
         if (strike != null && pos.equals(strikePos)) return;
         stopStrike();
-        strike = new Loop(SoundEvents.BEE_LOOP, pos, 5.0F, 0.4F);
+        strike = new Loop(ModSounds.ORBITAL_BEAM.get(), pos, 5.0F, 0.4F);
         strikePos = pos;
         Minecraft.getInstance().getSoundManager().play(strike);
     }
