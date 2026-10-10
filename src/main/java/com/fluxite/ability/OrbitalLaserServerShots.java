@@ -108,28 +108,46 @@ public final class OrbitalLaserServerShots {
         if (radius <= 0.0F) return;
 
         Vec3 target = Vec3.atCenterOf(shot.pos);
-        // SunPosition returns a JOML Vector3f, which has no Vec3 conversion.
         Vector3f sunDir = SunPosition.direction(shot.level.getTimeOfDay(1.0F));
         Vec3 axis = new Vec3(sunDir.x, sunDir.y, sunDir.z).normalize();
+        // The beam is drawn from BASE_EXTENSION BEHIND the target down the sun's line, so the
+        // damage volume starts there too - otherwise an entity visibly inside the beam on the
+        // underside was immune.
+        Vec3 beamStart = target.subtract(axis.scale(OrbitalLaserAbility.BASE_EXTENSION));
 
-        // A generous box around the whole column, then an exact radius test per entity.
-        AABB search = new AABB(target, target.add(axis.scale(SunPosition.SUN_DISTANCE)))
+        // A generous box around the whole column, then an exact test per entity.
+        AABB search = new AABB(beamStart, target.add(axis.scale(SunPosition.SUN_DISTANCE)))
                 .inflate(radius + 2.0D);
-        for (Entity entity : shot.level.getEntitiesOfClass(LivingEntity.class, search)) {
+        for (LivingEntity entity : shot.level.getEntitiesOfClass(LivingEntity.class, search)) {
             // The firer is not caught in their own beam.
             if (entity instanceof ServerPlayer player && player.getUUID().equals(shot.owner)) continue;
-            if (distanceToAxis(entity.position(), target, axis) > radius) continue;
+            if (!intersectsBeam(entity.getBoundingBox(), beamStart, axis, radius)) continue;
             entity.hurt(shot.level.damageSources().generic(), shot.damage);
         }
     }
 
-    /** Distance from {@code point} to the ray through {@code target} along {@code axis}. Returns
-     *  MAX_VALUE for anything behind the target, which is not in the beam. */
-    private static double distanceToAxis(Vec3 point, Vec3 target, Vec3 axis) {
-        Vec3 rel = point.subtract(target);
-        double along = rel.dot(axis);
-        if (along < 0.0D) return Double.MAX_VALUE;
-        return rel.subtract(axis.scale(along)).length();
+    /** Whether an entity's whole bounding box overlaps the beam cylinder.
+     *
+     *  <p>Tests the BOX, not the entity's feet: an Enderman standing with its feet just outside
+     *  the beam still has most of its body inside it, and a feet-only point test missed that
+     *  entirely. The radial gap is measured from the closest point of the box to the beam axis,
+     *  and the box must also overlap the beam's length. */
+    private static boolean intersectsBeam(AABB box, Vec3 beamStart, Vec3 axis, double radius) {
+        Vec3 centre = box.getCenter();
+        double along = centre.subtract(beamStart).dot(axis);
+
+        // Project the box's centre onto the axis, then clamp that point into the box: what is
+        // left is the point of the box nearest the axis.
+        Vec3 onAxis = beamStart.add(axis.scale(along));
+        Vec3 nearest = new Vec3(
+                Math.max(box.minX, Math.min(onAxis.x, box.maxX)),
+                Math.max(box.minY, Math.min(onAxis.y, box.maxY)),
+                Math.max(box.minZ, Math.min(onAxis.z, box.maxZ)));
+
+        if (nearest.subtract(beamStart).dot(axis) < 0.0D) return false;   // entirely behind the start
+        if (nearest.subtract(beamStart).dot(axis) > SunPosition.SUN_DISTANCE) return false;
+        return nearest.subtract(beamStart).subtract(axis.scale(nearest.subtract(beamStart).dot(axis)))
+                .length() <= radius;
     }
 
     /** The beam's radius at this moment, matching the renderer's swell curve. */

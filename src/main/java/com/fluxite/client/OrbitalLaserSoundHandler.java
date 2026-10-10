@@ -87,12 +87,13 @@ public final class OrbitalLaserSoundHandler {
 // Back on the vanilla events. An attempt to re-declare these under our own ids in sounds.json
         // (referencing the vanilla sound files) so they could be fixed-range produced TOTAL
         // SILENCE - neither loop played at all. Referencing another namespace's sound file from
-        // a mod's sounds.json does not resolve the way the raygun's own files do, so the
-        // definition never resolved and the engine dropped the playback silently.
+        // a mod's sounds.json does not resolve the way the mod's own files do, so the definition
+        // never resolved and the engine dropped the playback silently.
         //
-        // These are variable-range events, whose audible radius scales with playback volume, so
-        // volume is the lever for range. Ranged well above 1 so the beam carries.
-        charge = new Loop(SoundEvents.AMBIENT_BASALT_DELTAS_LOOP.value(), pos, 12.0F, 2.0F);
+        // These are variable-range events, whose audible radius is roughly volume x 16 blocks, so
+        // the volume IS the range control. Targets: charge carries ~64 blocks, the thick beam's
+        // loop ~72.
+        charge = new Loop(SoundEvents.AMBIENT_BASALT_DELTAS_LOOP.value(), pos, 4.0F, 2.0F);
         chargePos = pos;
         Minecraft.getInstance().getSoundManager().play(charge);
     }
@@ -104,7 +105,7 @@ public final class OrbitalLaserSoundHandler {
         }
         if (strike != null && pos.equals(strikePos)) return;
         stopStrike();
-        strike = new Loop(SoundEvents.BEE_LOOP, pos, 16.0F, 0.4F);
+        strike = new Loop(SoundEvents.BEE_LOOP, pos, 4.5F, 0.4F);
         strikePos = pos;
         Minecraft.getInstance().getSoundManager().play(strike);
     }

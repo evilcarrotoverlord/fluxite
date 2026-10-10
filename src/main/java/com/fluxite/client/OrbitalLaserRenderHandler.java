@@ -1,6 +1,7 @@
 package com.fluxite.client;
 
 import com.fluxite.FluxiteMod;
+import com.fluxite.ability.OrbitalLaserAbility;
 import com.fluxite.util.SunPosition;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -115,9 +116,10 @@ public final class OrbitalLaserRenderHandler {
      *  is sized by the module's upgrades. */
     private static final float SPIN_BEAM_HALF_WIDTH = 0.1F;
     /** How far the near end of every column is pushed back down the beam's line, past the
-     *  target block. Without it the column stops flush on the block face, which reads as a hard
-     *  cut-off whenever the beam is viewed from an angle rather than head-on. */
-    private static final float BASE_EXTENSION = 10.0F;
+     *  target block. Lives on OrbitalLaserAbility so the server-side damage volume uses the same
+     *  figure - what is hit has to match what is drawn.
+     *  {@link com.fluxite.ability.OrbitalLaserAbility#BASE_EXTENSION} */
+    private static final float BASE_EXTENSION = OrbitalLaserAbility.BASE_EXTENSION;
     /** Faces the beam's circular cross-section is built from. The collector beam uses four,
      *  which is a square; the laser needs to read as a round column, and it can be tens of
      *  blocks across, where four sides is visibly a box. */

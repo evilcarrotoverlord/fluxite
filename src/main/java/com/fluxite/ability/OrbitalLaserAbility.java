@@ -94,6 +94,11 @@ public class OrbitalLaserAbility implements Ability {
     public static final int LIFETIME_TICKS =
             (int) (SPIN_TICKS + GROW_TICKS + SHRINK_TICKS);
 
+    /** How far the drawn beam's near end is pushed back down the beam's line, past the target block,
+     *  so an angled view doesn't read as cut off at the block face. Shared with the server-side
+     *  damage volume so what is hit matches what is drawn. */
+    public static final float BASE_EXTENSION = 10.0F;
+
     /** The FE the CONTROL MODULE spends from the FLUXITE CORE per shot. Flat, always.
      *
      *  <p>The power upgrades slotted in the core do NOT raise this. They raise the network cost
