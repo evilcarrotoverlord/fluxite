@@ -46,10 +46,16 @@ public class OrbitalLaserAbility implements Ability {
     public static final long DAY_START = 2000L;   // displayed 08:00
     public static final long DAY_END = 12000L;   // displayed 18:00
 
-    /** Whether the sun is high enough to fire. Takes {@code level.getDayTime()}, not game time,
-     *  so /time set and the day/night cycle both move the window. */
+    /** Whether the sun is high enough to fire.
+     *
+     *  <p>The input is wrapped to a single day first, and that is the whole point:
+     *  {@code Level.getDayTime()} returns the CUMULATIVE world time, not the time of day, and
+     *  only {@code getTimeOfDay()} applies {@code % 24000}. Comparing raw getDayTime() against
+     *  these bounds therefore only ever passed during the world's first day - by day two
+     *  dayTime is already past 12000 and the window never opens again. */
     public static boolean isFiringWindow(long dayTime) {
-        return dayTime >= DAY_START && dayTime < DAY_END;
+        long timeOfDay = Math.floorMod(dayTime, 24000L);
+        return timeOfDay >= DAY_START && timeOfDay < DAY_END;
     }
 
     /** Final beam width in blocks for the given number of slotted power upgrades. */

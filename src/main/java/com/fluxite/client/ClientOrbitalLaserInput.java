@@ -55,13 +55,6 @@ public final class ClientOrbitalLaserInput {
         OrbitalLaserClientState.pruneShots(gameTime);
         OrbitalLaserClientState.expireIfStale(gameTime);
 
-        // Sunset mid-target drops the lock rather than leaving an outline the server will
-        // refuse to act on.
-        if (OrbitalLaserClientState.phase() == OrbitalLaserClientState.Phase.TARGETING
-                && !OrbitalLaserAbility.isFiringWindow(minecraft.level.getDayTime())) {
-            OrbitalLaserClientState.disarm();
-        }
-
         if (OrbitalLaserClientState.phase() != OrbitalLaserClientState.Phase.TARGETING) return;
 
         // Track the crosshair so the outline follows the view while the mode is armed. If the
@@ -79,8 +72,10 @@ public final class ClientOrbitalLaserInput {
         Optional<AbilitySlotResolver.Resolved> resolved = AbilitySlotResolver.resolve(player, slotIndex);
         if (resolved.isEmpty() || !(resolved.get().ability() instanceof OrbitalLaserAbility module)) return;
 
-        // Outside 08:00-18:00 the beams have no sun to come from, so the key does nothing.
-        if (!OrbitalLaserAbility.isFiringWindow(minecraft.level.getDayTime())) return;
+        // Deliberately NOT gating on the daylight window or the core's charge here. The server
+        // owns both checks and answers a refusal with a reason (OrbitalLaserFailPayload); a
+        // client-side gate would swallow the press and the player would get no explanation at
+        // all, which is exactly the silent-failure problem the reasons were added to solve.
 
         long gameTime = minecraft.level.getGameTime();
 

@@ -89,12 +89,14 @@ public final class OrbitalLaserRenderHandler {
     /** How far the near end of every column is pushed back down the beam's line, past the
      *  target block. Without it the column stops flush on the block face, which reads as a hard
      *  cut-off whenever the beam is viewed from an angle rather than head-on. */
-    private static final float BASE_EXTENSION = 6.0F;
-    /** Inner shell radius, as a fraction of the outer radius, so the beam has a textured inside
-     *  to stand in rather than being a hollow tube. */
-    private static final float INNER_RADIUS_SCALE = 0.55F;
-    /** That inner shell is drawn translucent so it tints rather than blocks. */
-    private static final float INNER_ALPHA = 0.3F;
+    private static final float BASE_EXTENSION = 10.0F;
+    /** Faces the beam's circular cross-section is built from. The collector beam uses four,
+     *  which is a square; the laser needs to read as a round column, and it can be tens of
+     *  blocks across, where four sides is visibly a box. */
+    private static final int BEAM_SIDES = 16;
+    /** Multiplier on the collector's texture scroll rate. At the collector's pace the crawl is
+     *  barely perceptible along a beam hundreds of blocks long. */
+    private static final float SCROLL_SPEED = 4.0F;
     /** Vanilla's own underwater overlay sprite. Used for the screen wash when the camera is
      *  inside the beam, so it reads the same as being submerged rather than as a flat colour. */
     private static final ResourceLocation UNDERWATER_OVERLAY =
@@ -170,11 +172,17 @@ public final class OrbitalLaserRenderHandler {
 
         VertexConsumer core = buffers.getBuffer(ORBITAL_CORE);
         VertexConsumer glow = buffers.getBuffer(ORBITAL_GLOW);
+        // No back-face culling for the beam: the columns are thin translucent shells, so from
+        // inside the beam the far walls have to draw too, otherwise standing in it just shows
+        // the world with no beam texture at all around you.
+        RenderSystem.disableCull();
 
         double farBlocks = Minecraft.getInstance().options.getEffectiveRenderDistance() * 64.0;
         float reach = (float) Math.max(SunPosition.SUN_DISTANCE, farBlocks * 0.95);
         // v-scroll phase, negated vs the vanilla beacon so energy crawls DOWN toward the target.
-        float scroll = -((float) Math.floorMod(gameTime, 40) + partialTick);
+        // Same construction as the collector beam, sped up: at the collector's rate the crawl
+        // is barely perceptible over a beam hundreds of blocks long.
+        float scroll = -((float) Math.floorMod(gameTime, 40) + partialTick) * SCROLL_SPEED;
         float f2 = (float) (scroll * 0.2F - Math.floor(scroll * 0.1F));
         // Cross-section spin, the same sweep the vanilla beacon applies to its own cross-section.
         float rotationDeg = ((float) Math.floorMod(gameTime, 40) + partialTick) * 2.25F - 45.0F;
@@ -214,6 +222,7 @@ public final class OrbitalLaserRenderHandler {
         buffers.endBatch(ORBITAL_GLOW);
         buffers.endBatch(ORBITAL_CORE);
 
+        RenderSystem.enableCull();
         RenderSystem.setShaderFogStart(fogStart);
         RenderSystem.setShaderFogEnd(fogEnd);
 
@@ -296,15 +305,17 @@ public final class OrbitalLaserRenderHandler {
                 sunOffset.z * k - base.z);
     }
 
-    /** The collector beam's own two-layer draw, plus an inner shell and horizontal tiling.
+    /** The collector beam's own two-layer draw, plus horizontal tiling.
      *
      *  <p>Tiling: the fork's UVs run u 0..1 across a face, which is correct for the collector's
      *  hairline beam but smears the sprite across a 33-block-wide orbital beam. {@code u1} is
      *  therefore the number of texture repeats across the face, floored at one, so a narrow beam
      *  keeps the original single-tile look while a wide one tiles instead of stretching.
      *
-     *  <p>The inner shell is an extra, narrower column on the translucent glow layer, so the
-     *  beam is a textured volume you can stand inside rather than a hollow square tube. */
+     *  <p>There is deliberately no inner shell. An earlier pass added a narrower third column
+     *  to give the beam an inside, which just stacked another translucent layer over the same
+     *  view. Standing inside works off the existing walls instead: culling is off for the draw,
+     *  so the far walls are textured and visible from within while still reading as see-through. */
     private static void addBeamColumn(VertexConsumer core, VertexConsumer glow, Matrix4f matrix,
                                       Vector3f base, Vector3f top, float scale,
                                       float r, float g, float b, float vScroll,
@@ -321,8 +332,6 @@ public final class OrbitalLaserRenderHandler {
                 v0, coreV1, tilesAcross(coreRadius), spinSin, spinCos);
         addBeaconColumn(glow, matrix, base, top, glowRadius, r, g, b, GLOW_ALPHA,
                 v0, glowV1, tilesAcross(glowRadius), spinSin, spinCos);
-        addBeaconColumn(glow, matrix, base, top, glowRadius * INNER_RADIUS_SCALE, r, g, b, INNER_ALPHA,
-                v0, glowV1, tilesAcross(glowRadius * INNER_RADIUS_SCALE), spinSin, spinCos);
     }
 
     /** Texture repeats across a face of the given half-width: one per block, never fewer than
@@ -377,10 +386,12 @@ public final class OrbitalLaserRenderHandler {
         return new Vector3f[]{a, b};
     }
 
-    /** Four side faces forming a square-section column from {@code base} running along
-     *  {@code top}, the direct analogue of the vanilla beacon's renderPart/renderQuad.
-     *  Forked from SunBeamRenderHandler with exactly one change: {@code u1} replaces the hardcoded
-     *  u = 1 so the sprite tiles across a wide face instead of stretching. */
+    /** A closed round column of {@link #BEAM_SIDES} flat faces running from {@code base} along
+     *  {@code top}. Structurally the collector beam's addBeaconColumn - same perpendicular
+     *  frame, same cross-section spin, same face vertex order and UVs - with the four square
+     *  corners replaced by points around a circle, so the beam reads as round instead of as a
+     *  box. Forked from SunBeamRenderHandler with two changes: the circle, and {@code u1}
+     *  replacing the hardcoded u = 1 so the sprite tiles across a wide face. */
     private static void addBeaconColumn(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
                                         float radius, float r, float g, float b, float alpha,
                                         float v0, float v1, float u1, float spinSin, float spinCos) {
@@ -401,16 +412,17 @@ public final class OrbitalLaserRenderHandler {
         u = new Vector3f(ux, uy, uz);
         v = new Vector3f(vx, vy, vz);
 
-        // Four cross-section corners in the plane perpendicular to the shaft.
-        Vector3f c0 = new Vector3f(u).mul(-radius).add(new Vector3f(v).mul(-radius));
-        Vector3f c1 = new Vector3f(u).mul(radius).add(new Vector3f(v).mul(-radius));
-        Vector3f c2 = new Vector3f(u).mul(radius).add(new Vector3f(v).mul(radius));
-        Vector3f c3 = new Vector3f(u).mul(-radius).add(new Vector3f(v).mul(radius));
-
-        addBeaconFace(buffer, matrix, base, top, c0, c1, r, g, b, alpha, v0, v1, u1);
-        addBeaconFace(buffer, matrix, base, top, c1, c2, r, g, b, alpha, v0, v1, u1);
-        addBeaconFace(buffer, matrix, base, top, c2, c3, r, g, b, alpha, v0, v1, u1);
-        addBeaconFace(buffer, matrix, base, top, c3, c0, r, g, b, alpha, v0, v1, u1);
+        // Consecutive points around the circle, one quad between each pair. Every face shares
+        // u = 0 -> u1 across it, so the tiling stays continuous around the circumference.
+        for (int i = 0; i < BEAM_SIDES; i++) {
+            float angleA = i * TAU / BEAM_SIDES;
+            float angleB = (i + 1) * TAU / BEAM_SIDES;
+            Vector3f cornerA = new Vector3f(u).mul((float) Math.cos(angleA) * radius)
+                    .add(new Vector3f(v).mul((float) Math.sin(angleA) * radius));
+            Vector3f cornerB = new Vector3f(u).mul((float) Math.cos(angleB) * radius)
+                    .add(new Vector3f(v).mul((float) Math.sin(angleB) * radius));
+            addBeaconFace(buffer, matrix, base, top, cornerA, cornerB, r, g, b, alpha, v0, v1, u1);
+        }
     }
 
     private static void addBeaconFace(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
