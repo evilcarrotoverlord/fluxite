@@ -58,7 +58,7 @@ public final class OrbitalLaserRenderHandler {
     /** The orbital laser's own beam texture, same role as sunbeam.png has there. */
     private static final ResourceLocation ORBITAL_LOCATION =
             ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/gui/orbitallaser.png");
-    private static final RenderType ORBITAL_CORE = orbitalBeam(false);
+    private static final RenderType ORBITAL_CORE = orbitalBeam(true);
     private static final RenderType ORBITAL_GLOW = orbitalBeam(true);
     private static final int FULL_BRIGHT = 15728880;
     private static final float CORE_RADIUS = 0.2F;
@@ -66,6 +66,10 @@ public final class OrbitalLaserRenderHandler {
     // The fork's BEAM_TILE_V_SCALE (24/48) is superseded by V_TILE_BLOCKS below, which states
     // the same rate in the units that actually matter here.
     private static final float GLOW_ALPHA = 32F / 255F;
+    /** The beam is translucent so you can stand inside it and still see out, and still see its
+     *  texture on the far walls. The core used to be opaque (alpha 1) on the fork's non-transparent
+     *  render type, which hid everything behind it; it now shares the glow's translucent type. */
+    private static final float CORE_ALPHA = 0.6F;
     // ── End fork ────────────────────────────────────────────────────────────
 
     /** {@link RenderType#beaconBeam} with culling switched off, and nothing else changed.
@@ -134,7 +138,7 @@ public final class OrbitalLaserRenderHandler {
      *
      *  <p>Expressed as blocks-per-copy rather than as the fork's raw multiplier so the number
      *  here means what it says; V_TILE_BLOCKS = 2 reproduces the collector's rate exactly. */
-    private static final float V_TILE_BLOCKS = 8.0F;
+    private static final float V_TILE_BLOCKS = 16.0F;
 
     private static final float TAU = (float) (Math.PI * 2.0);
 
@@ -346,7 +350,7 @@ public final class OrbitalLaserRenderHandler {
         float coreRadius = CORE_RADIUS * scale;
         float glowRadius = GLOW_RADIUS * scale;
 
-        addBeaconColumn(core, matrix, base, top, coreRadius, r, g, b, 1.0F,
+        addBeaconColumn(core, matrix, base, top, coreRadius, r, g, b, CORE_ALPHA,
                 v0, coreV1, tilesAcross(coreRadius), spinSin, spinCos);
         addBeaconColumn(glow, matrix, base, top, glowRadius, r, g, b, GLOW_ALPHA,
                 v0, glowV1, tilesAcross(glowRadius), spinSin, spinCos);

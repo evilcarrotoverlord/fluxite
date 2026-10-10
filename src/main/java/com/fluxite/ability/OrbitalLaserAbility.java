@@ -2,9 +2,12 @@ package com.fluxite.ability;
 
 import com.fluxite.data.UpgradeTiers;
 import com.fluxite.energy.FeFormat;
+import com.fluxite.inventory.AbilityItemStackHandler;
+import com.fluxite.item.DamageUpgradeItem;
+import com.fluxite.registry.ModDataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
-
+import net.minecraft.world.item.ItemStack;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,7 +39,62 @@ public class OrbitalLaserAbility implements Ability {
      *  curve below doing the real gating. */
     public static final long BASE_COST = 8_000_000L;
 
-/** FE the CONTROL MODULE spends from the FLUXITE CORE per shot. Flat, always.
+/** Damage the beam deals per pulse to each entity inside it: each slotted power module
+     *  contributes {@code its tier * DAMAGE_PER_TIER}, where the tier is the module's own 1-3
+     *  (power_upgrade_t1 counts as 1, not 0). With a uniform stack this is exactly
+     *  "power modules x module tier x 0.5"; with a mixed stack it degrades gracefully instead of
+     *  needing a single tier.
+     *
+     *  <p>Applied every {@link #DAMAGE_INTERVAL_TICKS} while the beam is up. */
+    public static final float DAMAGE_PER_TIER = 0.5F;
+    public static final int DAMAGE_INTERVAL_TICKS = 10; // 0.5s
+
+    /** Damage per pulse for a given power-module tier total. See {@link #DAMAGE_PER_TIER}. */
+    public static float damagePerPulse(int tierTotal) {
+        return Math.max(0.0F, tierTotal) * DAMAGE_PER_TIER;
+    }
+
+    /** The summed 1-3 tier of every power upgrade slotted in this module's expansion row.
+     *
+     *  <p>power_upgrade_t1/t2/t3 are {@link com.fluxite.item.DamageUpgradeItem} with internal
+     *  tiers 0/1/2, so they are read back as 1/2/3 here - otherwise a full stack of t1 chips
+     *  would contribute no damage at all. Read from the core's handler rather than the resolved
+     *  context, because the context only carries the module COUNT, not their tiers. */
+    public static int powerTierTotal(Player player, int abilitySlotIndex) {
+        ItemStack core = AbilitySlotResolver.findAbilityCore(player);
+        if (core.isEmpty()) return 0;
+        if (!core.has(ModDataComponents.ABILITY_CORE_DATA.get())) return 0;
+
+        AbilityItemStackHandler handler = new AbilityItemStackHandler(core);
+        int expansionStart = UpgradeTiers.expansionStartFor(
+                abilitySlotIndex - UpgradeTiers.ABILITY_SLOT_START);
+        int total = 0;
+        for (int e = 0; e < UpgradeTiers.EXPANSION_SLOTS_PER_ABILITY; e++) {
+            ItemStack stack = handler.getStackInSlot(expansionStart + e);
+            if (!stack.isEmpty() && stack.getItem() instanceof DamageUpgradeItem dmg) {
+                total += (dmg.getTier() + 1) * stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    /** Ticks the three spin-in beams spend converging, before the thick beam exists. */
+    public static final float SPIN_TICKS = 45.0F;
+    /** Ticks the thick beam takes to swell out to its full width. */
+    public static final float GROW_TICKS = 30.0F;
+    /** Ticks it then spends shrinking back down to nothing. */
+    public static final float SHRINK_TICKS = 30.0F;
+    /** Half-width of each spin-in beam, in blocks - also the width the thick beam starts from. */
+    public static final float SPIN_BEAM_HALF_WIDTH = 0.1F;
+
+    /** When the thick beam takes over; also when the shot starts dealing damage. */
+    public static final float THICK_BEAM_START_TICK = SPIN_TICKS;
+    /** Total visual life of a shot, and how long it stays registered server-side. The hold is
+     *  per-shot ({@link #holdTicks}) so this is the minimum. */
+    public static final int LIFETIME_TICKS =
+            (int) (SPIN_TICKS + GROW_TICKS + SHRINK_TICKS);
+
+    /** The FE the CONTROL MODULE spends from the FLUXITE CORE per shot. Flat, always.
      *
      *  <p>The power upgrades slotted in the core do NOT raise this. They raise the network cost
      *  ({@link #laserCost(int)}) and the beam's width and hold - nothing else. The core's own

@@ -4,6 +4,7 @@ import com.fluxite.ability.AbilitySlotResolver;
 import com.fluxite.ability.BlinkStrikePlayerState;
 import com.fluxite.ability.FluxiteBlinkStrikeAbility;
 import com.fluxite.ability.TotemPlayerState;
+import com.fluxite.ability.OrbitalLaserServerShots;
 import com.fluxite.data.UpgradeTiers;
 import com.fluxite.energy.AbilityCoreEnergyStorage;
 import com.fluxite.item.ResistorNodeItem;
@@ -20,6 +21,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Per player tick: ticks each of the 4 ability slots that has both an ability item and a
@@ -34,6 +36,12 @@ public final class ModEvents {
     private static final long TOTEM_BASE_COST = 1000; // RF
     private static final long TOTEM_COST_PER_LEVEL = 1000; // +1000 RF per resistor level
 
+    /** Advances every orbital laser in flight so the beam damages what stands in it. Server-side
+     *  because the damage has to be authoritative; the visuals are entirely client-side. */
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        OrbitalLaserServerShots.tick();
+    }
     @SubscribeEvent
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         Player player = event.getEntity();

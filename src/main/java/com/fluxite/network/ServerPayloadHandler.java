@@ -3,6 +3,7 @@ package com.fluxite.network;
 import com.fluxite.ability.Ability;
 import com.fluxite.ability.OrbitalLaserAbility;
 import com.fluxite.ability.OrbitalLaserFailure;
+import com.fluxite.ability.OrbitalLaserServerShots;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.block.ReceiverBlockEntity;
 import com.fluxite.config.DysonConfig;
@@ -114,6 +115,14 @@ public class ServerPayloadHandler {
             // server-side the same way the receiver beam does (DysonSphereClientCache is
             // client-only and has no place here).
             int color = network.color;
+
+            // Record it server-side so the beam actually hurts what stands in it, and only now that every
+            // gate has passed and both draws have been taken.
+            OrbitalLaserServerShots.add(level, pos, player.getUUID(),
+                    OrbitalLaserAbility.maxWidth(powerUpgrades),
+                    OrbitalLaserAbility.holdTicks(powerUpgrades),
+                    OrbitalLaserAbility.damagePerPulse(
+                            OrbitalLaserAbility.powerTierTotal(player, module.get().context().abilitySlotIndex())));
 
             // Same broadcast the railgun fire effect uses: everyone already viewing the target's
             // chunk sees the shot, without the block itself needing a block entity.

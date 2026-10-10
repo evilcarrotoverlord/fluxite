@@ -90,6 +90,12 @@ public final class DysonConfig {
                     "Range: 20 - 1200")
             .defineInRange("solarMoveTicksPerPixel", 100, 20, 1200);
 
+    public static final ModConfigSpec.BooleanValue LASER_DAMAGE = BUILDER
+            .comment("Whether the orbital laser damages entities caught in the beam.",
+                    "The laser is currently a damage-only weapon; block destruction is planned",
+                    "but not implemented yet, and will sit behind this same switch when it lands.")
+            .define("laserDamage", true);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     private DysonConfig() {}
@@ -128,5 +134,10 @@ public final class DysonConfig {
 
     public static int moveTicksPerPixel() {
         return MOVE_TICKS_PER_PIXEL.get();
+    }
+
+    /** Master switch for the orbital laser's effect on entities. */
+    public static boolean laserDamage() {
+        return LASER_DAMAGE.get();
     }
 }
