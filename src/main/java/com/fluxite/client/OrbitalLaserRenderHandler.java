@@ -86,7 +86,23 @@ public final class OrbitalLaserRenderHandler {
     /** Half-width of each spin-in beam, in blocks. They are a hairline; only the merged beam
      *  is sized by the module's upgrades. */
     private static final float SPIN_BEAM_HALF_WIDTH = 0.1F;
-    /** How much of the shot's alpha the screen tint uses when the camera is inside the beam. */
+    /** How far the near end of every column is pushed back down the beam's line, past the
+     *  target block. Without it the column stops flush on the block face, which reads as a hard
+     *  cut-off whenever the beam is viewed from an angle rather than head-on. */
+    private static final float BASE_EXTENSION = 6.0F;
+    /** Inner shell radius, as a fraction of the outer radius, so the beam has a textured inside
+     *  to stand in rather than being a hollow tube. */
+    private static final float INNER_RADIUS_SCALE = 0.55F;
+    /** That inner shell is drawn translucent so it tints rather than blocks. */
+    private static final float INNER_ALPHA = 0.3F;
+    /** Vanilla's own underwater overlay sprite. Used for the screen wash when the camera is
+     *  inside the beam, so it reads the same as being submerged rather than as a flat colour. */
+    private static final ResourceLocation UNDERWATER_OVERLAY =
+            ResourceLocation.withDefaultNamespace("textures/misc/underwater.png");
+    /** Blue the wash is tinted, matching the look of standing in water. */
+    private static final float SCREEN_TINT_R = 0.13F;
+    private static final float SCREEN_TINT_G = 0.40F;
+    private static final float SCREEN_TINT_B = 0.78F;
     private static final float SCREEN_TINT_ALPHA = 0.35F;
 
     private static final float TAU = (float) (Math.PI * 2.0);
@@ -172,10 +188,14 @@ public final class OrbitalLaserRenderHandler {
             float elapsed = (gameTime - shot.startTime) + partialTick;
             if (elapsed < 0.0F) continue;
 
-            Vector3f base = new Vector3f(
+            Vector3f centre = new Vector3f(
                     (float) (shot.pos.getX() + 0.5 - camera.x),
                     (float) (shot.pos.getY() + 0.5 - camera.y),
                     (float) (shot.pos.getZ() + 0.5 - camera.z));
+            // The drawn column starts below/past the target down the beam's own line, so it
+            // still reads as reaching the block from any angle instead of stopping flush on the
+            // near face. The inside test stays on the true block centre.
+            Vector3f base = new Vector3f(centre).sub(new Vector3f(sunDirection).mul(BASE_EXTENSION));
 
             float r = ((shot.color >> 16) & 0xFF) / 255.0F;
             float g = ((shot.color >> 8) & 0xFF) / 255.0F;
@@ -187,7 +207,7 @@ public final class OrbitalLaserRenderHandler {
             } else {
                 float halfWidth = renderThickBeam(core, glow, matrix, base, sunOffset, reach, r, g, b,
                         elapsed - SPIN_TICKS, shot.maxWidth, shot.holdTicks, f2, spinSin, spinCos);
-                if (halfWidth > 0.0F && insideBeam(base, sunOffset, halfWidth)) cameraInside = true;
+                if (halfWidth > 0.0F && insideBeam(centre, sunOffset, halfWidth)) cameraInside = true;
             }
         }
 
@@ -276,8 +296,15 @@ public final class OrbitalLaserRenderHandler {
                 sunOffset.z * k - base.z);
     }
 
-    /** The collector beam's own two-layer draw: a core column plus a wider, fainter glow, with
-     *  the same UV layout (v0 at the far end, v1 at the base) and the same length-scaled v1. */
+    /** The collector beam's own two-layer draw, plus an inner shell and horizontal tiling.
+     *
+     *  <p>Tiling: the fork's UVs run u 0..1 across a face, which is correct for the collector's
+     *  hairline beam but smears the sprite across a 33-block-wide orbital beam. {@code u1} is
+     *  therefore the number of texture repeats across the face, floored at one, so a narrow beam
+     *  keeps the original single-tile look while a wide one tiles instead of stretching.
+     *
+     *  <p>The inner shell is an extra, narrower column on the translucent glow layer, so the
+     *  beam is a textured volume you can stand inside rather than a hollow square tube. */
     private static void addBeamColumn(VertexConsumer core, VertexConsumer glow, Matrix4f matrix,
                                       Vector3f base, Vector3f top, float scale,
                                       float r, float g, float b, float vScroll,
@@ -285,10 +312,23 @@ public final class OrbitalLaserRenderHandler {
         float shaftLen = top.length();
         float v0 = vScroll;
         float coreV1 = shaftLen * (0.5F / CORE_RADIUS) * BEAM_TILE_V_SCALE + vScroll;
-        addBeaconColumn(core, matrix, base, top, CORE_RADIUS * scale, r, g, b, 1.0F,
-                v0, coreV1, spinSin, spinCos);
-        addBeaconColumn(glow, matrix, base, top, GLOW_RADIUS * scale, r, g, b, GLOW_ALPHA,
-                v0, shaftLen * BEAM_TILE_V_SCALE + vScroll, spinSin, spinCos);
+        float glowV1 = shaftLen * BEAM_TILE_V_SCALE + vScroll;
+
+        float coreRadius = CORE_RADIUS * scale;
+        float glowRadius = GLOW_RADIUS * scale;
+
+        addBeaconColumn(core, matrix, base, top, coreRadius, r, g, b, 1.0F,
+                v0, coreV1, tilesAcross(coreRadius), spinSin, spinCos);
+        addBeaconColumn(glow, matrix, base, top, glowRadius, r, g, b, GLOW_ALPHA,
+                v0, glowV1, tilesAcross(glowRadius), spinSin, spinCos);
+        addBeaconColumn(glow, matrix, base, top, glowRadius * INNER_RADIUS_SCALE, r, g, b, INNER_ALPHA,
+                v0, glowV1, tilesAcross(glowRadius * INNER_RADIUS_SCALE), spinSin, spinCos);
+    }
+
+    /** Texture repeats across a face of the given half-width: one per block, never fewer than
+     *  the single tile the collector beam uses. */
+    private static float tilesAcross(float halfWidth) {
+        return Math.max(1.0F, halfWidth * 2.0F);
     }
 
     /** Whether the camera (the origin of this camera-relative space) lies inside the column:
@@ -302,24 +342,25 @@ public final class OrbitalLaserRenderHandler {
         return radial <= halfWidth;
     }
 
-    /** Full-screen wash in the beam's colour, drawn straight to clip space with depth off so it
-     *  covers everything the beam passes in front of. */
+    /** Full-screen wash for a camera standing inside the beam. Uses vanilla's own underwater
+     *  overlay sprite rather than a flat colour quad, so it reads the way being submerged or in
+     *  powdered snow does instead of a plain colour film over the screen. */
     private static void drawScreenTint(int color) {
         RenderSystem.depthMask(false);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        BufferBuilder builder = Tesselator.getInstance()
-                .begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        float r = ((color >> 16) & 0xFF) / 255.0F;
-        float g = ((color >> 8) & 0xFF) / 255.0F;
-        float b = (color & 0xFF) / 255.0F;
+        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        RenderSystem.setShaderTexture(0, UNDERWATER_OVERLAY);
+        RenderSystem.setShaderColor(SCREEN_TINT_R, SCREEN_TINT_G, SCREEN_TINT_B, SCREEN_TINT_ALPHA);
         // Clip space: -1..1 maps to the full viewport regardless of resolution or FOV.
-        builder.addVertex(-1.0F, -1.0F, 0.0F).setColor(r, g, b, SCREEN_TINT_ALPHA);
-        builder.addVertex(1.0F, -1.0F, 0.0F).setColor(r, g, b, SCREEN_TINT_ALPHA);
-        builder.addVertex(1.0F, 1.0F, 0.0F).setColor(r, g, b, SCREEN_TINT_ALPHA);
-        builder.addVertex(-1.0F, 1.0F, 0.0F).setColor(r, g, b, SCREEN_TINT_ALPHA);
+        BufferBuilder builder = Tesselator.getInstance()
+                .begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+        builder.addVertex(-1.0F, -1.0F, 0.0F).setUv(0.0F, 0.0F);
+        builder.addVertex(1.0F, -1.0F, 0.0F).setUv(1.0F, 0.0F);
+        builder.addVertex(1.0F, 1.0F, 0.0F).setUv(1.0F, 1.0F);
+        builder.addVertex(-1.0F, 1.0F, 0.0F).setUv(0.0F, 1.0F);
         BufferUploader.drawWithShader(builder.buildOrThrow());
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
     }
@@ -337,10 +378,12 @@ public final class OrbitalLaserRenderHandler {
     }
 
     /** Four side faces forming a square-section column from {@code base} running along
-     *  {@code top}, the direct analogue of the vanilla beacon's renderPart/renderQuad. */
+     *  {@code top}, the direct analogue of the vanilla beacon's renderPart/renderQuad.
+     *  Forked from SunBeamRenderHandler with exactly one change: {@code u1} replaces the hardcoded
+     *  u = 1 so the sprite tiles across a wide face instead of stretching. */
     private static void addBeaconColumn(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
                                         float radius, float r, float g, float b, float alpha,
-                                        float v0, float v1, float spinSin, float spinCos) {
+                                        float v0, float v1, float u1, float spinSin, float spinCos) {
         Vector3f axis = new Vector3f(top).normalize();
         Vector3f[] frame = perpendicularFrame(axis);
         Vector3f u = frame[0];
@@ -364,16 +407,16 @@ public final class OrbitalLaserRenderHandler {
         Vector3f c2 = new Vector3f(u).mul(radius).add(new Vector3f(v).mul(radius));
         Vector3f c3 = new Vector3f(u).mul(-radius).add(new Vector3f(v).mul(radius));
 
-        addBeaconFace(buffer, matrix, base, top, c0, c1, r, g, b, alpha, v0, v1);
-        addBeaconFace(buffer, matrix, base, top, c1, c2, r, g, b, alpha, v0, v1);
-        addBeaconFace(buffer, matrix, base, top, c2, c3, r, g, b, alpha, v0, v1);
-        addBeaconFace(buffer, matrix, base, top, c3, c0, r, g, b, alpha, v0, v1);
+        addBeaconFace(buffer, matrix, base, top, c0, c1, r, g, b, alpha, v0, v1, u1);
+        addBeaconFace(buffer, matrix, base, top, c1, c2, r, g, b, alpha, v0, v1, u1);
+        addBeaconFace(buffer, matrix, base, top, c2, c3, r, g, b, alpha, v0, v1, u1);
+        addBeaconFace(buffer, matrix, base, top, c3, c0, r, g, b, alpha, v0, v1, u1);
     }
 
     private static void addBeaconFace(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
                                       Vector3f cornerA, Vector3f cornerB,
-                                      float r, float g, float b, float alpha, float v0, float v1) {
-        // Vanilla addVertex order: far corner first, then base; u runs 0..1 across the face.
+                                      float r, float g, float b, float alpha, float v0, float v1, float u1) {
+        // Vanilla addVertex order: far corner first, then base; u runs 0..u1 across the face.
         buffer.addVertex(matrix, base.x + top.x + cornerA.x, base.y + top.y + cornerA.y, base.z + top.z + cornerA.z)
                 .setColor(r, g, b, alpha).setUv(0, v0)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0, 1, 0);
@@ -381,10 +424,10 @@ public final class OrbitalLaserRenderHandler {
                 .setColor(r, g, b, alpha).setUv(0, v1)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0, 1, 0);
         buffer.addVertex(matrix, base.x + cornerB.x, base.y + cornerB.y, base.z + cornerB.z)
-                .setColor(r, g, b, alpha).setUv(1, v1)
+                .setColor(r, g, b, alpha).setUv(u1, v1)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0, 1, 0);
         buffer.addVertex(matrix, base.x + top.x + cornerB.x, base.y + top.y + cornerB.y, base.z + top.z + cornerB.z)
-                .setColor(r, g, b, alpha).setUv(1, v0)
+                .setColor(r, g, b, alpha).setUv(u1, v0)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0, 1, 0);
     }
     // ── End fork ────────────────────────────────────────────────────────────
