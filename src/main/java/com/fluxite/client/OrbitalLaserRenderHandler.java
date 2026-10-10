@@ -122,8 +122,11 @@ public final class OrbitalLaserRenderHandler {
     /** Multiplier on the collector's texture scroll rate. At the collector's pace the crawl is
      *  barely perceptible along a beam hundreds of blocks long. */
     private static final float SCROLL_SPEED = 4.0F;
-    /** Blocks of beam width one copy of the sprite covers. */
-    private static final float U_TILE_BLOCKS = 8.0F;
+    /** Blocks of beam width one copy of the sprite covers. This is the lever behind the sprite
+     *  seeming tiny: tiling once per block packed a 33-block beam with 33 copies of an 8px
+     *  texture and read as a field of dots, and 8 was still cramped. At 16 the widest possible
+     *  beam carries about two copies across. */
+    private static final float U_TILE_BLOCKS = 16.0F;
 
     private static final float TAU = (float) (Math.PI * 2.0);
 
