@@ -10,17 +10,5 @@
     "sounds": [
       { "name": "fluxite:receiver_beam", "attenuation_distance": 48, "volume": 0.75 }
     ]
-  },
-  "orbital_charge": {
-    "subtitle": "subtitle.fluxite.orbital_laser",
-    "sounds": [
-      { "name": "minecraft:ambient/basalt_deltas/loop", "stream": true, "attenuation_distance": 96 }
-    ]
-  },
-  "orbital_beam": {
-    "subtitle": "subtitle.fluxite.orbital_laser",
-    "sounds": [
-      { "name": "minecraft:entity/bee/loop", "stream": true, "attenuation_distance": 128 }
-    ]
   }
 }

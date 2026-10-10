@@ -35,16 +35,34 @@ public class OrbitalLaserAbility implements Ability {
      *  the core. 8 MFE - low enough that an unupgraded module is actually usable, with the cost
      *  curve below doing the real gating. */
     public static final long BASE_COST = 8_000_000L;
-    /** Every power upgrade in the module's row adds 50% to the cost: 8, 12, 18, 27, 40.5 ...
-     *  MFE. Steeper than a flat bump so a heavily upgraded module is genuinely expensive while
-     *  the low tiers stay reachable. */
-    private static final double COST_PER_UPGRADE = 1.5D;
-    /** The cost curve is tabulated to here; past this the multiplier is held flat rather than
-     *  growing without bound. */
-    private static final int MAX_COST_LEVEL = 31;
-    /** Results are rounded up to this step so the cost reads as whole numbers rather than the
-     *  long decimal tail the raw multiplier produces. */
-    private static final long COST_ROUNDING = 100_000L;
+
+    /** Every power upgrade in the module's row multiplies the cost by 1.23: 8, 9.84, 12.1032,
+     *  14.886936 ... MFE.
+     *
+     *  <p>Tabulated explicitly rather than computed with Math.pow. The earlier versions were
+     *  wrong in two separate ways that only showed up once a real module was slotted in: the
+     *  multiplier was 1.5 instead of 1.23, and the result was being rounded up to a whole 100,000
+     *  FE, which quantised the curve so badly that late upgrades jumped by ~800 MFE at a time.
+     *  A literal table cannot drift from the intended curve, and past the end of it the
+     *  multiplier is simply continued. */
+    private static final long[] COST_TABLE = {
+            8_000_000L,      // 8
+            9_840_000L,      // 9.84
+            12_103_200L,     // 12.1032
+            14_886_936L,     // 14.886936
+            18_310_932L,     // 18.31093128
+            22_522_446L,     // 22.52244547
+            27_702_608L,     // 27.70260793
+            34_074_208L,     // 34.07420776
+            41_911_276L,     // 41.91127554
+            51_550_869L,     // 51.55086892
+            63_407_569L,     // 63.40756877
+            77_991_310L,     // 77.99130959
+            95_929_311L,     // 95.92931079
+            117_993_053L,    // 117.9930523
+            145_131_455L,    // 145.1314543
+    };
+    private static final double COST_PER_UPGRADE = 1.23D;
 
     /**
      * The laser is a solar weapon, so it only fires while the sun is high enough. The bounds are
@@ -107,14 +125,16 @@ public class OrbitalLaserAbility implements Ability {
         return laserCost(context.powerItemCount());
     }
 
-    /** FE for one shot given the number of power upgrades slotted in the module: 8 MFE at zero
-     *  upgrades, then x1.5 per upgrade, rounded up to a whole 100k. */
+    /** FE for one shot given the number of power upgrades slotted in the module. Reads
+     *  {@link #COST_TABLE} directly so the numbers match the intended curve exactly; past the end
+     *  of the table it continues at {@link #COST_PER_UPGRADE}, rounded up to a whole FE. */
     public static long laserCost(int powerItemCount) {
-        int level = Math.min(MAX_COST_LEVEL, Math.max(0, powerItemCount));
-        double raw = BASE_COST * Math.pow(COST_PER_UPGRADE, level);
-        if (raw >= Long.MAX_VALUE - COST_ROUNDING) return Long.MAX_VALUE;
-        long rounded = (long) Math.ceil(raw / COST_ROUNDING) * COST_ROUNDING;
-        return Math.max(BASE_COST, rounded);
+        int level = Math.max(0, powerItemCount);
+        if (level < COST_TABLE.length) return COST_TABLE[level];
+
+        double raw = COST_TABLE[COST_TABLE.length - 1] * Math.pow(COST_PER_UPGRADE, level - (COST_TABLE.length - 1));
+        if (raw >= Long.MAX_VALUE) return Long.MAX_VALUE;
+        return (long) Math.ceil(raw);
     }
 
     @Override

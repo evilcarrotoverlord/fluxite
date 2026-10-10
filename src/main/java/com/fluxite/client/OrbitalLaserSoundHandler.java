@@ -1,11 +1,11 @@
 package com.fluxite.client;
 
 import com.fluxite.FluxiteMod;
-import com.fluxite.registry.ModSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -84,11 +84,15 @@ public final class OrbitalLaserSoundHandler {
         stopCharge();
         // AMBIENT_BASALT_DELTAS_LOOP is a Holder.Reference in 1.21.1, so it needs unwrapping;
         // BEE_LOOP is a plain SoundEvent.
-        // The vanilla AMBIENT_BASALT_DELTAS_LOOP / BEE_LOOP events are variable-range, so their
-        // audible radius scales with playback volume and they die out within a few blocks of
-        // the beam - the bee loop was inaudible from outside it. These are the same two sounds
-        // re-declared in sounds.json under our own ids so they can be fixed-range instead.
-        charge = new Loop(ModSounds.ORBITAL_CHARGE.get(), pos, 4.0F, 2.0F);
+// Back on the vanilla events. An attempt to re-declare these under our own ids in sounds.json
+        // (referencing the vanilla sound files) so they could be fixed-range produced TOTAL
+        // SILENCE - neither loop played at all. Referencing another namespace's sound file from
+        // a mod's sounds.json does not resolve the way the raygun's own files do, so the
+        // definition never resolved and the engine dropped the playback silently.
+        //
+        // These are variable-range events, whose audible radius scales with playback volume, so
+        // volume is the lever for range. Ranged well above 1 so the beam carries.
+        charge = new Loop(SoundEvents.AMBIENT_BASALT_DELTAS_LOOP.value(), pos, 12.0F, 2.0F);
         chargePos = pos;
         Minecraft.getInstance().getSoundManager().play(charge);
     }
@@ -100,7 +104,7 @@ public final class OrbitalLaserSoundHandler {
         }
         if (strike != null && pos.equals(strikePos)) return;
         stopStrike();
-        strike = new Loop(ModSounds.ORBITAL_BEAM.get(), pos, 5.0F, 0.4F);
+        strike = new Loop(SoundEvents.BEE_LOOP, pos, 16.0F, 0.4F);
         strikePos = pos;
         Minecraft.getInstance().getSoundManager().play(strike);
     }
