@@ -190,14 +190,21 @@ public class DysonSphereSavedData extends SavedData {
      *  checked before a shot fires - the pool to confirm the module can cover the cost at all,
      *  the network to confirm there is energy to pay it with. */
     public long laserPoolFor(UUID owner) {
-        if (owner == null) return 0L;
-        int sailsPerPixel = DysonConfig.sailsPerPixel();
-        int framesPerPixel = Math.max(1, DysonConfig.framesPerPixel());
-        long capacityPerSail = DysonConfig.capacityPerSail();
+        return laserPoolFor(grid, gridSize, owner, DysonConfig.sailsPerPixel(),
+                Math.max(1, DysonConfig.framesPerPixel()), DysonConfig.capacityPerSail());
+    }
+
+    /** Grid-only overload so the client can compute the same number from its cached copy, without
+     *  needing a SavedData or a level. Keeping one implementation is the point - the GUI's
+     *  "can I fire yet" readout has to agree with what the server will actually allow. */
+    public static long laserPoolFor(SpherePixel[][] grid, int gridSize, UUID owner,
+                                    int sailsPerPixel, int framesPerPixel, long capacityPerSail) {
+        if (owner == null || grid == null) return 0L;
         long pool = 0L;
 
         for (int face = 0; face < grid.length; face++) {
             SpherePixel[] facePixels = grid[face];
+            if (facePixels == null) continue;
             for (int index = 0; index < facePixels.length; index++) {
                 SpherePixel pixel = facePixels[index];
                 if (!pixel.isLaserPixel() || pixel.owner == null || !owner.equals(pixel.owner)) continue;

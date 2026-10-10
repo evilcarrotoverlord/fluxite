@@ -1,17 +1,20 @@
 package com.fluxite.menu;
 
+import com.fluxite.ability.OrbitalLaserAbility;
 import com.fluxite.energy.FeFormat;
 import com.fluxite.menu.AdvancedModularMachineScreen;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.client.DysonSphereClientCache;
 import com.fluxite.client.gui.SphereCubeWidget;
 import com.fluxite.config.DysonConfig;
+import com.fluxite.data.DysonSphereSavedData;
 import com.fluxite.data.RailgunMode;
 import com.fluxite.data.SpherePixel;
 import com.fluxite.network.ShootSailPacket;
 import com.fluxite.network.StartSailMovePacket;
 import com.fluxite.network.ToggleRailgunModePacket;
 import com.fluxite.network.UpdatePlayerColorPacket;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -22,6 +25,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /** Railgun's screen, using the shared AdvancedModularMachineScreen chrome.
  *
@@ -297,6 +301,47 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
         renderHoverTooltip(graphics, mouseX, mouseY);
     }
 
+    /** "Provided against needed", coloured green when the railgun could fire and red when it could
+     *  not. The pool comes from the same static the server validates against, computed over the
+     *  client's own copy of the grid, so the readout can never disagree with what will actually
+     *  be allowed.
+     *
+     *  <p>The cost scales with the power upgrades slotted in the owner's control module, which is
+     *  only knowable when the railgun belongs to the player looking at it; for someone else's
+     *  railgun the unupgraded cost is shown instead. */
+    private static List<Component> laserCapacityLines(RailgunBlockEntity be) {
+        Minecraft minecraft = Minecraft.getInstance();
+        UUID owner = be.owner;
+        List<Component> lines = new ArrayList<>();
+
+        long pool = DysonSphereSavedData.laserPoolFor(DysonSphereClientCache.grid(),
+                DysonSphereClientCache.gridSize(), owner,
+                DysonConfig.sailsPerPixel(), Math.max(1, DysonConfig.framesPerPixel()),
+                DysonConfig.capacityPerSail());
+
+        int upgrades = 0;
+        boolean ownRailgun = owner != null && minecraft.player != null
+                && owner.equals(minecraft.player.getUUID());
+        if (ownRailgun) {
+            upgrades = OrbitalLaserAbility.resolveSlotted(minecraft.player)
+                    .map(resolved -> resolved.context().powerItemCount())
+                    .orElse(0);
+        }
+        long cost = OrbitalLaserAbility.laserCost(upgrades);
+        boolean enough = pool >= cost;
+        int colour = enough ? 0x55FF55 : 0xFF5555;
+
+        lines.add(Component.literal("Laser capacity: " + FeFormat.format(pool) + " FE")
+                .withStyle(style -> style.withColor(colour)));
+        lines.add(Component.literal("Needed to fire: " + FeFormat.format(cost) + " FE")
+                .withStyle(style -> style.withColor(colour)));
+        if (!ownRailgun) {
+            lines.add(Component.literal("Cost assumes no control-module upgrades")
+                    .withStyle(style -> style.withColor(0x999999)));
+        }
+        return lines;
+    }
+
     private void renderTooltipLines(GuiGraphics graphics, int mouseX, int mouseY, Component... components) {
         List<FormattedCharSequence> lines = new ArrayList<>();
         for (Component component : components) {
@@ -378,9 +423,15 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
                 case FRAME -> "Fires dyson frames into your sail-complete pixels";
                 case LASER -> "Fires orbital lasers into your own pixels (network energy)";
             };
-            renderTooltipLines(graphics, mouseX, mouseY,
-                    Component.literal("Mode: " + mode.label()),
-                    Component.literal(detail));
+            List<Component> lines = new ArrayList<>();
+            lines.add(Component.literal("Mode: " + mode.label()));
+            lines.add(Component.literal(detail));
+            // The laser readout only means something once the railgun actually resolves to laser
+            // work - an AUTO railgun holding sails has no laser cost to report.
+            if (be.effectiveMode() == RailgunMode.LASER) {
+                lines.addAll(laserCapacityLines(be));
+            }
+            renderTooltipLines(graphics, mouseX, mouseY, lines.toArray(new Component[0]));
             return;
         }
 

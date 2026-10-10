@@ -112,6 +112,13 @@ public final class DysonSphereClientCache {
         return out;
     }
 
+    /** The whole cached grid, so client-side code can run the same whole-sphere queries the server
+     *  does (see DysonSphereSavedData.laserPoolFor) instead of approximating from per-face
+     *  lookups. Read-only: callers must not mutate it. */
+    public static SpherePixel[][] grid() {
+        return grid;
+    }
+
     public static SpherePixel pixel(int face, int index) {
         if (face < 0 || face >= 6 || index < 0) return EMPTY_PIXEL;
         SpherePixel[] facePixels = grid[face];

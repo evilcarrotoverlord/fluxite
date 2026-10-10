@@ -4,6 +4,9 @@ import com.fluxite.ability.Ability;
 import com.fluxite.ability.AbilityRegistry;
 import com.fluxite.ability.AbilitySlotResolver;
 import com.fluxite.ability.FluxiteWarpAbility;
+import com.fluxite.ability.OrbitalLaserAbility;
+import com.fluxite.config.DysonConfig;
+import com.fluxite.data.DysonSphereSavedData;
 import com.fluxite.data.UpgradeTiers;
 import com.fluxite.energy.AbilityCoreEnergyStorage;
 import com.fluxite.energy.FeFormat;
@@ -207,7 +210,30 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
         } else {
             tooltip.addAll(ability.extraTooltipLines(stats));
         }
+        if (ability instanceof OrbitalLaserAbility && this.minecraft != null && this.minecraft.player != null) {
+            tooltip.addAll(orbitalLaserCapacityLines(this.minecraft.player, stats));
+        }
         return tooltip;
+    }
+
+    /** "Provided against needed" for the orbital laser, green when a shot would be allowed and
+     *  red when it would not. The pool is computed with the same static the server validates
+     *  against, over the client's own copy of the grid, so this can never claim the module can
+     *  fire when the server would refuse. */
+    private static List<Component> orbitalLaserCapacityLines(
+            net.minecraft.world.entity.player.Player player,
+            AbilitySlotResolver.ExpansionStats stats) {
+        List<Component> lines = new ArrayList<>();
+        long pool = DysonSphereSavedData.laserPoolFor(DysonSphereClientCache.grid(),
+                DysonSphereClientCache.gridSize(), player.getUUID(),
+                DysonConfig.sailsPerPixel(), Math.max(1, DysonConfig.framesPerPixel()),
+                DysonConfig.capacityPerSail());
+        long cost = OrbitalLaserAbility.laserCost(stats.powerItemCount());
+        boolean enough = pool >= cost;
+        String colour = enough ? "§a" : "§c";
+        lines.add(Component.literal(colour + "Laser capacity: " + FeFormat.format(pool) + " FE"));
+        lines.add(Component.literal(colour + "Needed to fire: " + FeFormat.format(cost) + " FE"));
+        return lines;
     }
 
     @Override
