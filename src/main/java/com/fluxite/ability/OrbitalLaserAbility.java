@@ -36,15 +36,17 @@ public class OrbitalLaserAbility implements Ability {
      *  curve below doing the real gating. */
     public static final long BASE_COST = 8_000_000L;
 
-    /** FE the CONTROL MODULE spends per shot from the orbital network. Flat: the power upgrades
- *  slotted in the core affect the beam's width and how long it holds, but never this cost.
+/** FE the CONTROL MODULE spends from the FLUXITE CORE per shot. Flat, always.
      *
-     *  <p>Distinct from {@link #laserCost(int)}, which is what the RAILGUN pays to install a
-     *  laser module into a pixel and which does scale with upgrades - that is the expensive,
-     *  pool-gated end of the system. */
-    public static final long MODULE_COST = 2_000_000L;
+     *  <p>The power upgrades slotted in the core do NOT raise this. They raise the network cost
+     *  ({@link #laserCost(int)}) and the beam's width and hold - nothing else. The core's own
+     *  power draw is a fixed overhead for pulling the trigger.
+     *
+     *  <p>This is drawn from the core's own energy storage; the scaled cost comes out of the
+     *  orbital network instead. A shot needs both to be affordable. */
+    public static final long CORE_COST = 2_000_000L;
 
-    /** Every power upgrade in the module's row multiplies the cost by 1.23: 8, 9.84, 12.1032,
+    /** Every power upgrade in the module's row multiplies the NETWORK cost by 1.23: 8, 9.84,
      *  14.886936 ... MFE, and on up through the module's full 64-stack.
      *
      *  <p>The earlier versions were wrong in two separate ways that only showed up once a real
@@ -110,9 +112,11 @@ public class OrbitalLaserAbility implements Ability {
         return Optional.empty();
     }
 
-    /** FE for one shot given the number of power upgrades slotted in the module: 8 MFE at zero
-     *  upgrades, then x1.23 each, across the module's whole 64 stack. Rounded up to a whole FE
-     *  so a fractional result can never read as a shot the network cannot quite afford. */
+    /** NETWORK FE for one shot given the number of power upgrades slotted in the module: 8 MFE at
+     *  zero upgrades, then x1.23 each, across the module's whole 64 stack. Rounded up to a whole
+     *  FE so a fractional result can never read as a shot the network cannot quite afford.
+     *
+     *  <p>This is also what the RAILGUN pays to install a laser module into a pixel. */
     public static long laserCost(int powerItemCount) {
         int level = Math.max(0, powerItemCount);
         double raw = BASE_COST * Math.pow(COST_PER_UPGRADE, level);
@@ -123,9 +127,11 @@ public class OrbitalLaserAbility implements Ability {
     @Override
     public void tick(Player player, AbilityContext context) {}
 
+    /** The core's own draw. Flat - deliberately not routed through the slot's power-cost
+     *  multiplier, which would make the core's cost climb with every power upgrade slotted. */
     @Override
     public long baseActivationCost() {
-        return BASE_COST;
+        return CORE_COST;
     }
 
     @Override
@@ -141,7 +147,7 @@ public class OrbitalLaserAbility implements Ability {
                 Component.translatable("fluxite.tooltip.orbital_laser_hold",
                         String.format("%.1f", holdTicks(stats.powerItemCount()) / 20.0F)),
                 Component.translatable("fluxite.tooltip.orbital_laser_cost",
-                        FeFormat.format(MODULE_COST))
+                        FeFormat.format(laserCost(stats.powerItemCount())))
         );
     }
 }

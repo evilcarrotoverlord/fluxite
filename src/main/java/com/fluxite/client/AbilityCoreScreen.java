@@ -186,7 +186,13 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
 
         int totalDamage = ability.applySpeedDamageBonus(
                 (int) Math.round(ability.baseDamage() * stats.damageMultiplier()), stats.speedPercent());
-        long powerUse = stats.computeCost(ability.baseActivationCost());
+        // The orbital laser's core draw is deliberately flat: power upgrades raise the NETWORK cost and
+        // the beam's size, never the core's own consumption, so it must bypass this slot's
+        // power-cost multiplier the same way the server's consumeEnergy call does.
+        boolean isOrbitalLaser = ability instanceof OrbitalLaserAbility;
+        long powerUse = isOrbitalLaser
+                ? ability.baseActivationCost()
+                : stats.computeCost(ability.baseActivationCost());
 
         if (totalDamage > 0) {
             tooltip.add(Component.literal("§7Damage: §f" + totalDamage));
@@ -211,7 +217,7 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
             tooltip.addAll(ability.extraTooltipLines(stats));
         }
         if (ability instanceof OrbitalLaserAbility && this.minecraft != null && this.minecraft.player != null) {
-            tooltip.addAll(orbitalLaserCapacityLines(this.minecraft.player));
+            tooltip.addAll(orbitalLaserCapacityLines(this.minecraft.player, stats));
         }
         return tooltip;
     }
@@ -221,18 +227,20 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
      *  against, over the client's own copy of the grid, so this can never claim the module can
      *  fire when the server would refuse. */
     private static List<Component> orbitalLaserCapacityLines(
-            net.minecraft.world.entity.player.Player player) {
+            net.minecraft.world.entity.player.Player player,
+            AbilitySlotResolver.ExpansionStats stats) {
         List<Component> lines = new ArrayList<>();
         long pool = DysonSphereSavedData.laserPoolFor(DysonSphereClientCache.grid(),
                 DysonSphereClientCache.gridSize(), player.getUUID(),
                 DysonConfig.sailsPerPixel(), Math.max(1, DysonConfig.framesPerPixel()),
                 DysonConfig.capacityPerSail());
-        // Flat module cost: upgrades change the beam's width and hold, never this.
-        long cost = OrbitalLaserAbility.MODULE_COST;
+        // The pool is NETWORK capacity, so it is compared against the scaled network cost - the
+        // same one the server checks - not the core's flat draw.
+        long cost = OrbitalLaserAbility.laserCost(stats.powerItemCount());
         boolean enough = pool >= cost;
         String colour = enough ? "§a" : "§c";
         lines.add(Component.literal(colour + "Laser capacity: " + FeFormat.format(pool) + " FE"));
-        lines.add(Component.literal(colour + "Needed to fire: " + FeFormat.format(cost) + " FE"));
+        lines.add(Component.literal(colour + "Network cost: " + FeFormat.format(cost) + " FE"));
         return lines;
     }
 

@@ -76,10 +76,16 @@ public class ServerPayloadHandler {
 
             Ability.AbilityContext abilityContext = module.get().context();
             int powerUpgrades = abilityContext.powerItemCount();
-            // Flat: the module's own shot never scales with the upgrades in the core, however
-            // many are slotted. Only the railgun's install cost (OrbitalLaserAbility#laserCost)
-            // follows the upgrade curve.
-            long cost = OrbitalLaserAbility.MODULE_COST;
+            // Two separate draws. The core pays a FLAT cost however many power upgrades are
+            // slotted - consumeEnergy is used directly rather than context.tryActivate so the
+            // slot's power-cost multiplier cannot inflate it.
+            long coreCost = OrbitalLaserAbility.CORE_COST;
+            if (abilityContext.energy().getEnergyStoredLong() < coreCost) {
+                fail(player, OrbitalLaserFailure.NOT_ENOUGH_ENERGY);
+                return;
+            }
+            // The network pays the scaled one: 8 MFE x 1.23 per power upgrade.
+            long cost = OrbitalLaserAbility.laserCost(powerUpgrades);
 
             // The module needs a laser pixel of its own to draw from at all, then a max laser
             // energy pool big enough to cover what this many upgrades has scaled the shot to,
@@ -99,7 +105,8 @@ public class ServerPayloadHandler {
                 fail(player, OrbitalLaserFailure.NOT_ENOUGH_ENERGY);
                 return;
             }
-            // Paid out of the orbital network, never the ability core.
+            // Both draws confirmed; now actually take them. Core first, then network.
+            abilityContext.energy().consumeEnergy(coreCost);
             network.totalStoredEnergy -= cost;
             data.setDirty();
 
