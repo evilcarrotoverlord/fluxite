@@ -31,19 +31,11 @@ public final class ModKeyMappings {
             ABILITY_SLOT_1, ABILITY_SLOT_2, ABILITY_SLOT_3, ABILITY_SLOT_4
     };
 
-    /** Two-stage orbital laser: press once to highlight the block under the crosshair, press
-     *  again to lock it in and fire. Only does anything while a Dyson Laser Control Module is
-     *  slotted in a Fluxite Core. */
-    public static final KeyMapping ORBITAL_LASER = new KeyMapping(
-            "key.fluxite.orbital_laser", KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, CATEGORY);
-
     private ModKeyMappings() {}
 
     public static void register(RegisterKeyMappingsEvent event) {
         for (KeyMapping mapping : ABILITY_SLOTS) {
             event.register(mapping);
         }
-        event.register(ORBITAL_LASER);
     }
 }

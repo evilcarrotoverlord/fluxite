@@ -45,18 +45,24 @@ public final class OrbitalLaserRenderHandler {
     /** How far out the three spin-in beams start, in blocks. */
     public static final float SPIN_START_RADIUS = 10.0F;
     /** Ticks the three beams spend orbiting in. */
-    public static final float SPIN_TICKS = 20.0F;
+    public static final float SPIN_TICKS = 45.0F;
     /** Ticks the single thick beam takes to descend and reach full width. */
     public static final float BEAM_TICKS = 30.0F;
-    /** How far above the target the thick beam starts. */
-    private static final float DESCEND_HEIGHT = 48.0F;
+    /** How far above the target the spin-in beams start, so they funnel down onto it rather than
+     *  skimming the ground - a horizontal orbit at the block's own height is easy to lose behind
+     *  terrain and reads as three lines sliding sideways instead of closing in. */
+    private static final float SPIN_START_HEIGHT = 4.0F;
     private static final int SPIN_BEAM_COUNT = 3;
     /** Full turns the three beams make on their way to the centre. */
-    private static final float SPIN_TURNS = 1.5F;
+    private static final float SPIN_TURNS = 2.0F;
     /** Cross-section radius of each spin-in beam. */
-    private static final float SPIN_BEAM_RADIUS = 0.08F;
+    private static final float SPIN_BEAM_RADIUS = 0.2F;
+    /** Below this orbit radius the beams have effectively met and the thick beam takes over. */
+    private static final float SPIN_MIN_RADIUS = 0.05F;
     /** Radius the thick beam starts at, before it swells to maxWidth / 2. */
     private static final float BEAM_START_RADIUS = 0.15F;
+    /** How far above the target the thick beam starts. */
+    private static final float DESCEND_HEIGHT = 48.0F;
     /** Fraction of BEAM_TICKS spent fading the thick beam out at the end. */
     private static final float BEAM_FADE_FRACTION = 0.35F;
 
@@ -148,24 +154,27 @@ public final class OrbitalLaserRenderHandler {
     }
 
     /** Phase one: three thin beams orbiting the target, evenly spaced, spiralling in from
-     *  SPIN_START_RADIUS blocks out to the centre over SPIN_TICKS. */
+     *  SPIN_START_RADIUS blocks out to the centre over SPIN_TICKS while descending from
+     *  SPIN_START_HEIGHT above. Returns once they have converged - drawing a zero-length column
+     *  would normalise a null direction and scatter NaN vertices across the frame. */
     private static void renderSpinIn(VertexConsumer core, VertexConsumer glow, Matrix4f matrix, Vector3f center,
                                      float r, float g, float b, float elapsed, float phaseOffset) {
         float progress = Math.min(1.0F, elapsed / SPIN_TICKS);
         float radius = SPIN_START_RADIUS * (1.0F - progress);
+        if (radius < SPIN_MIN_RADIUS) return;
         float angle = (phaseOffset + progress * SPIN_TURNS) * TAU;
+        float height = SPIN_START_HEIGHT * (1.0F - progress);
 
-        Vector3f origin = new Vector3f(center);
         for (int i = 0; i < SPIN_BEAM_COUNT; i++) {
             float beamAngle = angle + i * (TAU / SPIN_BEAM_COUNT);
-            Vector3f from = new Vector3f(origin)
-                    .add(new Vector3f((float) Math.cos(beamAngle) * radius, 0.0F,
+            Vector3f from = new Vector3f(center)
+                    .add(new Vector3f((float) Math.cos(beamAngle) * radius, height,
                             (float) Math.sin(beamAngle) * radius));
             // Each beam runs from its orbit position inward to the centre.
-            Vector3f to = new Vector3f(origin).sub(from);
+            Vector3f to = new Vector3f(center).sub(from);
 
             addColumn(core, matrix, from, to, SPIN_BEAM_RADIUS, r, g, b, 1.0F, 0.0F, 1.0F);
-            addColumn(glow, matrix, from, to, SPIN_BEAM_RADIUS * 2.0F, r, g, b, 48.0F / 255.0F, 0.0F, 1.0F);
+            addColumn(glow, matrix, from, to, SPIN_BEAM_RADIUS * 2.5F, r, g, b, 48.0F / 255.0F, 0.0F, 1.0F);
         }
     }
 

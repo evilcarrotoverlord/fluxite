@@ -1,9 +1,11 @@
 package com.fluxite.ability;
 
+import com.fluxite.data.UpgradeTiers;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.List;
+import java.util.Optional;
 
 /** Dyson Laser Control Module: sockets into a Fluxite Core ability slot. The power upgrades
  *  stacked in that slot's expansion row (they are {@link com.fluxite.item.DamageUpgradeItem}
@@ -29,6 +31,19 @@ public class OrbitalLaserAbility implements Ability {
     public static float maxWidth(int powerItemCount) {
         int count = Math.min(MAX_POWER_UPGRADES, Math.max(0, powerItemCount));
         return BASE_WIDTH + WIDTH_PER_UPGRADE * count;
+    }
+
+    /** The first ability slot holding a control module, with its expansion stats baked in. Both
+     *  sides need this: the client to decide whether the pressed slot key should arm the laser,
+     *  and the server to read the firer's real power-upgrade count when it broadcasts a shot. */
+    public static Optional<AbilitySlotResolver.Resolved> resolveSlotted(Player player) {
+        for (int slot = 0; slot < UpgradeTiers.ABILITY_SLOT_COUNT; slot++) {
+            Optional<AbilitySlotResolver.Resolved> resolved = AbilitySlotResolver.resolve(player, slot);
+            if (resolved.isPresent() && resolved.get().ability() instanceof OrbitalLaserAbility) {
+                return resolved;
+            }
+        }
+        return Optional.empty();
     }
 
     @Override

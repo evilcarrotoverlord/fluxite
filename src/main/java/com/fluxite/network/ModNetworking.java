@@ -98,6 +98,16 @@ public final class ModNetworking {
                 TotemTriggerPacket.STREAM_CODEC,
                 ClientPayloadHandler::handleTotemTrigger
         );
+        registrar.playToServer(
+                OrbitalLaserFirePayload.TYPE,
+                OrbitalLaserFirePayload.STREAM_CODEC,
+                ServerPayloadHandler::handleOrbitalLaserFire
+        );
+        registrar.playToClient(
+                OrbitalLaserShotPayload.TYPE,
+                OrbitalLaserShotPayload.STREAM_CODEC,
+                ClientPayloadHandler::handleOrbitalLaserShot
+        );
     }
 
     private static void handleAbilitySlotPress(AbilitySlotPressPayload payload, IPayloadContext context) {

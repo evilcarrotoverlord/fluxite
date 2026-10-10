@@ -39,7 +39,6 @@
   "key.fluxite.ability_slot_2": "Ability Slot 2",
   "key.fluxite.ability_slot_3": "Ability Slot 3",
   "key.fluxite.ability_slot_4": "Ability Slot 4",
-  "key.fluxite.orbital_laser": "Orbital Laser",
   "fluxite.orbital_laser.targeting": "Targeting orbital laser",
   "fluxite.tooltip.orbital_laser_width": "Max beam width: %s blocks",
   "fluxite.tooltip.orbital_laser_hint": "Press the orbital laser key twice to target and fire",

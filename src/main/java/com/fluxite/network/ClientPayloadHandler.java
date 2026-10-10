@@ -1,10 +1,12 @@
 package com.fluxite.network;
 
 import com.fluxite.client.DysonSphereClientCache;
+import com.fluxite.client.OrbitalLaserClientState;
 import com.fluxite.client.PlayerEnergyClientCache;
 import com.fluxite.client.RailgunFireEffectClientHandler;
 import com.fluxite.client.ReceiverBeamClientHandler;
 import com.fluxite.client.TotemEffectTracker;
+import net.minecraft.client.Minecraft;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public class ClientPayloadHandler {
@@ -31,5 +33,15 @@ public class ClientPayloadHandler {
 
     public static void handleTotemTrigger(TotemTriggerPacket payload, IPayloadContext context) {
         context.enqueueWork(() -> TotemEffectTracker.start(payload.entityId(), payload.playerUuid()));
+    }
+
+    public static void handleOrbitalLaserShot(OrbitalLaserShotPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.level == null) return;
+            long gameTime = minecraft.level.getGameTime();
+            OrbitalLaserClientState.addShot(payload.pos(), gameTime, payload.maxWidth(), payload.color(),
+                    (gameTime % 360) / 60.0F);
+        });
     }
 }

@@ -1,5 +1,6 @@
 package com.fluxite.network;
 
+import com.fluxite.ability.OrbitalLaserAbility;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.block.ReceiverBlockEntity;
 import com.fluxite.config.DysonConfig;
@@ -8,11 +9,14 @@ import com.fluxite.data.PlayerNetworkData;
 import com.fluxite.data.SpherePixel;
 import com.fluxite.registry.ModItems;
 import com.mojang.authlib.GameProfile;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.GameProfileCache;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
@@ -29,6 +33,37 @@ public class ServerPayloadHandler {
      *  have their target-select packet honored - just a sanity/anti-cheat check,
      *  not a gameplay range limit. */
     private static final double MAX_INTERACT_DIST_SQR = 64.0 * 64.0;
+
+    /** Handles the confirmed orbital-laser shot. The client's highlight is cosmetic, so the
+     *  position is re-checked here - the block has to still be loaded and within interaction
+     *  range of the firer - and the module is re-resolved server-side for its real power-upgrade
+     *  count, so neither the target nor the beam width can be spoofed by the client. */
+    public static void handleOrbitalLaserFire(OrbitalLaserFirePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+
+            ServerLevel level = player.serverLevel();
+            BlockPos pos = payload.pos();
+            if (!level.isLoaded(pos)) return;
+            if (player.distanceToSqr(Vec3.atCenterOf(pos)) > MAX_INTERACT_DIST_SQR) return;
+
+            var module = OrbitalLaserAbility.resolveSlotted(player);
+            if (module.isEmpty()) return;
+
+            float maxWidth = OrbitalLaserAbility.maxWidth(module.get().context().powerItemCount());
+
+            // The watching clients colour the beam from the firer's network colour, so resolve it
+            // server-side the same way the receiver beam does (DysonSphereClientCache is
+            // client-only and has no place here).
+            PlayerNetworkData network = DysonSphereSavedData.get(level).players.get(player.getUUID());
+            int color = network != null ? network.color : 0xFFFFFF;
+
+            // Same broadcast the railgun fire effect uses: everyone already viewing the target's
+            // chunk sees the shot, without the block itself needing a block entity.
+            PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkPos(pos),
+                    new OrbitalLaserShotPayload(pos, color, maxWidth));
+        });
+    }
 
     public static void handleUpdatePlayerColor(UpdatePlayerColorPacket payload, IPayloadContext context) {
         context.enqueueWork(() -> {
