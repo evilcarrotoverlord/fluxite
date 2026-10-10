@@ -4,7 +4,7 @@ license = "MIT"
 
 [[mods]]
 modId = "fluxite"
-version = "0.43.8"
+version = "0.43.9"
 displayName = "Fluxite"
 description = '''
 Carry the Fluxite Core in your inventory to enable FE-powered abilities.

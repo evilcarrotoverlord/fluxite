@@ -1,0 +1,19 @@
+{
+  "replace": false,
+  "values": [
+    "fluxite:fluxite_assembler",
+    "fluxite:fluxite_solar_generator",
+    "fluxite:fluxite_generator",
+    "fluxite:fluxite_cable",
+    "fluxite:fluxite_battery",
+    "fluxite:railgun",
+    "fluxite:receiver",
+    "fluxite:capacitor",
+    "fluxite:infused_capacitor",
+    "fluxite:synaptic_capacitor",
+    "fluxite:collector_extender",
+    "fluxite:transformer",
+    "fluxite:fluxite_lamp",
+    "fluxite:infusion_bridge"
+  ]
+}

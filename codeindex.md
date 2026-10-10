@@ -328,6 +328,33 @@ is full or the network is empty, so the width holds at its last value instead of
 
 ---
 
+## Change Log — v0.43.9 (block mining speed / drops fix)
+
+**Bug:** all 13 blocks in `ModBlocks` (plus the DE-only `infusion_bridge`) declared
+`.requiresCorrectToolForDrops()`, but the mod shipped **no block tags at all** - no
+`data/*/tags/` directory existed. Vanilla checks mining speed with
+
+```java
+if (state.requiresCorrectToolForDrops() && !correctToolDrops(tool, state)) speed *= 0.3f;
+```
+
+and `correctToolDrops` only passes when the block is in a matching `minecraft:mineable/*` tag.
+With no tag, EVERY tool counted as incorrect, so all blocks mined at 0.3x speed no matter what
+was held - effective hardness 6.67 for the cable (2.0) and 16.7 for the railgun (5.0). The same
+predicate gates `Block.getDrops`, so the blocks were very likely dropping nothing either.
+
+**Fix:** added `data/minecraft/tags/block/mineable/pickaxe.json` (`"replace": false`, so it
+merges into the vanilla tag) listing all 14 blocks. Every entry was cross-checked against
+`ModBlocks` / `DraconicEvolutionCompat` so nothing references a nonexistent block, and no
+registered block is left out.
+
+**Not done - deliberate:** no `minecraft:needs_*_tool` tier tag was added. Without one, any
+pickaxe tier breaks and drops these blocks; adding e.g. `needs_stone_tool` (matching their
+hardness 2-5 / resistance 6, comparable to iron blocks) would require stone or better. That is a
+balance decision, not a bug fix.
+
+---
+
 ## Change Log — v0.43.8 (receiver direct output + budget-starvation fix)
 
 **The receiver now exports energy directly**, like the transformer, hard-capped at
