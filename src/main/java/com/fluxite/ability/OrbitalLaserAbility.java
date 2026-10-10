@@ -27,6 +27,18 @@ public class OrbitalLaserAbility implements Ability {
     /** One stack - the most an expansion slot can hold, and the most the width ever reads. */
     public static final int MAX_POWER_UPGRADES = 64;
 
+    /** In-game time the firing window opens, in day ticks (24 h = 24000, so 1 h = 1000). */
+    public static final long DAY_START = 8000L;   // 08:00
+    /** In-game time the firing window closes. Exclusive. */
+    public static final long DAY_END = 18000L;    // 18:00
+
+    /** The laser is a solar weapon: the beams are aimed along the sun, so it only fires while
+     *  the sun is up, between 08:00 and 18:00. Takes {@code level.getDayTime()}, not game time,
+     *  so /time set and the day/night cycle both move the window. */
+    public static boolean isFiringWindow(long dayTime) {
+        return dayTime >= DAY_START && dayTime < DAY_END;
+    }
+
     /** Final beam width in blocks for the given number of slotted power upgrades. */
     public static float maxWidth(int powerItemCount) {
         int count = Math.min(MAX_POWER_UPGRADES, Math.max(0, powerItemCount));

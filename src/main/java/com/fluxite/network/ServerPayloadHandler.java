@@ -52,6 +52,9 @@ public class ServerPayloadHandler {
             BlockPos pos = payload.pos();
             if (!level.isLoaded(pos)) return;
             if (player.distanceToSqr(Vec3.atCenterOf(pos)) > MAX_ORBITAL_TARGET_DIST_SQR) return;
+            // The beams come from the sun, so it only fires inside the daylight window. The
+            // client blocks aiming outside it too, but the server is the one that decides.
+            if (!OrbitalLaserAbility.isFiringWindow(level.getDayTime())) return;
 
             var module = OrbitalLaserAbility.resolveSlotted(player);
             if (module.isEmpty()) return;
