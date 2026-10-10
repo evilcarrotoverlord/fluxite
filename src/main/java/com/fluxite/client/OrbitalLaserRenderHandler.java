@@ -29,55 +29,66 @@ import org.joml.Vector3f;
 
 import java.util.List;
 
-/** Draws the orbital laser: the targeting outline on the block under the crosshair, then the two
- *  shot phases. This is a solar weapon, so both phases are aimed along
- *  {@link SunPosition#direction} rather than straight up - at noon that is straight down, but
- *  across the day the beams lean with the sun exactly like the collector's sun-beam they are
- *  modelled on. Phase one is three round beams standing {@link #SPIN_START_RADIUS} blocks out
- *  from the target, evenly spaced 120 degrees apart, revolving around the sun's axis while they
- *  descend and close in. When they converge on the centre they are replaced by phase two: a
- *  single round beam coming down the sun's line that swells to the slot's maximum width. Where
- *  the damage phase would go is deliberately empty - the shot damages nothing yet.
+/** Draws the orbital laser.
  *
- *  <p>Drawn from AFTER_ENTITIES, where LevelRenderer has already loaded the frustum matrix into
- *  the model-view stack, so like the receiver-beam pass in SunBeamRenderHandler this handler
- *  leaves the stack alone and feeds it camera-relative anchors (world - camera) directly.
- *  Fog is suppressed so the beams don't grey out against terrain. */
+ *  <p>The beam geometry here is a deliberate FORK of the collector sun-beam in
+ *  {@link SunBeamRenderHandler} - the same two-layer beacon columns, the same UV layout and
+ *  v-scroll, the same cross-section spin, the same reach-to-the-far-plane, down to the same
+ *  constants and the same guard on a degenerate axis. That is the point: rather than a bespoke
+ *  rounded prism that has to be debugged on its own, this starts from the one beam in this mod
+ *  that is already known to look right, and the laser only changes what the sun-beam does not
+ *  decide: where the columns start, how wide they are, and when they appear.
+ *
+ *  <p>Those differences, and nothing else:
+ *  <ul>
+ *   <li>Width comes from the module's slotted power upgrades instead of FE throughput, so the
+ *       sun-beam's {@code tierScale} is replaced by {@link #beamScale} and the requested width is
+ *       reached through the identical {@code CORE_RADIUS * scale} expression.</li>
+ *   <li>Phase one adds three of the sun-beam's own columns at 120 degree spacing around the
+ *       target, converging on it.</li>
+ *   <li>Phase two is a single column that swells, holds at full width, then shrinks away.</li>
+ *   <li>The texture is orbitallaser.png rather than sunbeam.png.</li>
+ *  </ul>
+ *
+ *  <p>Like the receiver pass, this draws from AFTER_ENTITIES, where LevelRenderer has already
+ *  loaded the frustum matrix into the model-view stack, so the stack is left untouched and
+ *  camera-relative anchors (world - camera) are fed straight through. */
 @EventBusSubscriber(modid = FluxiteMod.MODID, value = Dist.CLIENT)
 public final class OrbitalLaserRenderHandler {
 
-    /** The beam texture (fluxite:textures/gui/orbitallaser.png), same two-layer beacon-style
-     *  split as the sun beam: a solid core column and a wider, fainter glow around it. */
+    // ── Forked verbatim from SunBeamRenderHandler ───────────────────────────
+    /** The orbital laser's own beam texture, same role as sunbeam.png has there. */
     private static final ResourceLocation ORBITAL_LOCATION =
             ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/gui/orbitallaser.png");
     private static final RenderType ORBITAL_CORE = RenderType.beaconBeam(ORBITAL_LOCATION, false);
     private static final RenderType ORBITAL_GLOW = RenderType.beaconBeam(ORBITAL_LOCATION, true);
+    private static final int FULL_BRIGHT = 15728880;
+    private static final float CORE_RADIUS = 0.2F;
+    private static final float GLOW_RADIUS = 0.25F;
+    /** The sprite is authored 8x24 but renders squished at the raw tile rate; treating it as
+     *  8x48 makes each tile cover twice the shaft length, so the v repeat counts are halved. */
+    private static final float BEAM_TILE_V_SCALE = 24.0F / 48.0F;
+    private static final float GLOW_ALPHA = 32F / 255F;
+    // ── End fork ────────────────────────────────────────────────────────────
 
-    /** How far out the three spin-in beams stand from the target, in blocks. */
-    public static final float SPIN_START_RADIUS = 10.0F;
-    /** Ticks the three beams spend revolving in. */
+    /** Ticks the three spin-in beams spend converging. */
     public static final float SPIN_TICKS = 45.0F;
     /** Ticks the thick beam takes to swell out to its full width. */
     public static final float GROW_TICKS = 30.0F;
     /** Ticks it then spends shrinking back down to nothing. Its full-width hold in between comes
      *  from the shot itself (OrbitalLaserAbility.holdTicks), not from here. */
     public static final float SHRINK_TICKS = 30.0F;
-    private static final int SPIN_BEAM_COUNT = 3;
-    /** Full turns the three beams make on their way in. */
-    private static final float SPIN_TURNS = 2.0F;
-    /** Cross-section radius of each spin-in beam. */
-    private static final float SPIN_BEAM_RADIUS = 0.2F;
-    /** Below this orbit radius the beams have effectively met and the thick beam takes over. */
+
+    private static final float SPIN_START_RADIUS = 10.0F;
     private static final float SPIN_MIN_RADIUS = 0.05F;
-    /** Radius the thick beam starts at, before it swells out. */
-    private static final float BEAM_START_RADIUS = 0.15F;
+    private static final float SPIN_TURNS = 2.0F;
+    private static final int SPIN_BEAM_COUNT = 3;
+    /** Half-width of each spin-in beam, in blocks. They are a hairline; only the merged beam
+     *  is sized by the module's upgrades. */
+    private static final float SPIN_BEAM_HALF_WIDTH = 0.1F;
     /** How much of the shot's alpha the screen tint uses when the camera is inside the beam. */
     private static final float SCREEN_TINT_ALPHA = 0.35F;
-    /** Sides of the prism a beam is built from. 12 reads as a clean circle at the spin-in width
-     *  and still holds up when the thick beam is tens of blocks across. */
-    private static final int BEAM_SIDES = 12;
 
-    private static final int FULL_BRIGHT = 15728880;
     private static final float TAU = (float) (Math.PI * 2.0);
 
     private OrbitalLaserRenderHandler() {}
@@ -101,8 +112,7 @@ public final class OrbitalLaserRenderHandler {
                 gameTime, partialTick);
     }
 
-    /** Selection box on the block being targeted, tinted with the player's own network colour.
-     *  A small inflate keeps the lines from z-fighting the block faces. */
+    /** Selection box on the block being targeted, tinted with the player's own network colour. */
     private static void renderTargetOutline(MultiBufferSource.BufferSource buffers, Minecraft minecraft, Vec3 camera) {
         if (OrbitalLaserClientState.phase() != OrbitalLaserClientState.Phase.TARGETING) return;
         BlockPos pos = OrbitalLaserClientState.target();
@@ -130,20 +140,13 @@ public final class OrbitalLaserRenderHandler {
                                      long gameTime, float partialTick) {
         if (shots.isEmpty()) return;
 
-        // The laser comes from the sun, so every beam is aimed along the sun's own direction -
-        // the same SunPosition.direction the receiver sun-beam uses, so the two always agree on
-        // where the sun is. The daylight window is what guarantees this points up.
-        Vector3f sunDir = SunPosition.direction(level.getTimeOfDay(partialTick));
-
-        // How far the beams run: out to the sun, or to the effective far plane if the sun's own
-        // distance would sit past it. Forked straight from the receiver sun-beam's reach logic,
-        // so the orbital laser reaches the sun exactly the way the collector beam does rather
-        // than stopping at some arbitrary height.
-        double farBlocks = Minecraft.getInstance().options.getEffectiveRenderDistance() * 64.0;
-        float reach = (float) Math.max(SunPosition.SUN_DISTANCE, farBlocks * 0.95);
-        Vector3f sunOffset = new Vector3f(sunDir).mul(reach);
-
         Matrix4f matrix = poseStack.last().pose();
+
+        // ── Forked from SunBeamRenderHandler.renderReceiverBeams ───────────
+        Vector3f sunDirection = SunPosition.direction(level.getTimeOfDay(partialTick));
+        // The sun's centre as a camera-relative offset.
+        Vector3f sunOffset = new Vector3f(sunDirection).mul(SunPosition.SUN_DISTANCE);
+
         float fogStart = RenderSystem.getShaderFogStart();
         float fogEnd = RenderSystem.getShaderFogEnd();
         RenderSystem.setShaderFogStart(1_000_000f);
@@ -151,13 +154,25 @@ public final class OrbitalLaserRenderHandler {
 
         VertexConsumer core = buffers.getBuffer(ORBITAL_CORE);
         VertexConsumer glow = buffers.getBuffer(ORBITAL_GLOW);
+
+        double farBlocks = Minecraft.getInstance().options.getEffectiveRenderDistance() * 64.0;
+        float reach = (float) Math.max(SunPosition.SUN_DISTANCE, farBlocks * 0.95);
+        // v-scroll phase, negated vs the vanilla beacon so energy crawls DOWN toward the target.
+        float scroll = -((float) Math.floorMod(gameTime, 40) + partialTick);
+        float f2 = (float) (scroll * 0.2F - Math.floor(scroll * 0.1F));
+        // Cross-section spin, the same sweep the vanilla beacon applies to its own cross-section.
+        float rotationDeg = ((float) Math.floorMod(gameTime, 40) + partialTick) * 2.25F - 45.0F;
+        float spinCos = (float) Math.cos(rotationDeg * 0.0174532925F);
+        float spinSin = (float) Math.sin(rotationDeg * 0.0174532925F);
+        // ── End fork ────────────────────────────────────────────────────────
+
         boolean cameraInside = false;
 
         for (OrbitalLaserClientState.Shot shot : shots) {
             float elapsed = (gameTime - shot.startTime) + partialTick;
             if (elapsed < 0.0F) continue;
 
-            Vector3f center = new Vector3f(
+            Vector3f base = new Vector3f(
                     (float) (shot.pos.getX() + 0.5 - camera.x),
                     (float) (shot.pos.getY() + 0.5 - camera.y),
                     (float) (shot.pos.getZ() + 0.5 - camera.z));
@@ -167,11 +182,12 @@ public final class OrbitalLaserRenderHandler {
             float b = (shot.color & 0xFF) / 255.0F;
 
             if (elapsed < SPIN_TICKS) {
-                renderSpinIn(core, glow, matrix, center, sunDir, r, g, b, elapsed, shot.phaseOffset);
+                renderSpinIn(core, glow, matrix, base, sunOffset, reach, r, g, b, elapsed,
+                        shot.phaseOffset, f2, spinSin, spinCos);
             } else {
-                float radius = renderThickBeam(core, glow, matrix, center, sunOffset, r, g, b,
-                        elapsed - SPIN_TICKS, shot.maxWidth, shot.holdTicks);
-                if (radius > 0.0F && insideBeam(center, sunDir, radius)) cameraInside = true;
+                float halfWidth = renderThickBeam(core, glow, matrix, base, sunOffset, reach, r, g, b,
+                        elapsed - SPIN_TICKS, shot.maxWidth, shot.holdTicks, f2, spinSin, spinCos);
+                if (halfWidth > 0.0F && insideBeam(base, sunOffset, halfWidth)) cameraInside = true;
             }
         }
 
@@ -183,89 +199,107 @@ public final class OrbitalLaserRenderHandler {
 
         // Standing in the column washes the screen in the beam's colour. Drawn after the fog is
         // restored so the tint itself is never fogged out.
-        if (cameraInside) {
-            drawScreenTint(shots.get(shots.size() - 1).color);
-        }
+        if (cameraInside) drawScreenTint(shots.get(shots.size() - 1).color);
     }
 
-    /** Whether the camera (which sits at the origin of this camera-relative space) lies inside
-     *  the thick beam's column: within its radius of the axis, and between the target and the far
-     *  end rather than off past the sun. */
-    private static boolean insideBeam(Vector3f base, Vector3f axis, float radius) {
-        Vector3f origin = new Vector3f(0.0F, 0.0F, 0.0F).sub(base);
-        Vector3f axisUnit = new Vector3f(axis).normalize();
-        float along = origin.dot(axisUnit);
-        if (along < 0.0F) return false;
-        Vector3f radial = new Vector3f(origin).sub(new Vector3f(axisUnit).mul(along));
-        return radial.length() <= radius;
-    }
-
-/** Phase one: three round beams running all the way down the sun's line onto the target, standing
-     *  SPIN_START_RADIUS blocks out from it and evenly spaced around it. They revolve around the
-     *  sun's axis while their spacing closes from SPIN_START_RADIUS to nothing, so the three
-     *  visibly collapse into the centre and hand over to the thick beam.
-     *
-     *  <p>Like the collector beam they are drawn to the sun's own distance rather than some fixed
-     *  height, so they visibly arrive out of the sky instead of starting in mid-air.
-     *
-     *  <p>Stops drawing once the orbit radius gets tiny - the three have effectively met and the
-     *  thick beam takes over, and a zero-length column would normalise a null direction and
-     *  scatter NaN vertices across the frame. */
-    private static void renderSpinIn(VertexConsumer core, VertexConsumer glow, Matrix4f matrix, Vector3f center,
-                                     Vector3f sunOffset, float r, float g, float b,
-                                     float elapsed, float phaseOffset) {
+    /** Phase one: three of the collector beam's columns, evenly spaced around the target,
+     *  running in along the sun's line while their spacing closes so they converge on it. */
+    private static void renderSpinIn(VertexConsumer core, VertexConsumer glow, Matrix4f matrix, Vector3f base,
+                                     Vector3f sunOffset, float reach, float r, float g, float b,
+                                     float elapsed, float phaseOffset, float vScroll,
+                                     float spinSin, float spinCos) {
         float progress = Math.min(1.0F, elapsed / SPIN_TICKS);
         float radius = SPIN_START_RADIUS * (1.0F - progress);
         if (radius < SPIN_MIN_RADIUS) return;
 
         float angle = (phaseOffset + progress * SPIN_TURNS) * TAU;
-
-        // The orbit circle lies in the plane perpendicular to the sun, so the three stay evenly
-        // spaced around the incoming beam instead of bunching onto one side of it.
+        // Orbit circle lies in the plane perpendicular to the sun, matching how the sun-beam
+        // builds its perpendicular frame around the shaft.
         Vector3f[] frame = perpendicularFrame(sunOffset);
 
         for (int i = 0; i < SPIN_BEAM_COUNT; i++) {
             float beamAngle = angle + i * (TAU / SPIN_BEAM_COUNT);
-            // Foot of the beam sits out on the orbit circle at the target's own height.
-            Vector3f base = new Vector3f(center)
+            Vector3f foot = new Vector3f(base)
                     .add(new Vector3f(frame[0]).mul((float) Math.cos(beamAngle) * radius))
                     .add(new Vector3f(frame[1]).mul((float) Math.sin(beamAngle) * radius));
+            Vector3f top = farPointFrom(sunOffset, reach, foot);
+            if (top.lengthSquared() < 1e-4f) continue;
 
-            addCylinder(core, matrix, base, sunOffset, SPIN_BEAM_RADIUS, r, g, b, 1.0F, 0.0F, 1.0F);
-            addCylinder(glow, matrix, base, sunOffset, SPIN_BEAM_RADIUS * 2.5F, r, g, b, 48.0F / 255.0F, 0.0F, 1.0F);
+            addBeamColumn(core, glow, matrix, foot, top, beamScale(SPIN_BEAM_HALF_WIDTH),
+                    r, g, b, vScroll, spinSin, spinCos);
         }
     }
 
-    /** Phase two: one round beam running all the way down the sun's line onto the target. It swells
-     *  from BEAM_START_RADIUS out to half the slot's maximum width over GROW_TICKS, HOLDS at full
-     *  width for the shot's own hold (2 + 0.5s per power upgrade), then shrinks back to nothing
-     *  over SHRINK_TICKS. The damage phase would sit in the hold, once it exists.
+    /** Phase two: one collector-beam column swelling out to full width, holding, then
+     *  shrinking away. The damage phase would sit in the hold, once it exists.
      *
-     *  @return the radius this frame, so the caller can test whether the camera is standing in it. */
-    private static float renderThickBeam(VertexConsumer core, VertexConsumer glow, Matrix4f matrix, Vector3f center,
-                                        Vector3f sunOffset, float r, float g, float b,
-                                        float elapsed, float maxWidth, int holdTicks) {
+     *  @return the beam's half-width this frame, so the caller can test for the camera inside it. */
+    private static float renderThickBeam(VertexConsumer core, VertexConsumer glow, Matrix4f matrix, Vector3f base,
+                                         Vector3f sunOffset, float reach, float r, float g, float b,
+                                         float elapsed, float maxWidth, int holdTicks,
+                                         float vScroll, float spinSin, float spinCos) {
         float full = maxWidth * 0.5F;
-        float radius;
+        float halfWidth;
 
         if (elapsed < GROW_TICKS) {
-            float progress = elapsed / GROW_TICKS;
-            radius = BEAM_START_RADIUS + (full - BEAM_START_RADIUS) * progress;
+            halfWidth = (SPIN_BEAM_HALF_WIDTH) + (full - SPIN_BEAM_HALF_WIDTH) * (elapsed / GROW_TICKS);
         } else if (elapsed < GROW_TICKS + holdTicks) {
-            radius = full;
+            halfWidth = full;
         } else {
-            // Shrink back down to a sliver and stop - past the end there is nothing to draw.
             float shrink = (elapsed - GROW_TICKS - holdTicks) / SHRINK_TICKS;
             if (shrink >= 1.0F) return 0.0F;
-            radius = full + (0.0F - full) * shrink;
+            halfWidth = full * (1.0F - shrink);
         }
 
-        Vector3f base = new Vector3f(center);
-        Vector3f top = new Vector3f(sunOffset);
+        Vector3f top = farPointFrom(sunOffset, reach, base);
+        if (top.lengthSquared() < 1e-4f) return 0.0F;
 
-        addCylinder(core, matrix, base, top, radius, r, g, b, 1.0F, 0.0F, 1.0F);
-        addCylinder(glow, matrix, base, top, radius * 1.25F, r, g, b, 64.0F / 255.0F, 0.0F, 1.0F);
-        return radius;
+        addBeamColumn(core, glow, matrix, base, top, beamScale(halfWidth), r, g, b,
+                vScroll, spinSin, spinCos);
+        return halfWidth;
+    }
+
+    /** Converts a desired half-width in blocks into the sun-beam's scale factor, so the forked
+     *  {@code CORE_RADIUS * scale} expression lands on exactly that width. */
+    private static float beamScale(float halfWidth) {
+        return halfWidth / CORE_RADIUS;
+    }
+
+    /** The sun-beam's far end, expressed as the delta it wants from {@code base}. Forked from
+     *  renderReceiverBeams: the sun centre scaled out toward the effective far plane, minus the
+     *  base so the column runs along the sun's line. */
+    private static Vector3f farPointFrom(Vector3f sunOffset, float reach, Vector3f base) {
+        float k = reach / SunPosition.SUN_DISTANCE;
+        return new Vector3f(
+                sunOffset.x * k - base.x,
+                sunOffset.y * k - base.y,
+                sunOffset.z * k - base.z);
+    }
+
+    /** The collector beam's own two-layer draw: a core column plus a wider, fainter glow, with
+     *  the same UV layout (v0 at the far end, v1 at the base) and the same length-scaled v1. */
+    private static void addBeamColumn(VertexConsumer core, VertexConsumer glow, Matrix4f matrix,
+                                      Vector3f base, Vector3f top, float scale,
+                                      float r, float g, float b, float vScroll,
+                                      float spinSin, float spinCos) {
+        float shaftLen = top.length();
+        float v0 = vScroll;
+        float coreV1 = shaftLen * (0.5F / CORE_RADIUS) * BEAM_TILE_V_SCALE + vScroll;
+        addBeaconColumn(core, matrix, base, top, CORE_RADIUS * scale, r, g, b, 1.0F,
+                v0, coreV1, spinSin, spinCos);
+        addBeaconColumn(glow, matrix, base, top, GLOW_RADIUS * scale, r, g, b, GLOW_ALPHA,
+                v0, shaftLen * BEAM_TILE_V_SCALE + vScroll, spinSin, spinCos);
+    }
+
+    /** Whether the camera (the origin of this camera-relative space) lies inside the column:
+     *  within its radius of the axis, and between the target and the far end. */
+    private static boolean insideBeam(Vector3f base, Vector3f sunOffset, float halfWidth) {
+        Vector3f toCamera = new Vector3f(0.0F, 0.0F, 0.0F).sub(base);
+        Vector3f axis = new Vector3f(sunOffset).normalize();
+        float along = toCamera.dot(axis);
+        if (along < 0.0F) return false;
+        float radial = new Vector3f(toCamera).sub(new Vector3f(axis).mul(along)).length();
+        return radial <= halfWidth;
     }
 
     /** Full-screen wash in the beam's colour, drawn straight to clip space with depth off so it
@@ -275,8 +309,8 @@ public final class OrbitalLaserRenderHandler {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilder builder = tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        BufferBuilder builder = Tesselator.getInstance()
+                .begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         float r = ((color >> 16) & 0xFF) / 255.0F;
         float g = ((color >> 8) & 0xFF) / 255.0F;
         float b = (color & 0xFF) / 255.0F;
@@ -290,11 +324,11 @@ public final class OrbitalLaserRenderHandler {
         RenderSystem.disableBlend();
     }
 
-    /** Two orthonormal axes perpendicular to the beam direction. */
+    // ── Forked verbatim from SunBeamRenderHandler ───────────────────────────
     private static Vector3f[] perpendicularFrame(Vector3f axis) {
         Vector3f up = new Vector3f(0, 1, 0);
         Vector3f a = new Vector3f(up).cross(axis);
-        if (a.lengthSquared() < 1e-6F) {
+        if (a.lengthSquared() < 1e-6f) {
             a.set(1, 0, 0);
         }
         a.normalize();
@@ -302,31 +336,44 @@ public final class OrbitalLaserRenderHandler {
         return new Vector3f[]{a, b};
     }
 
-    /** A closed prism of {@code sides} flat faces forming a round column from {@code base} along
-     *  {@code top} (a delta, so the far end is base + top). This replaces the four-face square
-     *  section the vanilla beacon uses, which read as a box rather than a beam. Camera-relative,
-     *  matching the AFTER_ENTITIES stack the receiver-beam pass draws into. */
-    private static void addCylinder(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
-                                    float radius, float r, float g, float b, float alpha, float v0, float v1) {
+    /** Four side faces forming a square-section column from {@code base} running along
+     *  {@code top}, the direct analogue of the vanilla beacon's renderPart/renderQuad. */
+    private static void addBeaconColumn(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
+                                        float radius, float r, float g, float b, float alpha,
+                                        float v0, float v1, float spinSin, float spinCos) {
         Vector3f axis = new Vector3f(top).normalize();
         Vector3f[] frame = perpendicularFrame(axis);
         Vector3f u = frame[0];
         Vector3f v = frame[1];
 
-        for (int i = 0; i < BEAM_SIDES; i++) {
-            float angleA = i * TAU / BEAM_SIDES;
-            float angleB = (i + 1) * TAU / BEAM_SIDES;
-            Vector3f cornerA = new Vector3f(u).mul((float) Math.cos(angleA) * radius)
-                    .add(new Vector3f(v).mul((float) Math.sin(angleA) * radius));
-            Vector3f cornerB = new Vector3f(u).mul((float) Math.cos(angleB) * radius)
-                    .add(new Vector3f(v).mul((float) Math.sin(angleB) * radius));
-            addFace(buffer, matrix, base, top, cornerA, cornerB, r, g, b, alpha, v0, v1);
-        }
+        // Spin the cross-section around the beam axis by the frame rotation, exactly like the
+        // vanilla beacon's own sweep. u and v are orthonormal in the plane perpendicular to the
+        // shaft, so a 2D rotation in their span is a rotation about the axis.
+        float ux = u.x * spinCos + v.x * spinSin;
+        float uy = u.y * spinCos + v.y * spinSin;
+        float uz = u.z * spinCos + v.z * spinSin;
+        float vx = -u.x * spinSin + v.x * spinCos;
+        float vy = -u.y * spinSin + v.y * spinCos;
+        float vz = -u.z * spinSin + v.z * spinCos;
+        u = new Vector3f(ux, uy, uz);
+        v = new Vector3f(vx, vy, vz);
+
+        // Four cross-section corners in the plane perpendicular to the shaft.
+        Vector3f c0 = new Vector3f(u).mul(-radius).add(new Vector3f(v).mul(-radius));
+        Vector3f c1 = new Vector3f(u).mul(radius).add(new Vector3f(v).mul(-radius));
+        Vector3f c2 = new Vector3f(u).mul(radius).add(new Vector3f(v).mul(radius));
+        Vector3f c3 = new Vector3f(u).mul(-radius).add(new Vector3f(v).mul(radius));
+
+        addBeaconFace(buffer, matrix, base, top, c0, c1, r, g, b, alpha, v0, v1);
+        addBeaconFace(buffer, matrix, base, top, c1, c2, r, g, b, alpha, v0, v1);
+        addBeaconFace(buffer, matrix, base, top, c2, c3, r, g, b, alpha, v0, v1);
+        addBeaconFace(buffer, matrix, base, top, c3, c0, r, g, b, alpha, v0, v1);
     }
 
-    private static void addFace(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
-                                Vector3f cornerA, Vector3f cornerB,
-                                float r, float g, float b, float alpha, float v0, float v1) {
+    private static void addBeaconFace(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
+                                      Vector3f cornerA, Vector3f cornerB,
+                                      float r, float g, float b, float alpha, float v0, float v1) {
+        // Vanilla addVertex order: far corner first, then base; u runs 0..1 across the face.
         buffer.addVertex(matrix, base.x + top.x + cornerA.x, base.y + top.y + cornerA.y, base.z + top.z + cornerA.z)
                 .setColor(r, g, b, alpha).setUv(0, v0)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0, 1, 0);
@@ -340,4 +387,5 @@ public final class OrbitalLaserRenderHandler {
                 .setColor(r, g, b, alpha).setUv(1, v0)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0, 1, 0);
     }
+    // ── End fork ────────────────────────────────────────────────────────────
 }
