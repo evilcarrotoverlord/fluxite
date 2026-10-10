@@ -34,6 +34,10 @@ import java.util.Optional;
 @EventBusSubscriber(modid = FluxiteMod.MODID, value = Dist.CLIENT)
 public final class ClientOrbitalLaserInput {
 
+    /** How far the laser can be aimed, in blocks. Far past the player's interaction range, so the
+     *  target has to be picked with an explicit distance rather than off minecraft.hitResult. */
+    public static final double TARGET_RANGE = 64.0;
+
     private ClientOrbitalLaserInput() {}
 
     @SubscribeEvent
@@ -89,8 +93,14 @@ public final class ClientOrbitalLaserInput {
     }
 
     private static BlockPos lookedAtBlock(Minecraft minecraft) {
-        if (minecraft.hitResult instanceof BlockHitResult blockHit
-                && blockHit.getType() == HitResult.Type.BLOCK) {
+        if (minecraft.player == null) return null;
+        // Deliberately not minecraft.hitResult: that is capped by the player's interaction range
+        // (about 5 blocks, or the creative reach), and the laser needs to reach much further.
+        // Entity#pick takes an explicit distance and ignores the reach attribute entirely.
+        // Partial tick 0: the pick only nudges the eye position between ticks, and this re-runs
+        // every tick anyway, so interpolating it would only cost a frame of precision.
+        HitResult hit = minecraft.player.pick(TARGET_RANGE, 0.0F, false);
+        if (hit instanceof BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK) {
             return blockHit.getBlockPos();
         }
         return null;

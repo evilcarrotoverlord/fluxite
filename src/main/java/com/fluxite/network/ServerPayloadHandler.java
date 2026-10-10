@@ -34,8 +34,14 @@ public class ServerPayloadHandler {
      *  not a gameplay range limit. */
     private static final double MAX_INTERACT_DIST_SQR = 64.0 * 64.0;
 
+    /** Range check for the orbital laser, squared. The client aims with Entity#pick at
+     *  ClientOrbitalLaserInput.TARGET_RANGE (64 blocks), which can land on a block whose centre
+     *  sits a little past that along a diagonal, so this allows a few blocks of headroom rather
+     *  than rejecting legitimate shots right at the limit. */
+    private static final double MAX_ORBITAL_TARGET_DIST_SQR = 68.0 * 68.0;
+
     /** Handles the confirmed orbital-laser shot. The client's highlight is cosmetic, so the
-     *  position is re-checked here - the block has to still be loaded and within interaction
+     *  position is re-checked here - the block has to still be loaded and within targeting
      *  range of the firer - and the module is re-resolved server-side for its real power-upgrade
      *  count, so neither the target nor the beam width can be spoofed by the client. */
     public static void handleOrbitalLaserFire(OrbitalLaserFirePayload payload, IPayloadContext context) {
@@ -45,7 +51,7 @@ public class ServerPayloadHandler {
             ServerLevel level = player.serverLevel();
             BlockPos pos = payload.pos();
             if (!level.isLoaded(pos)) return;
-            if (player.distanceToSqr(Vec3.atCenterOf(pos)) > MAX_INTERACT_DIST_SQR) return;
+            if (player.distanceToSqr(Vec3.atCenterOf(pos)) > MAX_ORBITAL_TARGET_DIST_SQR) return;
 
             var module = OrbitalLaserAbility.resolveSlotted(player);
             if (module.isEmpty()) return;
