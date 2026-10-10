@@ -176,7 +176,7 @@ public class DysonSphereSavedData extends SavedData {
         int count = 0;
         for (SpherePixel[] face : grid) {
             for (SpherePixel pixel : face) {
-                if (pixel.isLaserPixel() && owner.equals(pixel.owner)) count++;
+                if (pixel.isLaserComplete() && owner.equals(pixel.owner)) count++;
             }
         }
         return count;
@@ -207,7 +207,7 @@ public class DysonSphereSavedData extends SavedData {
             if (facePixels == null) continue;
             for (int index = 0; index < facePixels.length; index++) {
                 SpherePixel pixel = facePixels[index];
-                if (!pixel.isLaserPixel() || pixel.owner == null || !owner.equals(pixel.owner)) continue;
+                if (!pixel.isLaserComplete() || pixel.owner == null || !owner.equals(pixel.owner)) continue;
                 double contribution = contributionFor(facePixels, gridSize, index, pixel,
                         owner, sailsPerPixel, framesPerPixel);
                 if (contribution <= 0) continue;

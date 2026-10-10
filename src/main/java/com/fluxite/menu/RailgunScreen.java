@@ -262,7 +262,7 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
             String prefix = "Target: face " + be.targetFace + " (" + col + "," + row + ") - ";
             centeredHint = switch (effective) {
                 case FRAME -> prefix + target.frameCount + " / " + DysonConfig.framesPerPixel() + " frames";
-                case LASER -> prefix + (target.isLaserComplete() ? "laser installed" : "no laser yet");
+                case LASER -> prefix + target.laserCount + " / " + SpherePixel.LASERS_PER_PIXEL + " lasers";
                 default -> prefix + target.sailCount + " / " + DysonConfig.sailsPerPixel() + " sails";
             };
             hintColor = 0xAADFFF;
@@ -379,8 +379,9 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
             } else {
                 lines.add(Component.literal(pixel.sailCount + " / " + DysonConfig.sailsPerPixel() + " sails"));
             }
-            if (pixel.isLaserPixel() || be.effectiveMode() == RailgunMode.LASER) {
-                lines.add(Component.literal(pixel.isLaserComplete() ? "Laser installed" : "No laser"));
+            if (pixel.laserCount > 0 || be.effectiveMode() == RailgunMode.LASER) {
+                lines.add(Component.literal(pixel.laserCount + " / " + SpherePixel.LASERS_PER_PIXEL
+                        + (pixel.isLaserComplete() ? " lasers (complete)" : " lasers")));
             }
             if (pixel.isComplete(DysonConfig.sailsPerPixel(), DysonConfig.framesPerPixel())) {
                 int connections = SpherePixel.connectionCount(DysonSphereClientCache.pixels(face),

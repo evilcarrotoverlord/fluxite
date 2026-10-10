@@ -11,15 +11,13 @@ public class SpherePixel {
      *  appears once this reaches the frames-per-pixel config; partial fills boost the pixel's
      *  power output/storage proportionally (see DysonSphereSavedData#effectiveSails). */
     public int frameCount;
-    /** Laser modules fired into this pixel by a laser-mode railgun. Capped at
-     *  {@link #LASERS_PER_PIXEL} - a pixel either carries a laser or it does not. A pixel with
-     *  one is a laser pixel: it contributes to the owner's max laser energy pool (see
-     *  DysonSphereSavedData#laserPoolFor), and their Dyson Laser Control Module needs at least
-     *  one to fire at all. */
-    /** How many laser modules one pixel takes. One: a pixel either carries a laser or it does not,
-     *  and once it has one there is nothing more to install there. */
-    public static final int LASERS_PER_PIXEL = 1;
+    /** Laser modules fired into this pixel by a laser-mode railgun. Eight completes it, and
+     *  only a completed one contributes to the owner's max laser energy pool (see
+     *  DysonSphereSavedData#laserPoolFor) or lets their Control Module fire at all. */
+    public static final int LASERS_PER_PIXEL = 8;
 
+    /** How far through its eight this pixel is, 0..8 - shown in the GUI so a half-built one
+     *  doesn't look like a broken one. */
     public int laserCount;
 
     public SpherePixel() {
@@ -29,13 +27,12 @@ public class SpherePixel {
         this.laserCount = 0;
     }
 
-    /** True when this pixel carries a laser module, which is what makes it count towards the
-     *  owner's laser energy pool. Also its "full" state - see {@link #LASERS_PER_PIXEL}. */
-    public boolean isLaserPixel() {
-        return laserCount > 0;
-    }
-
-    /** True when this pixel cannot take another laser module. */
+    /** True only when all eight modules are in place.
+     *
+     *  <p>This is the gate for everything downstream - counting toward the owner's max laser
+     *  energy pool, and letting their Control Module fire at all. A pixel at 7/8 is deliberately
+     *  worth nothing: a partly assembled laser is not a working one, and letting partials
+     *  contribute would mean a half-built pixel silently inflates the capacity readout. */
     public boolean isLaserComplete() {
         return laserCount >= LASERS_PER_PIXEL;
     }
