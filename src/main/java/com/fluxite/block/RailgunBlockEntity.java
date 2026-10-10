@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.ChunkPos;
@@ -78,8 +79,20 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     public RailgunMode effectiveMode() {
         if (mode != RailgunMode.AUTO) return mode;
         ItemStack ammo = itemHandler.getStackInSlot(0);
-        if (!ammo.isEmpty() && ammo.getItem() == ModItems.DYSON_FRAME.get()) return RailgunMode.FRAME;
+        if (ammo.isEmpty()) return RailgunMode.SAIL;
+        if (ammo.getItem() == ModItems.DYSON_LASER.get()) return RailgunMode.LASER;
+        if (ammo.getItem() == ModItems.DYSON_FRAME.get()) return RailgunMode.FRAME;
         return RailgunMode.SAIL;
+    }
+
+    /** The item this mode launches. Public so the mode-toggle handler and the GUI agree with
+     *  {@link #effectiveMode()} about what counts as correct ammunition. */
+    public static Item expectedAmmo(RailgunMode mode) {
+        return switch (mode) {
+            case LASER -> ModItems.DYSON_LASER.get();
+            case FRAME -> ModItems.DYSON_FRAME.get();
+            default -> ModItems.SOLAR_SAIL.get();
+        };
     }
 
     public boolean isFrameMode() {
@@ -87,7 +100,7 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     }
 
     public boolean isLaserMode() {
-        return mode == RailgunMode.LASER;
+        return effectiveMode() == RailgunMode.LASER;
     }
 
     private int fireCooldown = 0;
@@ -119,15 +132,16 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     public final ItemStackHandler itemHandler = new ItemStackHandler(1) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            // Laser mode launches no ammunition - the shot is paid for out of the orbital
-            // network - so it accepts either item and simply leaves them alone.
-            if (isLaserMode()) return true;
-            // Otherwise mode-gated: frame work only accepts dyson_frames, sail work only
-            // solar_sails, so hoppers/pipes (which honour isItemValid) can only feed the right
-            // ammunition and the GUI slot refuses the wrong kind outright.
-            return isFrameMode()
-                    ? stack.getItem() == ModItems.DYSON_FRAME.get()
-                    : stack.getItem() == ModItems.SOLAR_SAIL.get();
+            // AUTO takes anything that is a valid projectile, so a single piped railgun can be
+            // fed sails, frames or lasers and follow whatever arrives. The pinned modes accept
+            // only their own ammunition, so hoppers/pipes (which honour isItemValid) can only
+            // feed the right thing and the GUI slot refuses the wrong kind outright.
+            if (mode == RailgunMode.AUTO) {
+                return stack.is(ModItems.SOLAR_SAIL.get())
+                        || stack.is(ModItems.DYSON_FRAME.get())
+                        || stack.is(ModItems.DYSON_LASER.get());
+            }
+            return stack.is(expectedAmmo(mode));
         }
 
         @Override
@@ -141,21 +155,16 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     }
 
     public boolean canShoot() {
-        // Laser mode spends network energy and no ammunition, so it bypasses the slot and the
-        // railgun's own capacitor entirely; the real gating lives in fireLaserShot.
-        if (isLaserMode()) return true;
+        // Every mode launches a physical item, so a loaded railgun needs its own capacitor
+        // topped up even though the ENERGY for a laser shot comes from the orbital network -
+        // the item is the expensive part, the power only has to cover the railgun's own
+        // capacitors charging.
         ItemStack ammo = itemHandler.getStackInSlot(0);
         if (storedEnergy < costPerShot || ammo.isEmpty()) return false;
-        return isFrameMode()
-                ? ammo.getItem() == ModItems.DYSON_FRAME.get()
-                : ammo.getItem() == ModItems.SOLAR_SAIL.get();
+        return ammo.is(expectedAmmo(effectiveMode()));
     }
 
     public void shoot() {
-        if (isLaserMode()) {
-            setChanged();
-            return;
-        }
         if (canShoot()) {
             storedEnergy -= costPerShot;
             itemHandler.getStackInSlot(0).shrink(1);
@@ -305,6 +314,11 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
             pData.laserTargetFace = face;
             pData.laserTargetPixel = pixelIdx;
         } else if (railgun.isFrameMode()) {
+            // Frame target is tracked separately from the sail target, so sail railguns
+            // finishing their own pixel can never wipe a frame selection (and vice versa).
+            pData.frameTargetFace = face;
+            pData.frameTargetPixel = pixelIdx;
+        } else {
             pData.targetFace = face;
             pData.targetPixel = pixelIdx;
             if (pixel.owner == null) {
@@ -339,12 +353,19 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         if (be.owner == null || !be.hasTarget() || be.fireCooldown > 0) return;
         if (!be.canShoot() || !be.hasLineOfSightToSun()) return;
 
+        DysonSphereSavedData data = DysonSphereSavedData.get(serverLevel);
+
+        // A laser shot has extra gates (a laser pixel, a pool, network energy). Check them BEFORE
+        // telegraphing: the charge animation runs for CHARGE_TICKS and then the railgun expects a
+        // fire effect, so firing one while the shot is impossible left it charging, never firing,
+        // and restarting every cycle forever.
+        if (be.isLaserMode() && !canFireLaser(serverLevel, be, data)) return;
+
         // Telegraph the shot while every fire condition still holds; best-effort only.
         if (be.fireCooldown == 0) {
             PacketDistributor.sendToPlayersTrackingChunk(serverLevel, new ChunkPos(pos), new RailgunChargeStartPacket(pos));
         }
 
-        DysonSphereSavedData data = DysonSphereSavedData.get(serverLevel);
         if (be.targetFace < 0 || be.targetFace >= 6
                 || be.targetPixel < 0 || be.targetPixel >= data.grid[be.targetFace].length) {
             be.clearTargetAndSync();
@@ -433,6 +454,32 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         data.setDirty();
     }
 
+    /** Whether this railgun could fire a laser module right now, WITHOUT spending anything. Used to
+     *  gate the charge animation, which otherwise starts, never completes and restarts forever
+     *  whenever a laser shot is impossible (no laser pixel, pool too small, network empty).
+     *  Deliberately the same three gates as {@link #fireLaserShot}. */
+    private static boolean canFireLaser(ServerLevel level, RailgunBlockEntity be,
+                                        DysonSphereSavedData data) {
+        if (!OrbitalLaserAbility.isFiringWindow(level.getDayTime()) || !be.hasLineOfSightToSun()) {
+            return false;
+        }
+        if (data.laserPixelCount(be.owner) <= 0) return false;
+        long cost = OrbitalLaserAbility.laserCost(ownerLaserUpgrades(level, be));
+        if (data.laserPoolFor(be.owner) < cost) return false;
+        PlayerNetworkData pData = data.players.get(be.owner);
+        return pData != null && pData.totalStoredEnergy >= cost;
+    }
+
+    /** The owner's slotted power-upgrade count, which scales the laser cost. An offline owner
+     *  counts as unupgraded. */
+    private static int ownerLaserUpgrades(ServerLevel level, RailgunBlockEntity be) {
+        ServerPlayer owner = level.getServer().getPlayerList().getPlayer(be.owner);
+        if (owner == null) return 0;
+        return OrbitalLaserAbility.resolveSlotted(owner)
+                .map(resolved -> resolved.context().powerItemCount())
+                .orElse(0);
+    }
+
     /** Fires one orbital laser module into {@code pixel}, which the owner already owns.
      *
      *  <p>The three gates run in the order the user specified, and nothing is spent or emitted
@@ -445,8 +492,9 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
      *   <li><b>network</b> - the orbital network must actually hold the energy to pay for it.</li>
      *  </ol>
      *
-     *  <p>Energy comes out of the orbital network, never the railgun's own capacitor and never
-     *  the ability core. Returns true when a module was fired. */
+     *  <p>Like the sail and frame paths, one laser item is consumed per shot; the ENERGY behind
+     *  it comes out of the orbital network, not the railgun's capacitor. Returns true when a
+     *  module was fired. */
     private static boolean fireLaserShot(ServerLevel level, RailgunBlockEntity be,
                                         DysonSphereSavedData data, SpherePixel pixel) {
         // 1. time
@@ -455,27 +503,21 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         }
 
         // 2. laser - at least one laser pixel, and a pool that can cover the cost.
-        // The cost scales with the owner's control-module upgrades, resolved live the same way a
-        // player-initiated shot resolves them; an offline owner counts as unupgraded.
-        int upgrades = 0;
-        ServerPlayer owner = level.getServer().getPlayerList().getPlayer(be.owner);
-        if (owner != null) {
-            upgrades = OrbitalLaserAbility.resolveSlotted(owner)
-                    .map(resolved -> resolved.context().powerItemCount())
-                    .orElse(0);
-        }
-        int laserPixels = data.laserPixelCount(be.owner);
-        if (laserPixels <= 0) return false;
-        long pool = data.laserPoolFor(be.owner);
-        long cost = OrbitalLaserAbility.laserCost(upgrades);
-        if (pool < cost) return false;
+        long cost = OrbitalLaserAbility.laserCost(ownerLaserUpgrades(level, be));
+        if (data.laserPixelCount(be.owner) <= 0) return false;
+        if (data.laserPoolFor(be.owner) < cost) return false;
 
         // 3. network energy
         PlayerNetworkData pData = data.players.get(be.owner);
         if (pData == null || pData.totalStoredEnergy < cost) return false;
         pData.totalStoredEnergy -= cost;
 
+        // Same as the sail and frame paths: one laser item per shot, plus the railgun's own
+        // capacitor pays its shot cost.
+        be.shoot();
         pixel.laserCount++;
+        PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkPos(be.getBlockPos()),
+                new RailgunFireEffectPacket(be.getBlockPos()));
         be.fireCooldown = SHOT_INTERVAL_TICKS;
         be.setChanged();
         be.syncToClients();

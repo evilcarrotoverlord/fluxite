@@ -8,8 +8,8 @@ import com.fluxite.block.ReceiverBlockEntity;
 import com.fluxite.config.DysonConfig;
 import com.fluxite.data.DysonSphereSavedData;
 import com.fluxite.data.PlayerNetworkData;
+import com.fluxite.data.RailgunMode;
 import com.fluxite.data.SpherePixel;
-import com.fluxite.registry.ModItems;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
@@ -236,13 +236,11 @@ public class ServerPayloadHandler {
 railgun.mode = railgun.mode.next();
         // A railgun whose mode changed refuses the other ammunition from now on (the slot's
         // isItemValid is mode-gated), so hand any incompatible stack back to the player instead
-        // of letting it sit there silently unable to fire. Laser mode launches no ammunition,
-        // so whatever is loaded is left alone.
+        // of letting it sit there silently unable to fire. AUTO keeps whatever it is holding,
+        // since it accepts all three projectiles.
         ItemStack inSlot = railgun.itemHandler.getStackInSlot(0);
-        if (!inSlot.isEmpty() && !railgun.isLaserMode()) {
-            boolean matches = railgun.isFrameMode()
-                    ? inSlot.getItem() == ModItems.DYSON_FRAME.get()
-                    : inSlot.getItem() == ModItems.SOLAR_SAIL.get();
+        if (!inSlot.isEmpty() && railgun.mode != RailgunMode.AUTO) {
+            boolean matches = inSlot.is(RailgunBlockEntity.expectedAmmo(railgun.effectiveMode()));
                 if (!matches) {
                     railgun.itemHandler.setStackInSlot(0, ItemStack.EMPTY);
                     if (!player.getInventory().add(inSlot)) {

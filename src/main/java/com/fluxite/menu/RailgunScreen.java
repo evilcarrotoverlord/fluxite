@@ -12,7 +12,6 @@ import com.fluxite.network.ShootSailPacket;
 import com.fluxite.network.StartSailMovePacket;
 import com.fluxite.network.ToggleRailgunModePacket;
 import com.fluxite.network.UpdatePlayerColorPacket;
-import com.fluxite.registry.ModItems;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -213,12 +212,10 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
 
         String statusText;
         int statusColor;
-        // Laser mode launches no ammunition - it is paid for out of the orbital network - so it
-        // has no load requirement.
-        boolean hasLoad = be.isLaserMode() || switch (effective) {
-            case FRAME -> be.itemHandler.getStackInSlot(0).getItem() == ModItems.DYSON_FRAME.get();
-            default -> be.itemHandler.getStackInSlot(0).getItem() == ModItems.SOLAR_SAIL.get();
-        };
+        // Laser mode consumes a fluxite laser per shot like the other two, so it has a load
+        // requirement too - it just also draws its energy from the orbital network.
+        boolean hasLoad = be.itemHandler.getStackInSlot(0)
+                .is(RailgunBlockEntity.expectedAmmo(effective));
         if (!be.isValidLocation()) {
             statusText = "Invalid location";
             statusColor = 0xFF7777;
@@ -226,7 +223,11 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
             statusText = "No target";
             statusColor = 0x999999;
         } else if (!hasLoad) {
-            statusText = effective == RailgunMode.FRAME ? "No frames" : "No sails";
+            statusText = switch (effective) {
+                case FRAME -> "No frames";
+                case LASER -> "No lasers";
+                default -> "No sails";
+            };
             statusColor = 0x999999;
         } else if (!be.isLaserMode() && be.storedEnergy < be.costPerShot) {
             statusText = "No power";
@@ -390,8 +391,8 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
             RailgunBlockEntity be = menu.blockEntity;
             if (be.effectiveMode() == RailgunMode.LASER) {
                 renderTooltipLines(graphics, mouseX, mouseY,
-                        Component.literal("Laser mode launches no ammunition"),
-                        Component.literal("Each shot is paid for out of your orbital network"));
+                        Component.literal("Load fluxite lasers"),
+                        Component.literal("Each shot consumes one laser, paid for from your network"));
             } else {
                 boolean frames = be.effectiveMode() == RailgunMode.FRAME;
                 renderTooltipLines(graphics, mouseX, mouseY,
