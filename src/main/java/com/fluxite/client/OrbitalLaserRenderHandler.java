@@ -63,9 +63,8 @@ public final class OrbitalLaserRenderHandler {
     private static final int FULL_BRIGHT = 15728880;
     private static final float CORE_RADIUS = 0.2F;
     private static final float GLOW_RADIUS = 0.25F;
-    /** The sprite is authored 8x24 but renders squished at the raw tile rate; treating it as
-     *  8x48 makes each tile cover twice the shaft length, so the v repeat counts are halved. */
-    private static final float BEAM_TILE_V_SCALE = 24.0F / 48.0F;
+    // The fork's BEAM_TILE_V_SCALE (24/48) is superseded by V_TILE_BLOCKS below, which states
+    // the same rate in the units that actually matter here.
     private static final float GLOW_ALPHA = 32F / 255F;
     // ── End fork ────────────────────────────────────────────────────────────
 
@@ -122,11 +121,20 @@ public final class OrbitalLaserRenderHandler {
     /** Multiplier on the collector's texture scroll rate. At the collector's pace the crawl is
      *  barely perceptible along a beam hundreds of blocks long. */
     private static final float SCROLL_SPEED = 4.0F;
-    /** Blocks of beam width one copy of the sprite covers. This is the lever behind the sprite
-     *  seeming tiny: tiling once per block packed a 33-block beam with 33 copies of an 8px
-     *  texture and read as a field of dots, and 8 was still cramped. At 16 the widest possible
-     *  beam carries about two copies across. */
-    private static final float U_TILE_BLOCKS = 16.0F;
+    /** Blocks of beam width one copy of the sprite covers. Tiling once per block packed a 33-block
+     *  beam with 33 copies of an 8px texture and read as a field of dots. */
+    private static final float U_TILE_BLOCKS = 8.0F;
+    /** Blocks of beam LENGTH one copy of the sprite covers - this is the "how big does the
+     *  texture look" knob along the beam, and it was the one that mattered.
+     *
+     *  <p>The collector sun-beam's own rate works out at one copy every 2 blocks, which over a
+     *  400-block orbital beam is ~200 glow copies (and ~500 core copies, since the core tile is
+     *  2.5x longer). That is far too fine to read as anything but noise. At 8 the same beam
+     *  carries ~50, four times fewer, which is what makes the sprite legible.
+     *
+     *  <p>Expressed as blocks-per-copy rather than as the fork's raw multiplier so the number
+     *  here means what it says; V_TILE_BLOCKS = 2 reproduces the collector's rate exactly. */
+    private static final float V_TILE_BLOCKS = 8.0F;
 
     private static final float TAU = (float) (Math.PI * 2.0);
 
@@ -328,8 +336,12 @@ public final class OrbitalLaserRenderHandler {
                                       float spinSin, float spinCos) {
         float shaftLen = top.length();
         float v0 = vScroll;
-        float coreV1 = shaftLen * (0.5F / CORE_RADIUS) * BEAM_TILE_V_SCALE + vScroll;
-        float glowV1 = shaftLen * BEAM_TILE_V_SCALE + vScroll;
+        // One copy of the sprite every V_TILE_BLOCKS along the beam, instead of the collector's
+        // one-every-2. The core keeps its 0.5 / CORE_RADIUS lead over the glow, so the two layers
+        // still crawl at different rates exactly as the forked beam does.
+        float tiles = shaftLen / V_TILE_BLOCKS;
+        float coreV1 = tiles * (0.5F / CORE_RADIUS) + vScroll;
+        float glowV1 = tiles + vScroll;
 
         float coreRadius = CORE_RADIUS * scale;
         float glowRadius = GLOW_RADIUS * scale;
