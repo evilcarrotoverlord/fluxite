@@ -93,5 +93,7 @@
   "container.fluxite.railgun": "Solar Railgun",
   "container.fluxite.receiver": "Solar Receiver",
   "subtitle.fluxite.railgun_shot": "Railgun fires",
-  "subtitle.fluxite.receiver_beam": "Receiver beam hums"
+  "subtitle.fluxite.receiver_beam": "Receiver beam hums",
+  "subtitle.fluxite.orbital_laser_charge": "Orbital laser charges",
+  "subtitle.fluxite.orbital_laser_strike": "Orbital laser strikes"
 }

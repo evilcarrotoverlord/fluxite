@@ -10,5 +10,17 @@
     "sounds": [
       { "name": "fluxite:receiver_beam", "attenuation_distance": 48, "volume": 0.75 }
     ]
+  },
+  "orbital_laser_charge": {
+    "subtitle": "subtitle.fluxite.orbital_laser_charge",
+    "sounds": [
+      { "name": "fluxite:beam1", "attenuation_distance": 24, "volume": 1.0 }
+    ]
+  },
+  "orbital_laser_strike": {
+    "subtitle": "subtitle.fluxite.orbital_laser_strike",
+    "sounds": [
+      { "name": "fluxite:beam2", "attenuation_distance": 64, "volume": 1.0 }
+    ]
   }
 }

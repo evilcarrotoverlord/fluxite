@@ -288,24 +288,32 @@ public final class OrbitalLaserRenderHandler {
                                         Vector3f sunOffset, float reach, float r, float g, float b,
                                         float elapsed, float maxWidth, int holdTicks,
                                         float vScroll, float spinSin, float spinCos) {
-        float full = maxWidth * 0.5F;
-        float halfWidth;
-
-        if (elapsed < GROW_TICKS) {
-            halfWidth = (SPIN_BEAM_HALF_WIDTH) + (full - SPIN_BEAM_HALF_WIDTH) * (elapsed / GROW_TICKS);
-        } else if (elapsed < GROW_TICKS + holdTicks) {
-            halfWidth = full;
-        } else {
-            float shrink = (elapsed - GROW_TICKS - holdTicks) / SHRINK_TICKS;
-            if (shrink >= 1.0F) return;
-            halfWidth = full * (1.0F - shrink);
-        }
+        float halfWidth = thickHalfWidth(elapsed, maxWidth, holdTicks);
+        if (halfWidth <= 0.0F) return;
 
         Vector3f top = farPointFrom(sunOffset, reach, base);
         if (top.lengthSquared() < 1e-4f) return;
 
         addBeamColumn(core, glow, matrix, base, top, beamScale(halfWidth), r, g, b,
                 vScroll, spinSin, spinCos);
+    }
+
+    /** The thick beam's half-width in blocks at {@code elapsed} ticks past the spin-in, or 0 once
+     *  it has shrunk away. Shared so anything that tracks the beam's width - currently just the
+     *  floor particle spray - stays in step with what is actually drawn instead of repeating the
+     *  curve and drifting out of sync with it. */
+    public static float thickHalfWidth(float elapsed, float maxWidth, int holdTicks) {
+        float full = maxWidth * 0.5F;
+
+        if (elapsed < GROW_TICKS) {
+            return SPIN_BEAM_HALF_WIDTH + (full - SPIN_BEAM_HALF_WIDTH) * (elapsed / GROW_TICKS);
+        }
+        if (elapsed < GROW_TICKS + holdTicks) {
+            return full;
+        }
+        float shrink = (elapsed - GROW_TICKS - holdTicks) / SHRINK_TICKS;
+        if (shrink >= 1.0F) return 0.0F;
+        return full * (1.0F - shrink);
     }
 
     /** Converts a desired half-width in blocks into the sun-beam's scale factor, so the forked
