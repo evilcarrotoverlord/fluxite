@@ -355,7 +355,33 @@ balance decision, not a bug fix.
 
 ---
 
-## Change Log — v0.43.8 (receiver direct output + budget-starvation fix)
+## Change Log — v0.43.10 (reactor fuel gate, quieter sounds, git tracking fix)
+
+**Infusion Bridge exploit fixed.** `canExchange` only checked `convertedFuel.get() >= value`, but a
+cold / stopped / warming reactor keeps whatever `convertedFuel` was left from its last run. That
+meant a dead reactor could still be fed endless awakened draconium and pay out a chaos fragment
+per item while producing nothing. Now also requires
+`core.reactorState.get() == TileReactorCore.ReactorState.RUNNING` (enum verified against the DE jar:
+INVALID, COLD, WARMING_UP, RUNNING, STOPPING, COOLING, BEYOND_HOPE; `ManagedEnum.get()` returns T).
+Only a live reactor converts fuel back into chaos, so only a live reactor may pay out.
+
+**Sounds quieter and shorter-range.** Both the fixed-range SoundEvent and the sounds.json
+attenuation were changed together so they cannot drift:
+- railgun shot 64 -> 32
+- receiver beam 96 -> 48
+- both entries gained `"volume": 0.75` in sounds.json (single-sourced; the per-sound code volumes
+  of 0.7 railgun / 1.0 beam stay untouched and multiply through it)
+
+**Git tracking fixed.** `build/` and `.gradle/` are in `.gitignore` but still had 478 tracked files
+(461 + 17) left over from the initial commit, so every build dirtied the working tree. Now
+`git rm -r --cached build .gradle` - the files stay on disk, they are just no longer tracked.
+`git status` now only shows real source changes plus the known dev scratch files.
+
+**Still untracked / needs an owner decision:** `dyson_lasermodule.png` (367 B) is an orphaned
+texture - no Java reference, no item model, no lang key; and `src.zip`, `build_output.log`,
+`fluxite_railgun.lua`, `fluxite_reciever.lua` are dev scratch.
+
+---
 
 **The receiver now exports energy directly**, like the transformer, hard-capped at
 `DIRECT_OUTPUT_PER_TICK = 20_000_000` (20 MRF/t). Two paths share that ONE budget, so together

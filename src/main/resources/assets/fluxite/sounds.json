@@ -2,13 +2,13 @@
   "railgun_shot": {
     "subtitle": "subtitle.fluxite.railgun_shot",
     "sounds": [
-      { "name": "fluxite:railgun_shot", "attenuation_distance": 64 }
+      { "name": "fluxite:railgun_shot", "attenuation_distance": 32, "volume": 0.75 }
     ]
   },
   "receiver_beam": {
     "subtitle": "subtitle.fluxite.receiver_beam",
     "sounds": [
-      { "name": "fluxite:receiver_beam", "attenuation_distance": 96 }
+      { "name": "fluxite:receiver_beam", "attenuation_distance": 48, "volume": 0.75 }
     ]
   }
 }

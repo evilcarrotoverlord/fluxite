@@ -1,6 +1,0 @@
-{
-  "variants": {
-    "generating=true": { "model": "fluxite:block/fluxite_solar_generator" },
-    "generating=false": { "model": "fluxite:block/fluxite_solar_generator_off" }
-  }
-}

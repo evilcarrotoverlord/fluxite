@@ -13,9 +13,9 @@ public final class ModSounds {
     public static final DeferredRegister<SoundEvent> SOUND_EVENTS =
             DeferredRegister.create(Registries.SOUND_EVENT, FluxiteMod.MODID);
 
-    // Fixed range: a variable-range event's audible radius scales with playback volume,
-    // which collapses to a tiny bubble at low volume.
-    public static final float RAILGUN_SHOT_RANGE = 64.0F;
+// Fixed range: a variable-range event's audible radius scales with playback volume,
+// which collapses to a tiny bubble at low volume.
+public static final float RAILGUN_SHOT_RANGE = 32.0F;
 
     public static final DeferredHolder<SoundEvent, SoundEvent> RAILGUN_SHOT = SOUND_EVENTS.register(
             "railgun_shot",
@@ -23,10 +23,10 @@ public final class ModSounds {
                     ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "railgun_shot"), RAILGUN_SHOT_RANGE)
     );
 
-    // The sun-beam spans the whole collector tower, so its hum should carry a bit
-    // further than the railgun shot. Fixed range keeps the audible radius stable at
-    // any volume (see the railgun note above).
-    public static final float RECEIVER_BEAM_RANGE = 96.0F;
+// The sun-beam spans the whole collector tower, so its hum still carries further than
+// the railgun shot. Fixed range keeps the audible radius stable at any volume (see the
+// railgun note above).
+public static final float RECEIVER_BEAM_RANGE = 48.0F;
 
     public static final DeferredHolder<SoundEvent, SoundEvent> RECEIVER_BEAM = SOUND_EVENTS.register(
             "receiver_beam",

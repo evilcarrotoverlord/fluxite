@@ -21,12 +21,14 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 /**
  * The Infusion Bridge. The intake face accepts awakened draconium, the opposite face hands out the
  * matching chaos fragment. A single atomic exchange handles each injected item: the reactor must
- * already hold that much chaos, the equivalent fragment is pushed straight into the output
- * neighbour (nugget -> Tiny, ingot -> Small, block -> Large probe item, matching DE's own naming),
- * the reactor's chaos is reduced by the fuel's value, and only then is the fuel accepted
- * (credited to the reactor's reactableFuel). If the reactor lacks the chaos or the output can't
- * take the fragment right now, the item is refused untouched. Working while the reactor runs:
- * conversion keeps convertedFuel topped up once it passes its high-saturation gate.
+ * be RUNNING and already hold that much chaos, the equivalent fragment is pushed straight into the
+ * output neighbour (nugget -> Tiny, ingot -> Small, block -> Large probe item, matching DE's own
+ * naming), the reactor's chaos is reduced by the fuel's value, and only then is the fuel accepted
+ * (credited to the reactor's reactableFuel). The RUNNING requirement is what stops a dead reactor
+ * being farmed: a cold or stopped core keeps leftover convertedFuel, so without it you could feed
+ * endless draconium to a reactor producing nothing and collect a fragment for every item. If the
+ * reactor lacks the chaos or the output can't take the fragment right now, the item is refused
+ * untouched.
  */
 public class InfusionBridgeBlockEntity extends BlockEntity implements GeoBlockEntity {
 
@@ -157,12 +159,20 @@ public class InfusionBridgeBlockEntity extends BlockEntity implements GeoBlockEn
             return stack.copyWithCount(stack.getCount() - 1);
         }
 
-        /** True when the reactor currently holds at least `value` chaos (convertedFuel) to pay back
-         *  a fragment for the item being injected. */
-        private boolean canExchange(int value) {
-            TileReactorCore core = core();
-            return core != null && core.convertedFuel.get() >= value;
-        }
+/** True when the reactor is actually producing chaos and holds at least `value` of it
+     *  (convertedFuel) to pay back a fragment for the item being injected.
+     *
+     *  The RUNNING check is what stops the bridge being a chaos faucet: a cold, stopped or
+     *  still-warming-up reactor keeps whatever convertedFuel was left behind from its last
+     *  run, so without it you could feed a dead reactor endless draconium and collect a
+     *  fragment for every item even though nothing was being produced. Only a live reactor
+     *  converts its fuel back into chaos, so only a live reactor may pay out. */
+    private boolean canExchange(int value) {
+        TileReactorCore core = core();
+        if (core == null) return false;
+        if (core.reactorState.get() != TileReactorCore.ReactorState.RUNNING) return false;
+        return core.convertedFuel.get() >= value;
+    }
 
         @Override
         public ItemStack extractItem(int slot, int amount, boolean simulate) {
