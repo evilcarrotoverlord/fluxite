@@ -74,6 +74,8 @@
   "block.fluxite.fluxite_lamp": "Fluxite Lamp",
   "item.fluxite.solar_sail": "Solar Sail",
   "item.fluxite.dyson_frame": "Dyson Frame",
+  "item.fluxite.dyson_laser": "Fluxite Laser",
+  "item.fluxite.dyson_lasercontrolmodule": "Dyson Laser Control Module",
   "container.fluxite.railgun": "Solar Railgun",
   "container.fluxite.receiver": "Solar Receiver",
   "subtitle.fluxite.railgun_shot": "Railgun fires",

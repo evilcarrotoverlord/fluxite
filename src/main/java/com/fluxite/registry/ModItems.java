@@ -109,6 +109,15 @@ public final class ModItems {
     public static final DeferredHolder<Item, Item> DYSON_FRAME =
             ITEMS.register("dyson_frame", () -> new Item(new Item.Properties()));
 
+    /** The laser itself, assembled in bulk and consumed as the top-middle ingredient of the
+     *  Dyson Laser Control Module. */
+    public static final DeferredHolder<Item, Item> DYSON_LASER =
+            ITEMS.register("dyson_laser", () -> new Item(new Item.Properties()));
+
+    /** Seven fluxite plates around a neural processor with the laser slotted in at the top middle. */
+    public static final DeferredHolder<Item, Item> DYSON_LASER_CONTROL_MODULE =
+            ITEMS.register("dyson_lasercontrolmodule", () -> new Item(new Item.Properties()));
+
     // Geo-rendered block items depict the same model as their in-world block entity.
     /** Railgun item: NO bounds override (auto-fit, the look that renders fine) + x1.5 boost, and a
      *  slight -Z display offset so the model sits a touch toward the viewer in a frame (making up

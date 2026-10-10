@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "fluxite:power_upgrade_t3" },
+    { "item": "fluxite:dyson_frame" },
+    { "item": "fluxite:dyson_frame" },
+    { "item": "fluxite:dyson_frame" },
+    { "item": "minecraft:sea_lantern" },
+    { "item": "minecraft:sea_lantern" },
+    { "item": "fluxite:fe_storage_upgrade_t1" },
+    { "item": "fluxite:fe_storage_upgrade_t1" }
+  ],
+  "result": {
+    "id": "fluxite:dyson_laser",
+    "count": 3
+  }
+}

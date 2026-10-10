@@ -64,6 +64,8 @@ output.accept(ModItems.GENERATOR.get());
                         output.accept(ModItems.FLUXITE_LAMP_ITEM.get());
                         output.accept(ModItems.SOLAR_SAIL.get());
                         output.accept(ModItems.DYSON_FRAME.get());
+                        output.accept(ModItems.DYSON_LASER.get());
+                        output.accept(ModItems.DYSON_LASER_CONTROL_MODULE.get());
                     })
                     .build());
 
