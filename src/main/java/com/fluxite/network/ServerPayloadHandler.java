@@ -1,6 +1,7 @@
 package com.fluxite.network;
 
 import com.fluxite.ability.Ability;
+import com.fluxite.ability.AbilitySlotResolver;
 import net.minecraft.world.InteractionHand;
 import com.fluxite.item.AbilityModuleItem;
 import com.fluxite.inventory.AbilityItemStackHandler;
@@ -124,11 +125,18 @@ public class ServerPayloadHandler {
             // client-only and has no place here).
             int color = network.color;
 
-            // Destruction needs BOTH the module's own mode and the server's permission. Either one alone
-            // saying "damage" wins, so a server that forbids destruction pins every beam to damage
-            // no matter what the client asked for - which is also why the payload value is only
-            // ever a request and never consulted on its own.
-            boolean destruction = payload.destructionRequested() && DysonConfig.laserDestruction();
+// Destruction needs BOTH the module's own stored mode AND the server's permission; anything else
+            // is damage. Both halves are read server-side: the module flag off the real held core,
+            // never from the client. Trusting a client-sent flag drifted - the button paints
+            // optimistically on click, so the client could read "damage only" while the module the
+            // server held still said destruction, and the shot dug through terrain the player had
+            // switched off. Reading it here also means a tampered client cannot ask for destruction
+            // on a server that forbids it.
+            int abilityIndex = module.get().context().abilitySlotIndex() - UpgradeTiers.ABILITY_SLOT_START;
+            boolean moduleWantsDestruction = AbilitySlotResolver.moduleStack(player, abilityIndex)
+                    .map(AbilityModuleItem::destructionMode)
+                    .orElse(false);
+            boolean destruction = moduleWantsDestruction && DysonConfig.laserDestruction();
             boolean damage = !destruction;
 
             // Record it server-side so the beam actually hurts what stands in it, and only now that every

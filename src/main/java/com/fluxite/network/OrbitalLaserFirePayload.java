@@ -12,11 +12,13 @@ import net.minecraft.resources.ResourceLocation;
  *  server re-validates the position (range and loaded chunk) before broadcasting the shot, so the
  *  client can't ask for a beam anywhere in the world.
  *
- *  <p>{@code destructionRequested} is the module's own fire mode, read off the item by the client.
- *  It is only a request: the server combines it with its own config and keeps the final say, so a
- *  tampered client cannot talk its way into terrain destruction on a server that forbids it. */
-public record OrbitalLaserFirePayload(BlockPos pos, boolean destructionRequested)
-        implements CustomPacketPayload {
+ *  <p>Carries no fire mode. An earlier version had the client read the module's destruction toggle
+ *  and send it as a request, and the server ANDed that with its own config. It drifted: the button
+ *  paints optimistically on click, so the client could show "damage only" while the module the server
+ *  holds still said destruction, and the shot would dig through terrain the player had switched off.
+ *  The server now reads the module's own stored flag from the real core, so there is one source of
+ *  truth and nothing for a tampered client to lie about. */
+public record OrbitalLaserFirePayload(BlockPos pos) implements CustomPacketPayload {
 
     public static final Type<OrbitalLaserFirePayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "orbital_laser_fire"));
@@ -25,12 +27,11 @@ public record OrbitalLaserFirePayload(BlockPos pos, boolean destructionRequested
             CustomPacketPayload.codec(OrbitalLaserFirePayload::write, OrbitalLaserFirePayload::new);
 
     public OrbitalLaserFirePayload(FriendlyByteBuf buf) {
-        this(buf.readBlockPos(), buf.readBoolean());
+        this(buf.readBlockPos());
     }
 
     public void write(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
-        buf.writeBoolean(destructionRequested);
     }
 
     @Override

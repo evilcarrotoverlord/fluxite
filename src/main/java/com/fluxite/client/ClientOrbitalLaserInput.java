@@ -3,7 +3,6 @@ package com.fluxite.client;
 import com.fluxite.FluxiteMod;
 import com.fluxite.ability.AbilitySlotResolver;
 import com.fluxite.ability.OrbitalLaserAbility;
-import com.fluxite.item.AbilityModuleItem;
 import com.fluxite.network.OrbitalLaserFirePayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -90,20 +89,16 @@ public final class ClientOrbitalLaserInput {
 
         // Second press: commit to the block highlighted right now.
         BlockPos locked = OrbitalLaserClientState.target();
-        int armedSlot = OrbitalLaserClientState.activeSlot();
         OrbitalLaserClientState.disarm();
         if (locked == null) return;
 
         // The server re-resolves the module and re-checks the block, so the width and the target
         // are both its call; this only says "here, and this is who is asking".
         //
-        // The destruction request is read off the module in the slot that was armed, so the mode
-        // travels with the module out of the core and back rather than living on the player. Still
-        // only a request: the server ANDs it with its own config before any terrain is touched.
-        boolean destruction = AbilitySlotResolver.moduleStack(player, armedSlot)
-                .map(AbilityModuleItem::destructionMode)
-                .orElse(false);
-        PacketDistributor.sendToServer(new OrbitalLaserFirePayload(locked, destruction));
+// The fire mode is NOT sent. The server reads it off the real held core, so a client-sent flag
+        // could only ever disagree with the module the server actually has - and did, when the
+        // button painted optimistically on click and the client read its own copy.
+        PacketDistributor.sendToServer(new OrbitalLaserFirePayload(locked));
     }
 
     private static BlockPos lookedAtBlock(Minecraft minecraft) {
