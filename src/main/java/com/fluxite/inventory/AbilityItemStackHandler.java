@@ -4,6 +4,7 @@ import com.fluxite.ability.AbilityRegistry;
 import com.fluxite.data.AbilityCoreData;
 import com.fluxite.data.AbilityModuleData;
 import com.fluxite.data.UpgradeTiers;
+import com.fluxite.item.AbilityModuleItem;
 import com.fluxite.item.DamageUpgradeItem;
 import com.fluxite.item.EfficiencyUpgradeItem;
 import com.fluxite.item.ResistorNodeItem;
@@ -96,7 +97,13 @@ public class AbilityItemStackHandler extends ItemStackHandler {
         for (int e = 0; e < UpgradeTiers.EXPANSION_SLOTS_PER_ABILITY; e++) {
             saved.add(getStackInSlot(expStart + e).copy());
         }
-        module.set(ModDataComponents.ABILITY_MODULE_DATA.get(), new AbilityModuleData(saved));
+        // Carry the module's own fire mode across the rewrite. Rebuilding from the expansion slots alone
+        // would hand the single-argument constructor, which defaults destructionMode to false - so
+        // the toggle would be silently reset the moment the row next synced, and a module taken out
+        // and put back would forget how its owner had set it.
+        AbilityModuleData existing = module.get(ModDataComponents.ABILITY_MODULE_DATA.get());
+        module.set(ModDataComponents.ABILITY_MODULE_DATA.get(), new AbilityModuleData(saved,
+                existing != null && existing.destructionMode()));
     }
 
     /** Fills a row's core expansion slots from the module's saved upgrades. A module without a
@@ -180,7 +187,14 @@ public class AbilityItemStackHandler extends ItemStackHandler {
             // Upgrades ride their parent module's stack cap: Warp/Drone hold a 16-stack, Blink
             // stays unique. The slot limit answers the handler's own inserts AND shift-clicks.
             ItemStack module = getStackInSlot(parentAbilitySlotFor(slot));
-            return isModule(module) ? module.getMaxStackSize() : 0;
+            if (!isModule(module)) return 0;
+            // A module with fewer expansion slots than the core reserves must not accept a chip in
+            // the ones it does not have. A limit of 0 is what makes both a direct click and a
+            // shift-click refuse, so the slots are locked rather than merely undrawn.
+            int indexInRow = (slot - UpgradeTiers.EXPANSION_SLOT_START)
+                    % UpgradeTiers.EXPANSION_SLOTS_PER_ABILITY;
+            if (indexInRow >= AbilityModuleItem.expansionSlotsOf(module)) return 0;
+            return module.getMaxStackSize();
         }
         // Ability slots hold a single ability item, except modulars that stack by design
         // (Warp/Drone cap at 16 so a full warp stack can unlock cross-dimension warping).

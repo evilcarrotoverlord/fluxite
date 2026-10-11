@@ -94,6 +94,9 @@
   "container.fluxite.receiver": "Solar Receiver",
   "subtitle.fluxite.railgun_shot": "Railgun fires",
   "subtitle.fluxite.receiver_beam": "Receiver beam hums",
+  "fluxite.orbital_laser.mode.destruction": "Destruction",
+  "fluxite.orbital_laser.mode.damage": "Damage only",
+  "fluxite.orbital_laser.mode.locked": "Destruction (locked by server)",
   "subtitle.fluxite.orbital_laser_charge": "Orbital laser charges",
   "subtitle.fluxite.orbital_laser_strike": "Orbital laser strikes"
 }

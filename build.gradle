@@ -182,6 +182,15 @@ dependencies {
     compileOnly files("libs/cc-tweaked-1.21.1-forge-1.120.2.jar")
     localRuntime files("libs/cc-tweaked-1.21.1-forge-1.120.2.jar")
 
+    // FTB Chunks + FTB Library, same libs/ + compileOnly/localRuntime split as CC:Tweaked above.
+    // Only the orbital laser's block destruction consults these, via ChunkProtectionCompat, and
+    // that class resolves every FTB type reflectively behind a ModList check - so with the mods
+    // absent the guard is simply "no claim system present" and nothing here is ever loaded.
+    compileOnly files("libs/ftb-chunks-neoforge-2101.1.21.jar")
+    localRuntime files("libs/ftb-chunks-neoforge-2101.1.21.jar")
+    compileOnly files("libs/ftb-library-neoforge-2101.1.34.jar")
+    localRuntime files("libs/ftb-library-neoforge-2101.1.34.jar")
+
     // Example mod dependency using a mod jar from ./libs with a flat dir repository
     // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
     // The group id is ignored when searching -- in this case, it is "blank"

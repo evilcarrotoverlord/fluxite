@@ -63,7 +63,7 @@ public final class OrbitalLaserRenderHandler {
     private static final RenderType ORBITAL_GLOW = orbitalBeam(true);
     private static final int FULL_BRIGHT = 15728880;
     private static final float CORE_RADIUS = 0.2F;
-    private static final float GLOW_RADIUS = 0.25F;
+    private static final float GLOW_RADIUS = CORE_RADIUS * OrbitalLaserAbility.BEAM_GLOW_RATIO;
     // The fork's BEAM_TILE_V_SCALE (24/48) is superseded by V_TILE_BLOCKS below, which states
     // the same rate in the units that actually matter here.
     private static final float GLOW_ALPHA = 32F / 255F;
@@ -231,8 +231,13 @@ public final class OrbitalLaserRenderHandler {
                     (float) (shot.pos.getZ() + 0.5 - camera.z));
             // The drawn column starts below/past the target down the beam's own line, so it
             // still reads as reaching the block from any angle instead of stopping flush on the
-            // near face.
-            Vector3f base = new Vector3f(centre).sub(new Vector3f(sunDirection).mul(BASE_EXTENSION));
+            // near face. The extension is the depth this shot is actually boring, not a fixed
+            // over-extension, so the beam carries on down through the shaft it is digging
+            // instead of leaving the excavation hanging below it with nothing reaching into it.
+            int cutDepth = OrbitalLaserAbility.cutDepth(shot.pos.getY(),
+                    level.getMinBuildHeight(), shot.maxWidth * 0.5F, shot.holdTicks);
+            float extension = BASE_EXTENSION + cutDepth;
+            Vector3f base = new Vector3f(centre).sub(new Vector3f(sunDirection).mul(extension));
 
             float r = ((shot.color >> 16) & 0xFF) / 255.0F;
             float g = ((shot.color >> 8) & 0xFF) / 255.0F;

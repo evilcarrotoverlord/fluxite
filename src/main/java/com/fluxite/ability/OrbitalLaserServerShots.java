@@ -44,9 +44,20 @@ public final class OrbitalLaserServerShots {
         /** This shot's own full-width hold, which decides how long it lives. */
         public final int holdTicks;
         public long nextPulseTick;
+        /** Terrain destruction state, built once from the shot's final width. */
+        public OrbitalLaserBlockDestroyer.State destructionState;
+        /** Set once the initial impact blast has gone off, so it lands exactly once. */
+        boolean impacted;
+        /** This shot's resolved fire mode, decided once at fire time from the module's own setting
+         *  ANDed with the server's. Held on the shot rather than read from config per tick so a
+         *  config change mid-flight cannot switch a beam's behaviour on halfway down a crater. */
+        public final boolean destruction;
+        /** Renamed from the constructor parameter of the same idea; the field cannot share the name
+         *  because {@link #damage} above is already the per-pulse amount. */
+        public final boolean damageMode;
 
         ActiveShot(ServerLevel level, BlockPos pos, UUID owner, long startTick,
-                   float maxWidth, int holdTicks, float damage) {
+                   float maxWidth, int holdTicks, float damage, boolean destruction, boolean damageMode) {
             this.level = level;
             this.pos = pos.immutable();
             this.owner = owner;
@@ -54,9 +65,15 @@ public final class OrbitalLaserServerShots {
             this.maxWidth = maxWidth;
             this.holdTicks = holdTicks;
             this.damage = damage;
+            this.destruction = destruction;
+            this.damageMode = damageMode;
             // First pulse one full interval in, so it lands with the grown beam rather than the
             // instant the beam appears.
             this.nextPulseTick = startTick + OrbitalLaserAbility.DAMAGE_INTERVAL_TICKS;
+            // The shot's own hold decides how deep it can cut, shared with the renderer.
+            this.destructionState = OrbitalLaserBlockDestroyer.createState(this.pos, maxWidth,
+                    level.getMinBuildHeight(), SunPosition.direction(level.getTimeOfDay(1.0F)),
+                    holdTicks);
         }
 
         /** Spin-in, swell, this shot's hold, then shrink away - the same total the client
@@ -74,9 +91,9 @@ public final class OrbitalLaserServerShots {
     /** Records a fired shot. Called by the payload handler once every gate has passed. A new shot
      *  on an already-occupied block replaces the old one rather than stacking damage. */
     public static void add(ServerLevel level, BlockPos pos, UUID owner, float maxWidth,
-                            int holdTicks, float damage) {
+                            int holdTicks, float damage, boolean destruction, boolean damageMode) {
         ACTIVE.put(pos.immutable(), new ActiveShot(level, pos.immutable(), owner,
-                level.getGameTime(), maxWidth, holdTicks, damage));
+                level.getGameTime(), maxWidth, holdTicks, damage, destruction, damageMode));
     }
 
     /** Advances every live shot and applies its damage pulse when due. Server tick. Each shot knows
@@ -92,18 +109,45 @@ public final class OrbitalLaserServerShots {
             long gameTime = level.getGameTime();
             float elapsed = gameTime - shot.startTick;
             if (elapsed >= shot.lifetimeTicks()) {
+                // Drop the crack overlay with the shot, so nothing is left looking half-mined.
+                OrbitalLaserBlockDestroyer.clear(level, shot.destructionState);
                 it.remove();
                 continue;
             }
             // No damage until the thick beam has replaced the three spin-in beams.
             if (elapsed < OrbitalLaserAbility.THICK_BEAM_START_TICK) continue;
+
+                        // Halfway through the beam's expansion to full width: it has finished focusing and is visibly
+            // widening, which is the moment the shot reads as landing rather than still arriving.
+            if (!shot.impacted && elapsed >= OrbitalLaserAbility.IMPACT_TICK) {
+                shot.impacted = true;
+                if (shot.destruction) {
+                    OrbitalLaserExplosion.detonate(level, Vec3.atCenterOf(shot.pos),
+                            OrbitalLaserAbility.impactPower(shot.maxWidth), shot.owner);
+                }
+            }
+
+            if (shot.destruction) {
+                // The shot's full width, not the swelling beam's current one - the destroyer's
+                // offset list is walked once, so it has to be cut at the final radius.
+                OrbitalLaserBlockDestroyer.tick(level, shot.pos, shot.owner,
+                        shot.maxWidth * 0.5F, shot.destructionState);
+            }
+
             if (gameTime < shot.nextPulseTick) continue;
 
             shot.nextPulseTick = gameTime + OrbitalLaserAbility.DAMAGE_INTERVAL_TICKS;
-            if (DysonConfig.laserDamage()) applyDamage(shot, elapsed);
+            if (shot.damageMode) applyDamage(shot, elapsed);
         }
     }
 
+    /** Pulses entity damage to everything standing in the beam.
+     *
+     *  <p>Deliberately NOT gated on chunk claims. Claims protect land, and FTB Chunks' own entity
+     *  rules are a separate protection type this does not consult - so the beam hurts whatever it
+     *  reaches regardless of whose land that is, and regardless of how little of the beam overlaps
+     *  the claim. Only {@link OrbitalLaserBlockDestroyer} asks about claims, because only it is
+     *  actually taking the land apart. */
     private static void applyDamage(ActiveShot shot, float elapsed) {
         float radius = beamRadiusAt(shot, elapsed);
         if (radius <= 0.0F) return;
@@ -111,10 +155,15 @@ public final class OrbitalLaserServerShots {
         Vec3 target = Vec3.atCenterOf(shot.pos);
         Vector3f sunDir = SunPosition.direction(shot.level.getTimeOfDay(1.0F));
         Vec3 axis = new Vec3(sunDir.x, sunDir.y, sunDir.z).normalize();
-        // The beam is drawn from BASE_EXTENSION BEHIND the target down the sun's line, so the
+        // The beam is drawn from BASE_EXTENSION plus the depth it is boring down the sun's line, so the
         // damage volume starts there too - otherwise an entity visibly inside the beam on the
-        // underside was immune.
-        Vec3 beamStart = target.subtract(axis.scale(OrbitalLaserAbility.BASE_EXTENSION));
+        // underside was immune, and anything down in the shaft the beam is digging through was
+        // outside it entirely. The depth comes from the same shared call the renderer uses, so the
+        // damage follows the drawn beam exactly.
+        int cutDepth = OrbitalLaserAbility.cutDepth(shot.pos.getY(),
+                shot.level.getMinBuildHeight(), shot.maxWidth * 0.5F, shot.holdTicks);
+        Vec3 beamStart = target.subtract(
+                axis.scale(OrbitalLaserAbility.BASE_EXTENSION + cutDepth));
 
         // A generous box around the whole column, then an exact test per entity.
         AABB search = new AABB(beamStart, target.add(axis.scale(SunPosition.SUN_DISTANCE)))

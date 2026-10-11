@@ -3,29 +3,40 @@ package com.fluxite.client;
 import com.fluxite.config.DysonConfig;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
-/** Editable Dyson-sphere options, opened from the mods list's Config button. */
+/** Editable Dyson-sphere options, opened from the mods list's Config button.
+ *
+ *  <p>Deliberately terse. One short line per option, truncated to a single line rather than wrapped,
+ *  because a settings screen that scrolls paragraphs is one nobody reads. The full explanation of any
+ *  option belongs in the config file, which is where someone who wants it will look. */
 
 public final class DysonConfigScreen extends Screen {
 
-	private static final int LIST_WIDTH = 310;
-	private static final int ITEM_HEIGHT = 52;
+	private static final int LIST_WIDTH = 320;
+	/** Tall enough for a heading row on a section's first entry, otherwise label + one line. */
+	private static final int ITEM_HEIGHT = 40;
+	private static final int SECTION_HEIGHT = 40;
+	/** Wide enough for the largest realistic value. The old 80 clipped long numbers and the text
+	 *  scrolled sideways inside the box, which reads as broken rather than as a value. */
+	private static final int VALUE_WIDTH = 118;
+	private static final int VALUE_HEIGHT = 18;
 
 	private final Screen parent;
 	private OptionsList list;
 
 	public DysonConfigScreen(Screen parent) {
-		super(Component.literal("Fluxite - Dyson Sphere Options"));
+		super(Component.literal("Fluxite"));
 		this.parent = parent;
 	}
 
 	@Override
 	protected void init() {
-		this.list = new OptionsList(this.minecraft, this.width, this.height - 64, 32, ITEM_HEIGHT);
+		this.list = new OptionsList(this.minecraft, this.width, this.height - 64, 28, ITEM_HEIGHT);
 		this.addRenderableWidget(this.list);
 
 		for (int i = 0; i < LABELS.length; i++) {
@@ -35,7 +46,7 @@ public final class DysonConfigScreen extends Screen {
 		int buttonX = (this.width - 200) / 2;
 		int buttonY = this.height - 28;
 
-		this.addRenderableWidget(Button.builder(Component.literal("Save and Close"), b -> save())
+		this.addRenderableWidget(Button.builder(Component.literal("Save"), b -> save())
 				.bounds(buttonX - 52, buttonY, 100, 20).build());
 		this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> onClose())
 				.bounds(buttonX + 52, buttonY, 100, 20).build());
@@ -50,14 +61,29 @@ public final class DysonConfigScreen extends Screen {
 			case 4: return String.valueOf(DysonConfig.moveMaxDots());
 			case 5: return String.valueOf(DysonConfig.moveSailsPerDot());
 			case 6: return String.valueOf(DysonConfig.moveDurationTicks());
-			default: return String.valueOf(DysonConfig.framesPerPixel());
+			case 7: return String.valueOf(DysonConfig.framesPerPixel());
+			case 8: return String.valueOf(DysonConfig.laserDamage());
+			case 9: return String.valueOf(DysonConfig.laserDestruction());
+			case 10: return String.valueOf(DysonConfig.laserBreaksBlockEntities());
+			case 11: return String.valueOf(DysonConfig.laserBreakRadiusBonus());
+			case 12: return String.valueOf(DysonConfig.laserBreakBlocksPerTick());
+			case 13: return String.valueOf(DysonConfig.laserBreakMaxDepth());
+			case 14: return String.valueOf(DysonConfig.laserBreakTicksPerHardness());
+			default: return String.valueOf(DysonConfig.laserMaxHardness());
+		}
+	}
+
+	private boolean initialToggle(int i) {
+		switch (i) {
+			case 8: return DysonConfig.laserDamage();
+			case 9: return DysonConfig.laserDestruction();
+			default: return DysonConfig.laserBreaksBlockEntities();
 		}
 	}
 
 	private void save() {
 		for (int i = 0; i < this.list.children().size(); i++) {
-			ConfigEntry entry = this.list.children().get(i);
-			entry.applyValue(i);
+			this.list.children().get(i).applyValue(i);
 		}
 
 		DysonConfig.GRID_SIZE.clearCache();
@@ -68,6 +94,14 @@ public final class DysonConfigScreen extends Screen {
 		DysonConfig.MOVE_DOTS_MAX.clearCache();
 		DysonConfig.MOVE_SAILS_PER_DOT.clearCache();
 		DysonConfig.MOVE_DURATION_TICKS.clearCache();
+		DysonConfig.LASER_DAMAGE.clearCache();
+		DysonConfig.LASER_DESTRUCTION.clearCache();
+		DysonConfig.LASER_BREAKS_BLOCK_ENTITIES.clearCache();
+		DysonConfig.LASER_BREAK_RADIUS_BONUS.clearCache();
+		DysonConfig.LASER_BREAK_BLOCKS_PER_TICK.clearCache();
+		DysonConfig.LASER_BREAK_MAX_DEPTH.clearCache();
+		DysonConfig.LASER_BREAK_TICKS_PER_HARDNESS.clearCache();
+		DysonConfig.LASER_MAX_HARDNESS.clearCache();
 		DysonConfig.SPEC.save();
 		onClose();
 	}
@@ -75,6 +109,14 @@ public final class DysonConfigScreen extends Screen {
 	private int parseInt(String val, int fallback, int min, int max) {
 		try {
 			return Mth.clamp(Integer.parseInt(val.trim()), min, max);
+		} catch (NumberFormatException e) {
+			return fallback;
+		}
+	}
+
+	private double parseDouble(String val, double fallback, double min, double max) {
+		try {
+			return Mth.clamp(Double.parseDouble(val.trim()), min, max);
 		} catch (NumberFormatException e) {
 			return fallback;
 		}
@@ -98,7 +140,7 @@ public final class DysonConfigScreen extends Screen {
 	@Override
 	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 		graphics.fill(0, 0, width, height, 0xFF10141C);
-		graphics.drawCenteredString(this.font, this.title, this.width / 2, 12, 0xFFFFFF);
+		graphics.drawCenteredString(this.font, this.title, this.width / 2, 10, 0xFFFFFF);
 		super.render(graphics, mouseX, mouseY, partialTick);
 	}
 
@@ -126,15 +168,41 @@ public final class DysonConfigScreen extends Screen {
 	private class ConfigEntry extends net.minecraft.client.gui.components.ContainerObjectSelectionList.Entry<ConfigEntry> {
 		private final int index;
 		private final EditBox editBox;
+		/** Only built for entries marked in {@link #TOGGLES}; null otherwise, so numeric rows keep
+		 *  exactly the control and layout they always had. */
+		private final CycleButton<Boolean> toggle;
+		/** True for the first entry of a section, which gets a heading and drops its label lower. */
+		private final boolean startsSection;
 
 		public ConfigEntry(int index) {
 			this.index = index;
-			this.editBox = new EditBox(DysonConfigScreen.this.font, 0, 0, 80, 16, Component.literal(LABELS[index]));
-			this.editBox.setValue(initialValue(index));
-			this.editBox.setMaxLength(24);
+			this.startsSection = SECTIONS[index] != null
+					&& (index == 0 || !SECTIONS[index].equals(SECTIONS[index - 1]));
+			if (TOGGLES[index]) {
+				// No onChange consumer: onOffBuilder flips its own value, and the result is read back
+				// in applyValue on Save rather than pushed on every click.
+				this.toggle = CycleButton.onOffBuilder(initialToggle(index))
+						.create(0, 0, 54, VALUE_HEIGHT, Component.empty());
+				this.editBox = null;
+			} else {
+				this.editBox = new EditBox(DysonConfigScreen.this.font, 0, 0, VALUE_WIDTH, VALUE_HEIGHT,
+						Component.literal(LABELS[index]));
+				this.editBox.setValue(initialValue(index));
+				this.editBox.setMaxLength(13);
+				this.toggle = null;
+			}
 		}
 
 		public void applyValue(int i) {
+			if (TOGGLES[i]) {
+				boolean on = toggle.getValue();
+				switch (i) {
+					case 8: DysonConfig.LASER_DAMAGE.set(on); break;
+					case 9: DysonConfig.LASER_DESTRUCTION.set(on); break;
+					default: DysonConfig.LASER_BREAKS_BLOCK_ENTITIES.set(on); break;
+				}
+				return;
+			}
 			String text = editBox.getValue();
 			switch (i) {
 				case 0: DysonConfig.GRID_SIZE.set(parseInt(text, DysonConfig.gridSize(), DysonConfig.MIN_GRID_SIZE, DysonConfig.MAX_GRID_SIZE)); break;
@@ -145,56 +213,105 @@ public final class DysonConfigScreen extends Screen {
 				case 5: DysonConfig.MOVE_SAILS_PER_DOT.set(parseLong(text, DysonConfig.moveSailsPerDot(), DysonConfig.MIN_MOVE_SAILS_PER_DOT, DysonConfig.MAX_MOVE_SAILS_PER_DOT)); break;
 				case 6: DysonConfig.MOVE_DURATION_TICKS.set(parseInt(text, DysonConfig.moveDurationTicks(), DysonConfig.MIN_MOVE_DURATION_TICKS, DysonConfig.MAX_MOVE_DURATION_TICKS)); break;
 				case 7: DysonConfig.FRAMES_PER_PIXEL.set(parseInt(text, DysonConfig.framesPerPixel(), DysonConfig.MIN_FRAMES_PER_PIXEL, DysonConfig.MAX_FRAMES_PER_PIXEL)); break;
+				case 11: DysonConfig.LASER_BREAK_RADIUS_BONUS.set(parseDouble(text, DysonConfig.laserBreakRadiusBonus(), 0.0D, 16.0D)); break;
+				case 12: DysonConfig.LASER_BREAK_BLOCKS_PER_TICK.set(parseInt(text, DysonConfig.laserBreakBlocksPerTick(), 16, 65536)); break;
+				case 13: DysonConfig.LASER_BREAK_MAX_DEPTH.set(parseInt(text, DysonConfig.laserBreakMaxDepth(), 0, 320)); break;
+				case 14: DysonConfig.LASER_BREAK_TICKS_PER_HARDNESS.set(parseDouble(text, DysonConfig.laserBreakTicksPerHardness(), 0.1D, 100.0D)); break;
+				default: DysonConfig.LASER_MAX_HARDNESS.set(parseDouble(text, DysonConfig.laserMaxHardness(), 0.0D, 100000.0D)); break;
 			}
 		}
 
 		@Override
 		public void render(GuiGraphics g, int index, int top, int left, int width, int height, int mouseX, int mouseY, boolean hovering, float partialTick) {
-			g.drawString(DysonConfigScreen.this.font, LABELS[this.index], left, top, 0xFFFFFF, false);
-			
-			editBox.setX(left + width - 85);
-			editBox.setY(top);
-			editBox.render(g, mouseX, mouseY, partialTick);
+			var font = DysonConfigScreen.this.font;
+			int labelY = top;
 
-			int descWidth = width - 90;
-			var splitDesc = DysonConfigScreen.this.font.split(Component.literal(DESCRIPTIONS[this.index]), descWidth);
-			int descY = top + 14;
-			for (var line : splitDesc) {
-				g.drawString(DysonConfigScreen.this.font, line, left, descY, 0x808080, false);
-				descY += 10;
+			if (startsSection) {
+				g.drawString(font, SECTIONS[this.index].toUpperCase(java.util.Locale.ROOT), left, top, 0xFF5FA8D3, false);
+				labelY = top + 12;
+			}
+
+			g.drawString(font, LABELS[this.index], left, labelY, 0xFFFFFF, false);
+
+			// Truncated, not wrapped. Wrapping turned a couple of options into a paragraph and pushed
+			// everything else off the screen; cutting keeps every row exactly one line tall so the
+			// list stays scannable.
+			int descWidth = width - VALUE_WIDTH - 16;
+			g.drawString(font, font.plainSubstrByWidth(DESCRIPTIONS[this.index], descWidth),
+					left, labelY + 12, 0x808080, false);
+
+			if (toggle != null) {
+				toggle.setX(left + width - VALUE_WIDTH);
+				toggle.setY(labelY - 1);
+				toggle.render(g, mouseX, mouseY, partialTick);
+			} else {
+				editBox.setX(left + width - VALUE_WIDTH);
+				editBox.setY(labelY - 1);
+				editBox.render(g, mouseX, mouseY, partialTick);
 			}
 		}
 
 		@Override
 		public java.util.List<? extends net.minecraft.client.gui.components.events.GuiEventListener> children() {
-			return java.util.Collections.singletonList(editBox);
+			return toggle != null ? java.util.Collections.singletonList(toggle)
+					: java.util.Collections.singletonList(editBox);
 		}
 
 		@Override
 		public java.util.List<? extends net.minecraft.client.gui.narration.NarratableEntry> narratables() {
-			return java.util.Collections.singletonList(editBox);
+			return toggle != null ? java.util.Collections.singletonList(toggle)
+					: java.util.Collections.singletonList(editBox);
 		}
 	}
 
-	private static final String[] DESCRIPTIONS = {
-			"Sun cube resolution, 4-32. Larger = a bigger project to complete. Only affects new worlds.",
-			"Railgun shots needed to complete one pixel, 1-1,000,000.",
-			"Energy each sail adds to your network pool. Applies immediately.",
-			"Energy the network gains each tick per sail. Applies immediately.",
-			"Dots per sail-move wave, 1-512. Waves repeat until the pixel is fully moved.",
-			"Sails carried by each dot during a sail move, 1-1,000,000.",
-			"Game ticks one move wave takes to fly out, orbit and land.",
-			"Dysonframes to finish-fill a pixel after its sails reach 100%, 1-1,000,000. Full frames tint the pixel with the dyson texture and double its power output/storage; partial fills boost by the fill fraction."
+	/** Section headings. null where the entry continues the previous section. */
+	private static final String[] SECTIONS = {
+			"Sphere", null, null, null, null, null, null, null,
+			"Orbital laser", null, null, null, null, null, null
+	};
+
+	/** Which entries are on/off rather than a number, mirroring the index order of {@link #LABELS}. */
+	private static final boolean[] TOGGLES = {
+			false, false, false, false, false, false, false, false,
+			true, true, true,
+			false, false, false, false, false
 	};
 
 	private static final String[] LABELS = {
 			"Grid size",
 			"Sails per pixel",
-			"FE storage per sail",
+			"FE per sail",
 			"FE per tick per sail",
-			"Max move dots",
-			"Sails per move dot",
-			"Move wave duration",
-			"Frames per pixel"
+			"Move dots",
+			"Sails per dot",
+			"Move duration",
+			"Frames per pixel",
+			"Beam damage",
+			"Beam destruction",
+			"Break chests",
+			"Crater width",
+			"Blocks per tick",
+			"Max depth",
+			"Ticks per hardness",
+			"Max hardness"
+	};
+
+	private static final String[] DESCRIPTIONS = {
+			"Sun cube resolution, 4-32",
+			"Shots to finish a pixel",
+			"Network energy each sail adds",
+			"Network energy per tick",
+			"Dots per move wave, 1-512",
+			"Sails one dot carries",
+			"Ticks a move wave takes",
+			"Frames to finish-fill a pixel",
+			"Server-wide. Hurts entities",
+			"Server-wide. Breaks blocks",
+			"Allows breaking chests",
+			"Extra width past the beam",
+			"Carving budget. Lower = less lag",
+			"0 = as deep as time allows",
+			"4 = 0.2s per hardness",
+			"Harder blocks never break"
 	};
 }

@@ -8,6 +8,7 @@ import com.fluxite.ability.OrbitalLaserAbility;
 import com.fluxite.config.DysonConfig;
 import com.fluxite.data.DysonSphereSavedData;
 import com.fluxite.data.UpgradeTiers;
+import com.fluxite.item.AbilityModuleItem;
 import com.fluxite.energy.AbilityCoreEnergyStorage;
 import com.fluxite.energy.FeFormat;
 import com.fluxite.inventory.AbilityItemStackHandler;
@@ -19,6 +20,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
+import com.fluxite.network.SetModuleModePayload;
 import net.neoforged.neoforge.items.SlotItemHandler;
 
 import java.util.ArrayList;
@@ -82,12 +85,54 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
         AdvancedModularMachineScreen.drawNineSlice(graphics, x, y, imageWidth, imageHeight);
         AdvancedModularMachineScreen.drawTitleBar(graphics, x, y, imageWidth);
 
-        // Slot icons come from the shared master sheet via drawSlotIcon (draw*Icon helpers),
+// Slot icons come from the shared master sheet via drawSlotIcon (draw*Icon helpers),
         // which centers each tight sprite in the 18x18 cell.
+        // One fire-mode button per row at most, on the first expansion slot the module leaves free.
+        boolean[] modeButtonDrawn = new boolean[UpgradeTiers.ABILITY_SLOT_COUNT];
         for (Slot slot : menu.slots) {
             int handlerIndex = handlerIndexOf(slot);
             int sx = x + slot.x - 1;
             int sy = y + slot.y - 1;
+
+            // Expansion rows are handled before the shared slot backing, because "not drawn" here
+            // has to mean the cell is absent rather than an empty slot waiting for an item. The
+            // backing is drawn inside each branch instead of once above them all.
+            if (AbilityItemStackHandler.isExpansionSlot(handlerIndex) && slot instanceof SlotItemHandler) {
+                int expansionIndex = (handlerIndex - UpgradeTiers.EXPANSION_SLOT_START)
+                        / UpgradeTiers.EXPANSION_SLOTS_PER_ABILITY;
+                int indexInRow = (handlerIndex - UpgradeTiers.EXPANSION_SLOT_START)
+                        % UpgradeTiers.EXPANSION_SLOTS_PER_ABILITY;
+                ItemStack module = menu.getSlotsHandler().getStackInSlot(
+                        UpgradeTiers.ABILITY_SLOT_START + expansionIndex);
+
+                // Nothing in the ability slot above means the row is not in use. Its expansion slots
+                // are meaningless without a module and used to sit there as dead grey cells, so they
+                // are simply not drawn.
+                if (module.isEmpty()) continue;
+
+                int used = AbilityModuleItem.expansionSlotsOf(module);
+                if (indexInRow >= used) {
+                    // More slots than the module has. Not drawn - the core still reserves three per
+                    // row so the layout does not shift when modules change, and
+                    // AbilityItemStackHandler refuses inserts into them at a limit of 0, so nothing
+                    // can end up hidden in an invisible cell.
+                    //
+                    // The FIRST such slot is where the fire-mode button goes, so a one-slot module
+                    // gets its control directly under the slot it actually uses. Laser modules
+                    // only: Warp and Blink Strike are single-slot too but have no beam to switch.
+                    if (indexInRow == used && !modeButtonDrawn[expansionIndex]
+                            && isLaserModule(module)) {
+                        modeButtonDrawn[expansionIndex] = true;
+                        drawModeButton(graphics, sx, sy, module, mouseX, mouseY);
+                    }
+                    continue;
+                }
+
+                AdvancedModularMachineScreen.drawSlot(graphics, sx, sy);
+                AdvancedModularMachineScreen.drawUpgradeIcon(graphics, sx, sy);
+                continue;
+            }
+
             AdvancedModularMachineScreen.drawSlot(graphics, sx, sy);
 
             if (handlerIndex == UpgradeTiers.STORAGE_SLOT_INDEX && slot instanceof SlotItemHandler) {
@@ -96,21 +141,95 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
                 AdvancedModularMachineScreen.drawDefenseIcon(graphics, sx, sy);
             } else if (AbilityItemStackHandler.isAbilitySlot(handlerIndex) && slot instanceof SlotItemHandler) {
                 AdvancedModularMachineScreen.drawAbilityIcon(graphics, sx, sy);
-            } else if (AbilityItemStackHandler.isExpansionSlot(handlerIndex) && slot instanceof SlotItemHandler) {
-                int expansionIndex = (handlerIndex - UpgradeTiers.EXPANSION_SLOT_START) / UpgradeTiers.EXPANSION_SLOTS_PER_ABILITY;
-                boolean hasModule = !menu.getSlotsHandler().getStackInSlot(
-                        UpgradeTiers.ABILITY_SLOT_START + expansionIndex).isEmpty();
-                if (hasModule) {
-                    AdvancedModularMachineScreen.drawUpgradeIcon(graphics, sx, sy);
-                } else {
-                    // Expansion slots only work once their module sits in the ability slot above.
-                    AdvancedModularMachineScreen.drawSlotDisabled(graphics, sx, sy);
-                }
             }
             // else: player inventory/hotbar slots - just the shared plain slot backing.
         }
 
         renderChargeBar(graphics, x, y);
+
+        Component tip = modeTooltip(menu, mouseX, mouseY);
+        if (tip != null) {
+            graphics.renderComponentTooltip(font, java.util.List.of(tip), mouseX, mouseY);
+        }
+    }
+
+    /** Whether this module is the orbital laser control module.
+     *
+     *  <p>Not simply "has fewer expansion slots than the core reserves" - Warp and Blink Strike are
+     *  single-slot modules too, but they have no laser and so nothing for this button to switch.
+     *  Tested the same way firing tests it, so the button and the shot can never disagree about
+     *  which module counts. */
+    private static boolean isLaserModule(ItemStack module) {
+        return AbilityRegistry.get(module.getItem()).orElse(null) instanceof OrbitalLaserAbility;
+    }
+
+    /** Red when the module will destroy terrain, grey when it is damage only, drawn in the slot
+     *  the module does not use. A server that forbids destruction draws it dead and refuses clicks
+     *  rather than showing a mode the shot could never act on. */
+    private void drawModeButton(GuiGraphics graphics, int sx, int sy, ItemStack module,
+                                 int mouseX, int mouseY) {
+        boolean allowed = DysonConfig.laserDestruction();
+        boolean on = AbilityModuleItem.destructionMode(module);
+        // The shared 9-slice button rather than a hand-rolled box, so it picks up the same chrome,
+        // hover wash and pressed face as every other button in the pack's windows.
+        AdvancedModularMachineScreen.drawButton(graphics, sx, sy, 18, 18, on, mouseX, mouseY);
+        // Damage-only is simply the button's own chrome - no tint at all. Destruction gets a light red
+        // wash. A server that forbids destruction leaves it untinted too, since it can never be on,
+        // which means the colour always describes what the next shot will actually do rather than
+        // what the player had set.
+        if (allowed && on) {
+            graphics.fill(sx, sy, sx + 18, sy + 18, 0x66D84A4A);
+        }
+    }
+
+    /** Tooltip for the fire-mode button, or null when the pointer is not on one. */
+    private Component modeTooltip(AbilityCoreMenu menu, double mouseX, double mouseY) {
+        for (int row = 0; row < UpgradeTiers.ABILITY_SLOT_COUNT; row++) {
+            if (modeButtonRect(menu, row, mouseX, mouseY) == null) continue;
+            ItemStack module = menu.getSlotsHandler().getStackInSlot(UpgradeTiers.ABILITY_SLOT_START + row);
+            if (!DysonConfig.laserDestruction()) {
+                return Component.translatable("fluxite.orbital_laser.mode.locked");
+            }
+            return Component.translatable(AbilityModuleItem.destructionMode(module)
+                    ? "fluxite.orbital_laser.mode.destruction"
+                    : "fluxite.orbital_laser.mode.damage");
+        }
+        return null;
+    }
+
+    /** Screen rect of a row's fire-mode button, or null if that row has none. The rect matches
+     *  where {@link #drawModeButton} drew it, so the two cannot drift apart. */
+    private int[] modeButtonRect(AbilityCoreMenu menu, int row, double mouseX, double mouseY) {
+        ItemStack module = menu.getSlotsHandler().getStackInSlot(UpgradeTiers.ABILITY_SLOT_START + row);
+        if (module.isEmpty() || !isLaserModule(module)) return null;
+        int used = AbilityModuleItem.expansionSlotsOf(module);
+        if (used >= UpgradeTiers.EXPANSION_SLOTS_PER_ABILITY) return null;
+
+        int x = leftPos + 62 + row * 26 - 1;
+        int y = topPos + (44 + used * 18) - 1;
+        if (!AdvancedModularMachineScreen.inRect(mouseX, mouseY, x, y, 18, 18)) return null;
+        return new int[]{x, y};
+    }
+
+    /** Clicks a fire-mode button. Returns true when one was hit, so the caller stops before the
+     *  slot handling tries to put an item into the button's cell. */
+    private boolean clickModeButton(AbilityCoreMenu menu, double mouseX, double mouseY,
+                                   int button) {
+        // The server's refusal outranks the player's own setting, exactly as on the button.
+        if (button != 0 || !DysonConfig.laserDestruction()) return false;
+        for (int row = 0; row < UpgradeTiers.ABILITY_SLOT_COUNT; row++) {
+            if (modeButtonRect(menu, row, mouseX, mouseY) == null) continue;
+            ItemStack module = menu.getSlotsHandler().getStackInSlot(UpgradeTiers.ABILITY_SLOT_START + row);
+            boolean next = !AbilityModuleItem.destructionMode(module);
+            // Applied locally first so the button repaints on the next frame instead of waiting for
+            // the round trip. Deliberately NOT written back through the handler: doing so raises
+            // onContentsChanged on the client's own copy of the held core, which is what flashed the
+            // item in hand. The server's reply is authoritative either way.
+            AbilityModuleItem.setDestructionMode(module, next);
+            PacketDistributor.sendToServer(new SetModuleModePayload(row, next));
+            return true;
+        }
+        return false;
     }
 
     @Override
@@ -119,6 +238,9 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
             beginTitleBarDrag(mouseX, mouseY);
             return true;
         }
+        // Checked before super, which would otherwise try to place a held item into the very cell
+        // the button is drawn on.
+        if (clickModeButton(menu, mouseX, mouseY, button)) return true;
         return super.mouseClicked(mouseX, mouseY, button);
     }
 

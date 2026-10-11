@@ -103,6 +103,11 @@ public final class ModNetworking {
                 OrbitalLaserFirePayload.STREAM_CODEC,
                 ServerPayloadHandler::handleOrbitalLaserFire
         );
+        registrar.playToServer(
+                SetModuleModePayload.TYPE,
+                SetModuleModePayload.STREAM_CODEC,
+                ServerPayloadHandler::handleSetModuleMode
+        );
         registrar.playToClient(
                 OrbitalLaserShotPayload.TYPE,
                 OrbitalLaserShotPayload.STREAM_CODEC,

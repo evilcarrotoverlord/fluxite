@@ -27,6 +27,9 @@ public final class OrbitalLaserClientState {
         public final int color;
         /** Randomises the spin phase so two shots on the same block don't animate in lockstep. */
         public final float phaseOffset;
+        /** Set once the shot's initial impact burst has fired, so it happens exactly once when the
+         *  thick beam replaces the spin-in rather than on every tick afterwards. */
+        public boolean exploded;
 
         Shot(BlockPos pos, long startTime, float maxWidth, int holdTicks, int color, float phaseOffset) {
             this.pos = pos.immutable();
@@ -45,6 +48,9 @@ public final class OrbitalLaserClientState {
     }
 
     private static Phase phase = Phase.IDLE;
+    /** Which core ability slot the armed shot belongs to, so the fire can read that module's own
+     *  settings. -1 when idle. */
+    private static int activeSlot = -1;
     /** The block currently being highlighted, refreshed every tick while targeting so the
      *  outline tracks the crosshair as the player moves. Null when not targeting. */
     private static BlockPos target = null;
@@ -61,10 +67,16 @@ public final class OrbitalLaserClientState {
         return target;
     }
 
+    /** The core ability slot the current shot is being aimed from, or -1. */
+    public static int activeSlot() {
+        return activeSlot;
+    }
+
     /** Arms the key on the given block and starts the 5s window. */
-    public static void arm(BlockPos pos, long gameTime) {
+    public static void arm(BlockPos pos, long gameTime, int slotIndex) {
         phase = Phase.TARGETING;
         target = pos;
+        activeSlot = slotIndex;
         armedTick = gameTime;
     }
 
@@ -76,6 +88,7 @@ public final class OrbitalLaserClientState {
     public static void disarm() {
         phase = Phase.IDLE;
         target = null;
+        activeSlot = -1;
     }
 
     /** Drops the arm window once it lapses. Called every client tick. */

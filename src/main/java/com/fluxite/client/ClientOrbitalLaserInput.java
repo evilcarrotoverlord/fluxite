@@ -3,6 +3,7 @@ package com.fluxite.client;
 import com.fluxite.FluxiteMod;
 import com.fluxite.ability.AbilitySlotResolver;
 import com.fluxite.ability.OrbitalLaserAbility;
+import com.fluxite.item.AbilityModuleItem;
 import com.fluxite.network.OrbitalLaserFirePayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -82,19 +83,27 @@ public final class ClientOrbitalLaserInput {
         if (OrbitalLaserClientState.phase() == OrbitalLaserClientState.Phase.IDLE) {
             BlockPos looked = lookedAtBlock(minecraft);
             if (looked == null) return; // nothing under the crosshair - stay idle
-            OrbitalLaserClientState.arm(looked, gameTime);
+            OrbitalLaserClientState.arm(looked, gameTime, slotIndex);
             player.displayClientMessage(Component.translatable("fluxite.orbital_laser.targeting"), true);
             return;
         }
 
         // Second press: commit to the block highlighted right now.
         BlockPos locked = OrbitalLaserClientState.target();
+        int armedSlot = OrbitalLaserClientState.activeSlot();
         OrbitalLaserClientState.disarm();
         if (locked == null) return;
 
         // The server re-resolves the module and re-checks the block, so the width and the target
         // are both its call; this only says "here, and this is who is asking".
-        PacketDistributor.sendToServer(new OrbitalLaserFirePayload(locked));
+        //
+        // The destruction request is read off the module in the slot that was armed, so the mode
+        // travels with the module out of the core and back rather than living on the player. Still
+        // only a request: the server ANDs it with its own config before any terrain is touched.
+        boolean destruction = AbilitySlotResolver.moduleStack(player, armedSlot)
+                .map(AbilityModuleItem::destructionMode)
+                .orElse(false);
+        PacketDistributor.sendToServer(new OrbitalLaserFirePayload(locked, destruction));
     }
 
     private static BlockPos lookedAtBlock(Minecraft minecraft) {

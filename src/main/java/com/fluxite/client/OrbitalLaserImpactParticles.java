@@ -142,6 +142,8 @@ public final class OrbitalLaserImpactParticles {
 
     private static final RandomSource RANDOM = RandomSource.create();
     private static final float TAU = (float) (Math.PI * 2.0);
+    /** Scratch buffer for {@link #inSphere}, so the burst allocates nothing per particle. */
+    private static final double[] SPHERE_POINT = new double[3];
 
     private OrbitalLaserImpactParticles() {}
 
@@ -176,6 +178,13 @@ public final class OrbitalLaserImpactParticles {
                     ((shot.color >> 8) & 0xFF) / 255.0F,
                     (shot.color & 0xFF) / 255.0F);
 
+            // The moment the thick beam lands, once per shot. After the distance check so a burst
+            // is never built for a shot nobody here can see.
+            if (!shot.exploded) {
+                shot.exploded = true;
+                impactExplosion(level, shot.pos, shot.maxWidth, colour);
+            }
+
             blast(level, minecraft.player, shot.pos, halfWidth, colour, sunDirection, gameTime);
         }
     }
@@ -184,6 +193,81 @@ public final class OrbitalLaserImpactParticles {
      *  runs through this, so widening the beam widens and intensifies the blast together. */
     private static float power(float halfWidth) {
         return Math.max(MIN_POWER, halfWidth * POWER_PER_BLOCK);
+    }
+
+    /** Radius of the initial impact burst per block of beam width. */
+    private static final float EXPLOSION_RADIUS_PER_WIDTH = 0.55F;
+    private static final int MAX_EXPLOSION_EMITTERS = 16;
+    private static final int MAX_EXPLOSION_PUFFS = 220;
+    private static final int MAX_EXPLOSION_FIRE = 180;
+    private static final double TAU_BURST = Math.PI * 2.0;
+
+    /** The one-off burst when the thick beam lands on the target, scaled by how wide the beam is.
+     *
+     *  <p>Purely visual. The terrain work belongs to {@code OrbitalLaserBlockDestroyer}, and firing
+     *  a real {@code ServerLevel#explode} here would have bulldozed blocks instantly - skipping the
+     *  hardness curve the laser is supposed to respect, and skipping the chunk-claim check, so a
+     *  shot straddling someone else's claim would have torn through it regardless. What explodes is
+     *  the light and the debris, not the world. */
+    private static void impactExplosion(ClientLevel level, BlockPos pos, float maxWidth,
+                                        Vector3f colour) {
+        float radius = Math.max(1.0F, maxWidth * EXPLOSION_RADIUS_PER_WIDTH);
+        double cx = pos.getX() + 0.5;
+        double cy = pos.getY() + 0.5;
+        double cz = pos.getZ() + 0.5;
+
+        // The white flash. Few and large, right on the target.
+        int emitters = Math.min(MAX_EXPLOSION_EMITTERS, Math.max(3, Math.round(radius * 0.8F)));
+        for (int i = 0; i < emitters; i++) {
+            inSphere(radius, SPHERE_POINT);
+            level.addParticle(ParticleTypes.EXPLOSION_EMITTER,
+                    cx + SPHERE_POINT[0], cy + SPHERE_POINT[1], cz + SPHERE_POINT[2], 0.0, 0.0, 0.0);
+        }
+
+        // The body of the blast, thrown outward from the centre.
+        int puffs = Math.min(MAX_EXPLOSION_PUFFS, Math.max(20, Math.round(radius * radius * 7.0F)));
+        for (int i = 0; i < puffs; i++) {
+            inSphere(radius, SPHERE_POINT);
+            double speed = 0.16 + RANDOM.nextDouble() * 0.22;
+            level.addParticle(ParticleTypes.EXPLOSION,
+                    cx + SPHERE_POINT[0], cy + SPHERE_POINT[1], cz + SPHERE_POINT[2],
+                    SPHERE_POINT[0] * speed, SPHERE_POINT[1] * speed, SPHERE_POINT[2] * speed);
+        }
+
+        // Fire in the core, which is what sells it as burning rather than as a puff of smoke.
+        int flames = Math.min(MAX_EXPLOSION_FIRE, Math.max(16, Math.round(radius * radius * 6.0F)));
+        for (int i = 0; i < flames; i++) {
+            inSphere(radius * 0.75, SPHERE_POINT);
+            level.addParticle(ParticleTypes.FLAME,
+                    cx + SPHERE_POINT[0], cy + SPHERE_POINT[1], cz + SPHERE_POINT[2],
+                    SPHERE_POINT[0] * 0.12,
+                    SPHERE_POINT[1] * 0.12 + 0.08,
+                    SPHERE_POINT[2] * 0.12);
+        }
+
+        // A wash of the team's own colour through the middle, so the burst still reads as theirs.
+        DustParticleOptions tint = new DustParticleOptions(colour, 3.0F);
+        int motes = Math.min(120, Math.max(10, Math.round(radius * 4.0F)));
+        for (int i = 0; i < motes; i++) {
+            inSphere(radius * 1.1, SPHERE_POINT);
+            level.addParticle(tint,
+                    cx + SPHERE_POINT[0], cy + SPHERE_POINT[1], cz + SPHERE_POINT[2],
+                    SPHERE_POINT[0] * 0.2, SPHERE_POINT[1] * 0.2, SPHERE_POINT[2] * 0.2);
+        }
+    }
+
+    /** A point uniformly distributed through a sphere of the given radius, written into {@code out}.
+     *  Uses {@code cbrt} so the points fill the volume evenly rather than bunching at the centre. */
+    private static void inSphere(double radius, double[] out) {
+        double u = RANDOM.nextDouble();
+        double v = RANDOM.nextDouble();
+        double theta = u * TAU_BURST;
+        double cosPhi = 2 * v - 1;
+        double sinPhi = Math.sqrt(Math.max(0.0, 1.0 - cosPhi * cosPhi));
+        double r = radius * Math.cbrt(RANDOM.nextDouble());
+        out[0] = r * sinPhi * Math.cos(theta);
+        out[1] = r * cosPhi;
+        out[2] = r * sinPhi * Math.sin(theta);
     }
 
     /** Scatters burst points around the rim of the beam's cross-section and fires each one at

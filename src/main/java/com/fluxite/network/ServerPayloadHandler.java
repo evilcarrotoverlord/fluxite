@@ -1,13 +1,21 @@
 package com.fluxite.network;
 
 import com.fluxite.ability.Ability;
+import net.minecraft.world.InteractionHand;
+import com.fluxite.item.AbilityModuleItem;
+import com.fluxite.inventory.AbilityItemStackHandler;
+import com.fluxite.data.UpgradeTiers;
 import com.fluxite.ability.OrbitalLaserAbility;
 import com.fluxite.ability.OrbitalLaserFailure;
 import com.fluxite.ability.OrbitalLaserServerShots;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.block.ReceiverBlockEntity;
 import com.fluxite.config.DysonConfig;
+import com.fluxite.data.AbilityCoreData;
+import com.fluxite.data.AbilityCoreData;
 import com.fluxite.data.DysonSphereSavedData;
+import com.fluxite.registry.ModDataComponents;
+import com.fluxite.data.AbilityCoreData;
 import com.fluxite.data.PlayerNetworkData;
 import com.fluxite.data.RailgunMode;
 import com.fluxite.data.SpherePixel;
@@ -116,13 +124,21 @@ public class ServerPayloadHandler {
             // client-only and has no place here).
             int color = network.color;
 
+            // Destruction needs BOTH the module's own mode and the server's permission. Either one alone
+            // saying "damage" wins, so a server that forbids destruction pins every beam to damage
+            // no matter what the client asked for - which is also why the payload value is only
+            // ever a request and never consulted on its own.
+            boolean destruction = payload.destructionRequested() && DysonConfig.laserDestruction();
+            boolean damage = !destruction;
+
             // Record it server-side so the beam actually hurts what stands in it, and only now that every
             // gate has passed and both draws have been taken.
             OrbitalLaserServerShots.add(level, pos, player.getUUID(),
                     OrbitalLaserAbility.maxWidth(powerUpgrades),
                     OrbitalLaserAbility.holdTicks(powerUpgrades),
                     OrbitalLaserAbility.damagePerPulse(
-                            OrbitalLaserAbility.powerTierTotal(player, module.get().context().abilitySlotIndex())));
+                            OrbitalLaserAbility.powerTierTotal(player, module.get().context().abilitySlotIndex())),
+                    destruction, damage);
 
             // Same broadcast the railgun fire effect uses: everyone already viewing the target's
             // chunk sees the shot, without the block itself needing a block entity.
@@ -134,6 +150,45 @@ public class ServerPayloadHandler {
 
     /** Tells one player why their shot was refused. Action bar, so it reads the same as the
      *  "Targeting orbital laser" notice rather than spamming the chat. */
+    /** C2S: a module's own fire mode was toggled in the Ability Core screen.
+     *
+     *  <p>Applied to the real held core, not the client's copy of it. The core screen is a client
+     *  GUI over a menu whose {@code coreStack} is {@code player.getItemInHand(hand)} on <em>both</em>
+     *  sides, so mutating the client copy only ever moved the server's item on screen.
+     *
+     *  <p>Written back through {@code setStackInSlot} rather than setting the component directly:
+     *  that raises {@code onContentsChanged}, which is what persists the core's data and re-syncs
+     *  the slot, and it stops the module->core upgrade sync from later rebuilding the component
+     *  without the new flag and quietly reverting it. */
+    public static void handleSetModuleMode(SetModuleModePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            int row = payload.abilitySlotIndex();
+            if (row < 0 || row >= UpgradeTiers.ABILITY_SLOT_COUNT) return;
+
+            for (InteractionHand hand : InteractionHand.values()) {
+                ItemStack core = player.getItemInHand(hand);
+                if (core.isEmpty()) continue;
+
+                // Edited inside the core's own saved data rather than through the inventory handler.
+                // Going through setStackInSlot looks correct but raises onContentsChanged, which the
+                // menu sees as the ability slot changing contents - the held core flashes its equip
+                // animation at the player every time the button is pressed.
+                AbilityCoreData data = core.getOrDefault(ModDataComponents.ABILITY_CORE_DATA.get(),
+                        AbilityCoreData.empty());
+                java.util.List<ItemStack> items = new java.util.ArrayList<>(data.items());
+                int slot = UpgradeTiers.ABILITY_SLOT_START + row;
+                if (slot >= items.size()) continue;
+                ItemStack module = items.get(slot);
+                if (module.isEmpty() || !(module.getItem() instanceof AbilityModuleItem)) continue;
+
+                AbilityModuleItem.setDestructionMode(module, payload.destructionMode());
+                core.set(ModDataComponents.ABILITY_CORE_DATA.get(), data.withItems(items));
+                return;
+            }
+        });
+    }
+
     private static void fail(ServerPlayer player, OrbitalLaserFailure reason) {
         PacketDistributor.sendToPlayer(player, new OrbitalLaserFailPayload(reason));
     }

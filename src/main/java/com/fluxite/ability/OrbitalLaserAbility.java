@@ -1,5 +1,7 @@
 package com.fluxite.ability;
 
+import com.fluxite.config.DysonConfig;
+
 import com.fluxite.data.UpgradeTiers;
 import com.fluxite.energy.FeFormat;
 import com.fluxite.inventory.AbilityItemStackHandler;
@@ -98,6 +100,56 @@ public class OrbitalLaserAbility implements Ability {
      *  so an angled view doesn't read as cut off at the block face. Shared with the server-side
      *  damage volume so what is hit matches what is drawn. */
     public static final float BASE_EXTENSION = 10.0F;
+    /** How much wider the beam's translucent glow is than its bright core. The glow is what a player
+     *  actually sees as the edge of the beam, so anything that has to match the beam's visible
+     *  footprint - notably the orbital laser's block destruction - must scale by this, not by the
+     *  core radius. Lives here rather than in the renderer so the two cannot drift apart. */
+    public static final float BEAM_GLOW_RATIO = 1.25F;
+
+    /** Ticks after the spin-in when the initial impact blast fires: halfway through the beam's
+     *  expansion to full width, once the three focus beams have converged and it is visibly
+     *  widening. Any earlier and it lands before the beam has visibly arrived; any later and the
+     *  crater is already being bored before it goes off. */
+    public static final float IMPACT_TICK = THICK_BEAM_START_TICK + GROW_TICKS * 0.5F;
+
+    /** Radius and strength of the impact blast for a beam of the given width.
+     *
+     *  <p>Slightly wider than the beam itself so the crater always outruns the light, scaled by the
+     *  square of the width so a heavily upgraded beam is not just a bigger pop but a different
+     *  order of blast. Capped because a beam wide enough to make this unbounded would take the
+     *  server with it on the first frame. */
+    public static float impactPower(float maxWidth) {
+        return Math.min(MAX_IMPACT_POWER,
+                2.0F + maxWidth * 1.2F + maxWidth * maxWidth * 0.05F);
+    }
+
+    /** Ceiling on {@link #impactPower}: roughly a 24-block-radius crater. */
+    public static final float MAX_IMPACT_POWER = 24.0F;
+
+    /** How deep this shot will cut, in blocks below the target along the beam's line.
+     *
+     *  <p>Shared between the server's excavation and the client's drawing on purpose. The drawn
+     *  beam extends its lower half by this much so the column carries on down through the shaft it
+     *  is boring, rather than stopping flush at the target and leaving the dig hanging below it
+     *  with nothing visibly reaching into it. Computing it in both places independently is how the
+     *  two would drift apart the first time either side's idea of the budget changed.
+     *
+     *  <p>A depth of 0 is not a valid answer here: the beam always cuts something, so the floor is
+     *  clamped to one block. */
+    public static int cutDepth(int targetY, int minY, float beamRadius, int holdTicks) {
+        double radius = beamRadius + DysonConfig.laserBreakRadiusBonus();
+        int worldDepth = Math.max(1, targetY - minY + 4);
+        int availableTicks = (int) (SPIN_TICKS + GROW_TICKS + holdTicks + SHRINK_TICKS)
+                - (int) THICK_BEAM_START_TICK;
+        // What the shot can actually chew in the time its beam is up, spread over the
+        // cross-section's area.
+        int affordable = (int) ((double) availableTicks * DysonConfig.laserBreakBlocksPerTick()
+                / (Math.PI * radius * radius));
+        int configured = DysonConfig.laserBreakMaxDepth();
+        return configured <= 0
+                ? Math.min(worldDepth, Math.max(1, affordable))
+                : Math.min(configured, worldDepth);
+    }
 
     /** The FE the CONTROL MODULE spends from the FLUXITE CORE per shot. Flat, always.
      *

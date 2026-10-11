@@ -116,4 +116,21 @@ public final class AbilitySlotResolver {
                 stats.efficiencyPercent(), stats.speedPercent(), stats.powerItemCount());
         return Optional.of(new Resolved(ability, context));
     }
+
+    /** The module item slotted at {@code abilityIndex}, for callers that need the stack itself
+     *  rather than the ability - reading a module's own data component, for instance.
+     *
+     *  <p>Returns the live stack from a throwaway handler over the core, exactly as
+     *  {@link #resolve} does, so a write through it lands on the core item the player carries. */
+    public static Optional<ItemStack> moduleStack(Player player, int abilityIndex) {
+        if (abilityIndex < 0 || abilityIndex >= UpgradeTiers.ABILITY_SLOT_COUNT) return Optional.empty();
+        ItemStack core = findAbilityCore(player);
+        if (core.isEmpty()) return Optional.empty();
+        if (!core.has(ModDataComponents.ABILITY_CORE_DATA.get())) {
+            core.set(ModDataComponents.ABILITY_CORE_DATA.get(), AbilityCoreData.empty());
+        }
+        AbilityItemStackHandler handler = new AbilityItemStackHandler(core);
+        ItemStack module = handler.getStackInSlot(UpgradeTiers.ABILITY_SLOT_START + abilityIndex);
+        return module.isEmpty() ? Optional.empty() : Optional.of(module);
+    }
 }

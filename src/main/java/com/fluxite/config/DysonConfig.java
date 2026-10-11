@@ -91,10 +91,65 @@ public final class DysonConfig {
             .defineInRange("solarMoveTicksPerPixel", 100, 20, 1200);
 
     public static final ModConfigSpec.BooleanValue LASER_DAMAGE = BUILDER
-            .comment("Whether the orbital laser damages entities caught in the beam.",
-                    "The laser is currently a damage-only weapon; block destruction is planned",
-                    "but not implemented yet, and will sit behind this same switch when it lands.")
+            .comment("Whether the orbital laser hurts entities caught in the beam.",
+                    "A server-wide override: off means no shot from anyone hurts anything, which",
+                    "is the switch to pull for a shared or event server.")
             .define("laserDamage", true);
+
+    public static final ModConfigSpec.BooleanValue LASER_DESTRUCTION = BUILDER
+            .comment("Whether the orbital laser is allowed to break blocks.",
+                    "Separate from the damage switch, so a server can keep the beam hurting mobs",
+                    "while refusing to let it flatten terrain.",
+                    "This is the master switch only. Controlling it per beam - so one player's",
+                    "laser digs and another's does not - is planned and not implemented yet.")
+            .define("laserDestruction", true);
+
+    public static final ModConfigSpec.DoubleValue LASER_BREAK_RADIUS_BONUS = BUILDER
+            .comment("Extra blocks of destruction radius on top of the beam's own width.",
+                    "The cut already matches the beam; this is only a margin. Raise it to widen",
+                    "the crater, lower it to tighten the crater onto the beam.",
+                    "Default: 2.0")
+            .defineInRange("laserBreakRadiusBonus", 2.0D, 0.0D, 16.0D);
+
+    public static final ModConfigSpec.IntValue LASER_BREAK_BLOCKS_PER_TICK = BUILDER
+            .comment("Blocks the laser examines per server tick while carving. This is the main",
+                    "lag control: a fully upgraded beam has a quarter of a million blocks in its",
+                    "volume and chewing through them all in a few ticks spikes the server.",
+                    "Lower it for a gentler crater, raise it for a deeper one.",
+                    "Default: 512")
+            .defineInRange("laserBreakBlocksPerTick", 512, 16, 65536);
+
+    public static final ModConfigSpec.IntValue LASER_BREAK_MAX_DEPTH = BUILDER
+            .comment("Hard cap on how far past the target block the beam cuts, in blocks along",
+                    "the beam's own line. 0 (the default) means no cap: the shot goes as deep as",
+                    "its tick budget and the beam's remaining time allow, ending at the bottom of",
+                    "the world or at a block it cannot break - normally bedrock.",
+                    "Renamed from 'laserBreakReach', which defaulted to 12 and got written into",
+                    "existing configs. NeoForge does not revisit a key's value, so that stale 12",
+                    "kept capping the crater at a dozen blocks no matter what the default became;",
+                    "a new key sidesteps it instead of asking everyone to hand-edit their toml.")
+            .defineInRange("laserBreakMaxDepth", 0, 0, 320);
+
+    public static final ModConfigSpec.DoubleValue LASER_BREAK_TICKS_PER_HARDNESS = BUILDER
+            .comment("Ticks a block takes to break per point of hardness. Harder blocks therefore",
+                    "resist proportionally longer. Dirt (0.5) is near instant; obsidian (50) at the",
+                    "default takes 200 ticks (10s) and anything at or above laserMaxHardness is",
+                    "left alone entirely.",
+                    "Default: 4.0")
+            .defineInRange("laserBreakTicksPerHardness", 4.0D, 0.1D, 100.0D);
+
+    public static final ModConfigSpec.DoubleValue LASER_MAX_HARDNESS = BUILDER
+            .comment("Blocks harder than this are not breakable by the laser at all. Bedrock and",
+                    "barriers are excluded regardless, since their hardness is negative.",
+                    "Default: 50.0 (obsidian is exactly 50, so it just barely breaks)")
+            .defineInRange("laserMaxHardness", 50.0D, 0.0D, 100000.0D);
+
+    public static final ModConfigSpec.BooleanValue LASER_BREAKS_BLOCK_ENTITIES = BUILDER
+            .comment("Whether the laser may destroy blocks that hold inventories or other data",
+                    "(chests, furnaces, spawners). Off by default: burning a claimed base's",
+                    "chests with a stray shot is griefing, and the terrain around them is enough",
+                    "of a crater on its own.")
+            .define("laserBreaksBlockEntities", false);
 
     public static final ModConfigSpec SPEC = BUILDER.build();
 
@@ -136,8 +191,37 @@ public final class DysonConfig {
         return MOVE_TICKS_PER_PIXEL.get();
     }
 
-    /** Master switch for the orbital laser's effect on entities. */
+    /** Server-wide override for the orbital laser's entity damage. */
     public static boolean laserDamage() {
         return LASER_DAMAGE.get();
+    }
+
+    /** Master switch for the orbital laser's block destruction. Per-beam control is planned. */
+    public static boolean laserDestruction() {
+        return LASER_DESTRUCTION.get();
+    }
+
+    public static double laserBreakRadiusBonus() {
+        return LASER_BREAK_RADIUS_BONUS.get();
+    }
+
+    public static int laserBreakMaxDepth() {
+        return LASER_BREAK_MAX_DEPTH.get();
+    }
+
+    public static double laserBreakTicksPerHardness() {
+        return LASER_BREAK_TICKS_PER_HARDNESS.get();
+    }
+
+    public static double laserMaxHardness() {
+        return LASER_MAX_HARDNESS.get();
+    }
+
+    public static boolean laserBreaksBlockEntities() {
+        return LASER_BREAKS_BLOCK_ENTITIES.get();
+    }
+
+    public static int laserBreakBlocksPerTick() {
+        return LASER_BREAK_BLOCKS_PER_TICK.get();
     }
 }
