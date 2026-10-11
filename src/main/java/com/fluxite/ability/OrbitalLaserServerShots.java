@@ -71,9 +71,8 @@ public final class OrbitalLaserServerShots {
             // instant the beam appears.
             this.nextPulseTick = startTick + OrbitalLaserAbility.DAMAGE_INTERVAL_TICKS;
             // The shot's own hold decides how deep it can cut, shared with the renderer.
-            this.destructionState = OrbitalLaserBlockDestroyer.createState(this.pos, maxWidth,
-                    level.getMinBuildHeight(), SunPosition.direction(level.getTimeOfDay(1.0F)),
-                    holdTicks);
+            this.destructionState = OrbitalLaserBlockDestroyer.createState(this.pos,
+                    level.getMinBuildHeight(), maxWidth, holdTicks);
         }
 
         /** Spin-in, swell, this shot's hold, then shrink away - the same total the client
@@ -128,9 +127,11 @@ public final class OrbitalLaserServerShots {
             }
 
             if (shot.destruction) {
-                // The shot's full width, not the swelling beam's current one - the destroyer's
-                // offset list is walked once, so it has to be cut at the final radius.
-                OrbitalLaserBlockDestroyer.tick(level, shot.pos, shot.owner,
+                // The shot's full width, not the swelling beam's current one - the rays sweep the
+                // beam's final footprint from the first tick rather than growing into it.
+                Entity firer = shot.owner == null ? null
+                        : level.getServer().getPlayerList().getPlayer(shot.owner);
+                OrbitalLaserBlockDestroyer.tick(level, shot.pos, firer, shot.owner,
                         shot.maxWidth * 0.5F, shot.destructionState);
             }
 
