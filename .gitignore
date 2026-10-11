@@ -1,4 +1,39 @@
-﻿build/
+﻿# Gradle / IDE
+build/
 .gradle/
 .idea/
 *.iml
+
+# Build output. Rebuilt by gradle on every change, so committing it only ever
+# produces a spurious "modified" line in git status.
+/fluxite-*.jar
+
+# Dev client instance. Logs, configs, crash reports and options are all local
+# state - they change every time the game is launched.
+/run/
+
+# NOTE: libs/*.jar is deliberately NOT ignored. build.gradle imports Draconic Evolution,
+# BrandonsCore, JEI, CC:Tweaked and Jade types directly, and references every jar in libs/
+# by explicit path, so these are required compile inputs rather than local noise. They are
+# static binaries and never show up as modified, so there is nothing to gain by dropping them.
+
+# Decompiled / compiled leftovers that landed at the repo root at some point.
+# Real sources live under src/main/java.
+/com/
+/net/
+/software/
+block_javap.txt
+app.db-shm
+
+# Loose reference material and scratch files.
+new models/
+codeindex.md
+workingmemory.md
+fluxite_railgun.lua
+fluxite_reciever.lua
+build_output.log
+src.zip
+
+# Python bytecode
+__pycache__/
+*.pyc
