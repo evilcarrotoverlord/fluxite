@@ -4,6 +4,7 @@ import com.fluxite.ability.Ability;
 import com.fluxite.ability.AbilitySlotResolver;
 import net.minecraft.world.InteractionHand;
 import com.fluxite.item.AbilityModuleItem;
+import com.fluxite.item.AdvancedDysonModuleItem;
 import com.fluxite.inventory.AbilityItemStackHandler;
 import com.fluxite.data.UpgradeTiers;
 import com.fluxite.ability.OrbitalLaserAbility;
@@ -77,19 +78,36 @@ public class ServerPayloadHandler {
                 fail(player, OrbitalLaserFailure.OUT_OF_RANGE);
                 return;
             }
-            // The beams come from the sun, so it only fires inside the daylight window. The
-            // client blocks aiming outside it too, but the server is the one that decides.
-            if (!OrbitalLaserAbility.isFiringWindow(level.getDayTime())) {
+            // The beams come from the sun, so it normally only fires inside the daylight window of
+            // the overworld. The client blocks aiming outside it too, but the server decides.
+            //
+            // The advanced module is the exception: rather than refusing, it buys a sky portal and
+            // fires down from there, which is charged for below. Everything else about the shot is
+            // unchanged - same width, same hold, same destruction rules - the portal only replaces
+            // where the beam comes from.
+            boolean sunAvailable = OrbitalLaserAbility.sunAvailable(level);
+            // Read off the real slotted module, the same way the destruction flag below is - never
+            // from anything the client sent.
+            int abilityIndex = module.get().context().abilitySlotIndex() - UpgradeTiers.ABILITY_SLOT_START;
+            boolean advanced = AbilitySlotResolver.moduleStack(player, abilityIndex)
+                    .map(AdvancedDysonModuleItem::isAdvanced)
+                    .orElse(false);
+            if (!sunAvailable && !advanced) {
                 fail(player, OrbitalLaserFailure.SUN_TOO_LOW);
                 return;
             }
+            // True when this shot must come from the conjured portal rather than the sun.
+            boolean portalShot = !sunAvailable;
 
             Ability.AbilityContext abilityContext = module.get().context();
             int powerUpgrades = abilityContext.powerItemCount();
             // Two separate draws. The core pays a FLAT cost however many power upgrades are
             // slotted - consumeEnergy is used directly rather than context.tryActivate so the
-            // slot's power-cost multiplier cannot inflate it.
-            long coreCost = OrbitalLaserAbility.CORE_COST;
+            // slot's power-cost multiplier cannot inflate it. The advanced module's flat cost
+            // jumps to 102 MFE for a portal shot, because the portal is what that surcharge buys.
+            long coreCost = portalShot
+                    ? OrbitalLaserAbility.CORE_COST + AdvancedDysonModuleItem.PORTAL_EXTRA_CORE_COST
+                    : OrbitalLaserAbility.CORE_COST;
             if (abilityContext.energy().getEnergyStoredLong() < coreCost) {
                 fail(player, OrbitalLaserFailure.NOT_ENOUGH_ENERGY);
                 return;
@@ -132,7 +150,6 @@ public class ServerPayloadHandler {
             // server held still said destruction, and the shot dug through terrain the player had
             // switched off. Reading it here also means a tampered client cannot ask for destruction
             // on a server that forbids it.
-            int abilityIndex = module.get().context().abilitySlotIndex() - UpgradeTiers.ABILITY_SLOT_START;
             boolean moduleWantsDestruction = AbilitySlotResolver.moduleStack(player, abilityIndex)
                     .map(AbilityModuleItem::destructionMode)
                     .orElse(false);
@@ -146,13 +163,13 @@ public class ServerPayloadHandler {
                     OrbitalLaserAbility.holdTicks(powerUpgrades),
                     OrbitalLaserAbility.damagePerPulse(
                             OrbitalLaserAbility.powerTierTotal(player, module.get().context().abilitySlotIndex())),
-                    destruction, damage);
+                    destruction, damage, portalShot);
 
             // Same broadcast the railgun fire effect uses: everyone already viewing the target's
             // chunk sees the shot, without the block itself needing a block entity.
             PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkPos(pos),
                     new OrbitalLaserShotPayload(pos, color, OrbitalLaserAbility.maxWidth(powerUpgrades),
-                            OrbitalLaserAbility.holdTicks(powerUpgrades)));
+                            OrbitalLaserAbility.holdTicks(powerUpgrades), portalShot));
         });
     }
 
@@ -244,10 +261,35 @@ public class ServerPayloadHandler {
         });
     }
 
+    /** Points the player's own network at one of their receivers.
+     *
+     *  <p>The main receiver is per-player (it lives in {@link PlayerNetworkData}), so each player
+     *  can have their own. What must not happen is one player pointing their network at another
+     *  player's receiver: the receiver feeds that owner's sphere stats and colour, so hijacking it
+     *  would both leak another player's network to them and let them clear the real owner's main.
+     *
+     *  <p>Ownership gate matches the railgun handlers above: an unowned receiver is claimed by
+     *  whoever reaches it first (the same rule {@code ReceiverBlock} already applies on interact),
+     *  and a receiver already owned by somebody else is rejected outright. */
     public static void handleSetMainReceiver(SetMainReceiverPacket payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player)) return;
             ServerLevel level = player.serverLevel();
+
+            // Validate the target BEFORE touching any state. Previously the previous main was cleared
+            // first and PlayerNetworkData was written unconditionally afterwards, so a request for
+            // someone else's receiver (or for a position holding no receiver at all) left the player
+            // with a dangling pointer to a receiver that is no longer marked main.
+            BlockEntity newBe = level.getBlockEntity(payload.pos());
+            if (!(newBe instanceof ReceiverBlockEntity receiver)) return;
+            if (receiver.getBlockPos().distSqr(player.blockPosition()) > MAX_INTERACT_DIST_SQR) return;
+
+            if (receiver.owner == null) {
+                receiver.owner = player.getUUID();
+            } else if (!receiver.owner.equals(player.getUUID())) {
+                return; // belongs to another player - not ours to designate
+            }
+
             DysonSphereSavedData data = DysonSphereSavedData.get(level);
             PlayerNetworkData pData = data.playerData(player.getUUID());
 
@@ -264,17 +306,9 @@ public class ServerPayloadHandler {
                 }
             }
 
-            // Set isMainReceiver on the new receiver.
-            BlockEntity newBe = level.getBlockEntity(payload.pos());
-            if (newBe instanceof ReceiverBlockEntity receiver) {
-                // Ensure the receiver belongs to this player so its UI shows their network stats.
-                if (receiver.owner == null) {
-                    receiver.owner = player.getUUID();
-                }
-                receiver.isMainReceiver = true;
-                receiver.setChanged();
-                receiver.syncToClients();
-            }
+            receiver.isMainReceiver = true;
+            receiver.setChanged();
+            receiver.syncToClients();
 
             pData.mainReceiverPos = payload.pos();
             pData.mainReceiverDim = level.dimension();
@@ -291,12 +325,17 @@ public class ServerPayloadHandler {
             if (!(context.player() instanceof ServerPlayer player)) return;
             ServerLevel level = player.serverLevel();
             BlockEntity be = level.getBlockEntity(payload.pos());
-            if (be instanceof ReceiverBlockEntity receiver && receiver.owner == null) {
+            if (!(be instanceof ReceiverBlockEntity receiver)) return;
+            if (receiver.getBlockPos().distSqr(player.blockPosition()) > MAX_INTERACT_DIST_SQR) return;
+            // Same ownership gate as handleSetMainReceiver and the railgun handlers: claim if
+            // unowned, reject if this is somebody else's receiver. Without this any player could
+            // reach into another player's receiver and flip its beam colour.
+            if (receiver.owner == null) {
                 receiver.owner = player.getUUID();
+            } else if (!receiver.owner.equals(player.getUUID())) {
+                return;
             }
-            if (be instanceof ReceiverBlockEntity receiver) {
-                receiver.toggleBeamColour();
-            }
+            receiver.toggleBeamColour();
         });
     }
 

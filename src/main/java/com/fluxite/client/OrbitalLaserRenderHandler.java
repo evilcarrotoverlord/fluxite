@@ -163,6 +163,9 @@ public final class OrbitalLaserRenderHandler {
         renderTargetOutline(buffers, minecraft, camera);
         renderShots(buffers, poseStack, camera, OrbitalLaserClientState.shots(), level,
                 gameTime, partialTick);
+        // Sky portals for advanced-module shots. Drawn after the ordinary beams so the falling
+        // column sits in front of the rift that spawned it.
+        SkyPortalRenderer.render(buffers, camera, level, gameTime, partialTick);
     }
 
     /** Selection box on the block being targeted, tinted with the player's own network colour. */
@@ -237,17 +240,35 @@ public final class OrbitalLaserRenderHandler {
             int cutDepth = OrbitalLaserAbility.cutDepth(shot.pos.getY(),
                     level.getMinBuildHeight(), shot.maxWidth * 0.5F, shot.holdTicks);
             float extension = BASE_EXTENSION + cutDepth;
-            Vector3f base = new Vector3f(centre).sub(new Vector3f(sunDirection).mul(extension));
+
+            // A sun shot arrives along the sun's direction from the sun itself. A portal shot has
+            // no sun behind it - that is the whole reason the portal exists - so it falls straight
+            // down from the rift instead. Without this the beam still tracks the sun/moon position,
+            // which at night points at nothing and leaves the column visibly off-target.
+            Vector3f origin;
+            Vector3f direction;
+            if (shot.portal) {
+                BlockPos anchor = SkyPortalState.anchorFor(shot.pos, level.getMaxBuildHeight());
+                origin = new Vector3f(
+                        (float) (anchor.getX() + 0.5 - camera.x),
+                        (float) (anchor.getY() + 0.5 - camera.y),
+                        (float) (anchor.getZ() + 0.5 - camera.z));
+                direction = new Vector3f(0.0F, 1.0F, 0.0F);
+            } else {
+                origin = sunOffset;
+                direction = sunDirection;
+            }
+            Vector3f base = new Vector3f(centre).sub(new Vector3f(direction).mul(extension));
 
             float r = ((shot.color >> 16) & 0xFF) / 255.0F;
             float g = ((shot.color >> 8) & 0xFF) / 255.0F;
             float b = (shot.color & 0xFF) / 255.0F;
 
             if (elapsed < SPIN_TICKS) {
-                renderSpinIn(core, glow, matrix, base, sunOffset, reach, r, g, b, elapsed,
+                renderSpinIn(core, glow, matrix, base, origin, reach, r, g, b, elapsed,
                         shot.phaseOffset, f2, spinSin, spinCos);
             } else {
-                renderThickBeam(core, glow, matrix, base, sunOffset, reach, r, g, b,
+                renderThickBeam(core, glow, matrix, base, origin, reach, r, g, b,
                         elapsed - SPIN_TICKS, shot.maxWidth, shot.holdTicks, f2, spinSin, spinCos);
             }
         }

@@ -119,6 +119,16 @@ public final class DysonConfig {
                     "Default: 512")
             .defineInRange("laserBreakBlocksPerTick", 512, 16, 65536);
 
+    public static final ModConfigSpec.BooleanValue LASER_PORTAL_LIGHT = BUILDER
+            .comment("Whether a sky-portal beam (Advanced Dyson Laser Control Module, fired with no",
+                    "usable sun) lights the area around it. Implemented with real light blocks",
+                    "placed along the beam while it runs and removed when it ends, because the",
+                    "client renderer only samples light data a chunk rebuild has already uploaded -",
+                    "writing to the client light engine directly has no visible effect.",
+                    "Turning this off costs nothing but the glow.",
+                    "Default: true")
+            .define("laserPortalLight", true);
+
     public static final ModConfigSpec.IntValue LASER_BREAK_MAX_DEPTH = BUILDER
             .comment("Hard cap on how far past the target block the beam cuts, in blocks along",
                     "the beam's own line. 0 (the default) means no cap: the shot goes as deep as",
@@ -199,6 +209,11 @@ public final class DysonConfig {
     /** Master switch for the orbital laser's block destruction. Per-beam control is planned. */
     public static boolean laserDestruction() {
         return LASER_DESTRUCTION.get();
+    }
+
+    /** Whether a sky-portal beam lights the area it runs through. See {@link #LASER_PORTAL_LIGHT}. */
+    public static boolean laserPortalLight() {
+        return LASER_PORTAL_LIGHT.get();
     }
 
     public static double laserBreakRadiusBonus() {

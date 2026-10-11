@@ -68,6 +68,9 @@ public class FluxiteMod {
             AbilityRegistry.register(ModItems.FLUXITE_WARP.get(), new FluxiteWarpAbility());
             AbilityRegistry.register(ModItems.FLUXITE_BLINK_STRIKE.get(), new FluxiteBlinkStrikeAbility());
             AbilityRegistry.register(ModItems.DYSON_LASER_CONTROL_MODULE.get(), new OrbitalLaserAbility());
+    // Same ability as the basic module - the advanced one only differs in what it does when the
+    // sun is unusable, which OrbitalLaserAbility asks about via AdvancedDysonModuleItem.
+    AbilityRegistry.register(ModItems.ADVANCED_DYSON_LASER_CONTROL_MODULE.get(), new OrbitalLaserAbility());
         });
     }
 }

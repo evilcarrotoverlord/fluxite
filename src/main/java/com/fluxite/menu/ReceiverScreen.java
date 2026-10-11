@@ -6,6 +6,7 @@ import com.fluxite.block.ReceiverBlockEntity;
 import com.fluxite.network.ReceiverBeamColourPacket;
 import com.fluxite.network.SetMainReceiverPacket;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -156,17 +157,22 @@ public class ReceiverScreen extends FluxiteScreen<ReceiverMenu> {
                 INFO_X, INFO_Y + LINE_HEIGHT * infoLine++, 0xA0A0A0, false);
 
         int by = BTN_Y;
+        // Both buttons are refused by the server unless this receiver belongs to us, so reflect
+        // that here rather than offering a control that silently does nothing.
+        Player viewingPlayer = Minecraft.getInstance().player;
+        boolean mine = be.owner == null || (viewingPlayer != null && be.owner.equals(viewingPlayer.getUUID()));
+
         int mainBtnX = BTN_A_X;
         String mainText = be.isMainReceiver ? "Main Receiver" : "Set Main Receiver";
-        AdvancedModularMachineScreen.drawButton(graphics, mainBtnX, by, BTN_W, BTN_H, be.isMainReceiver, mouseX, mouseY);
+        AdvancedModularMachineScreen.drawButton(graphics, mainBtnX, by, BTN_W, BTN_H, be.isMainReceiver && mine, mouseX, mouseY);
         graphics.drawString(font, mainText, mainBtnX + (BTN_W - font.width(mainText)) / 2, by + 3,
-                be.isMainReceiver ? 0x55FF55 : 0xDDDDDD, false);
+                be.isMainReceiver ? 0x55FF55 : (mine ? 0xDDDDDD : 0x777777), false);
 
         int colourBtnX = BTN_B_X;
         String colourText = be.usePlayerColour ? "Player beam" : "Yellow beam";
-        AdvancedModularMachineScreen.drawButton(graphics, colourBtnX, by, BTN_W, BTN_H, be.usePlayerColour, mouseX, mouseY);
+        AdvancedModularMachineScreen.drawButton(graphics, colourBtnX, by, BTN_W, BTN_H, be.usePlayerColour && mine, mouseX, mouseY);
         graphics.drawString(font, colourText, colourBtnX + (BTN_W - font.width(colourText)) / 2, by + 3,
-                be.usePlayerColour ? 0x55FF55 : 0xDDDDDD, false);
+                be.usePlayerColour ? 0x55FF55 : (mine ? 0xDDDDDD : 0x777777), false);
 
         int swatchX = SWATCH_X;
         int swatchY = by + (BTN_H - SWATCH_SIZE) / 2;
@@ -183,6 +189,13 @@ public class ReceiverScreen extends FluxiteScreen<ReceiverMenu> {
             return true;
         }
         if (button == 0) {
+            // The server rejects both of these for a receiver owned by another player, so don't
+            // send them in the first place.
+            Player viewingPlayer = Minecraft.getInstance().player;
+            ReceiverBlockEntity target = menu.blockEntity;
+            boolean mine = target.owner == null
+                    || (viewingPlayer != null && target.owner.equals(viewingPlayer.getUUID()));
+            if (!mine) return false;
             double by = topPos + BTN_Y;
             double mainBtnScreenX = leftPos + BTN_A_X;
             if (AdvancedModularMachineScreen.inRect(mouseX, mouseY, (int) mainBtnScreenX, (int) by, BTN_W, BTN_H)) {

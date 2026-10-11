@@ -12,6 +12,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3f;
 
@@ -95,15 +96,24 @@ public final class OrbitalLaserBlockDestroyer {
         return new State(down);
     }
 
-    /** Advances this shot's destruction by one tick. */
+    /** Advances this shot's destruction by one tick.
+     *
+     *  @param portal true when the shot came from a conjured sky portal, in which case the bore
+     *                runs straight down instead of along the sun's direction. */
     public static void tick(ServerLevel level, BlockPos target, Entity viewer, UUID owner, float radius,
-                            State state) {
+                            State state, boolean portal) {
         float destroyRadius = (float) destroyRadius(radius);
         int r = (int) Math.ceil(destroyRadius);
         double destroyRadiusSq = destroyRadius * destroyRadius;
 
         Vec3 base = Vec3.atCenterOf(target);
-        Vector3f sunDir = SunPosition.direction(level.getTimeOfDay(1.0F));
+        // The beam's axis. A sun shot digs along the sun's direction; a portal shot falls straight
+        // down out of the rift. This must agree with OrbitalLaserServerShots#applyDamage and with
+        // the renderer, or the beam visibly lands one way and chews terrain another - which is
+        // exactly what happened while this still hard-coded the sun and the renderer had already
+        // been taught about portals.
+        Vector3f sunDir = portal ? new Vector3f(0.0F, 1.0F, 0.0F)
+                : SunPosition.direction(level.getTimeOfDay(1.0F));
         double ax = sunDir.x;
         double ay = sunDir.y;
         double az = sunDir.z;
@@ -140,6 +150,10 @@ public final class OrbitalLaserBlockDestroyer {
         double castLength = CAST_HEADROOM + state.down;
         boolean breakEntities = DysonConfig.laserBreaksBlockEntities();
         double maxHardness = DysonConfig.laserMaxHardness();
+        // One claim memo for the whole pass: this loop can examine up to the per-tick block budget
+        // (512 by default) across far fewer distinct chunks, and the underlying FTB lookup is
+        // reflective. Held only for this tick, so it cannot outlive a claim change.
+        ChunkProtectionCompat.Cache claims = new ChunkProtectionCompat.Cache();
 
         for (int k = 0; k < rows && examined < budget; k++) {
             int a = (startRow + k) % rows - r;
@@ -157,14 +171,22 @@ public final class OrbitalLaserBlockDestroyer {
                 Vec3 to = new Vec3(px - ax * (castLength - CAST_HEADROOM),
                         py - ay * (castLength - CAST_HEADROOM), pz - az * (castLength - CAST_HEADROOM));
 
+                // viewer is the firer, looked up by UUID - and it is null the moment they log out
+                // or the world closes. ClipContext's Entity overload dereferences it immediately
+                // (EntityCollisionContext calls isDescending on it), so handing it null crashed the
+                // server on quit with a live shot in flight. CollisionContext.empty() is the
+                // no-entity equivalent and is what a null viewer should always have used.
+                CollisionContext context = viewer == null
+                        ? CollisionContext.empty()
+                        : CollisionContext.of(viewer);
                 BlockHitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
-                        ClipContext.Fluid.NONE, viewer));
+                        ClipContext.Fluid.NONE, context));
                 if (hit == null || hit.getType() != BlockHitResult.Type.BLOCK) continue;
 
                 BlockPos pos = hit.getBlockPos();
                 BlockState state2 = level.getBlockState(pos);
                 if (!isBreakable(level, pos, state2, maxHardness, breakEntities)) continue;
-                if (!ChunkProtectionCompat.canModify(level, pos, owner)) continue;
+                if (!claims.canModify(level, pos, owner)) continue;
 
                 state.progress.merge(pos, 1, Integer::sum);
             }
@@ -190,6 +212,9 @@ public final class OrbitalLaserBlockDestroyer {
         double ticksPerHardness = DysonConfig.laserBreakTicksPerHardness();
         double maxHardness = DysonConfig.laserMaxHardness();
         boolean breakEntities = DysonConfig.laserBreaksBlockEntities();
+        // Its own memo for the same reason as the examination pass above: this walks every block the
+        // beam has damaged so far, which spans many chunks but only a handful of distinct ones.
+        ChunkProtectionCompat.Cache claims = new ChunkProtectionCompat.Cache();
 
         Iterator<Map.Entry<BlockPos, Integer>> it = state.progress.entrySet().iterator();
         while (it.hasNext()) {
@@ -198,7 +223,7 @@ public final class OrbitalLaserBlockDestroyer {
 
             BlockState blockState = level.getBlockState(pos);
             if (!isBreakable(level, pos, blockState, maxHardness, breakEntities)
-                    || !ChunkProtectionCompat.canModify(level, pos, owner)) {
+                    || !claims.canModify(level, pos, owner)) {
                 broadcast(level, state.crackId, pos, -1);
                 it.remove();
                 continue;

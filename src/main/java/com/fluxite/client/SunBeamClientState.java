@@ -63,4 +63,17 @@ public final class SunBeamClientState {
     public static Map<BlockPos, ReceiverBeam> receiverBeams() {
         return RECEIVER_BEAMS;
     }
+
+    /** Drops every recorded shot and beam.
+     *
+     *  <p>Both maps are keyed by {@link BlockPos} alone and carry no dimension, so an entry
+     *  recorded while standing in the overworld is indistinguishable from one recorded in whatever
+     *  dimension the player is in now. Walking through a portal would otherwise leave the beam
+     *  rendering at the same coordinates in the Nether, where the receiver it belongs to does not
+     *  even exist. Cleared on entering any non-overworld dimension so the state cannot outlive it. */
+    public static void clear() {
+        if (RAILGUN_SHOTS.isEmpty() && RECEIVER_BEAMS.isEmpty()) return;
+        RAILGUN_SHOTS.clear();
+        RECEIVER_BEAMS.clear();
+    }
 }

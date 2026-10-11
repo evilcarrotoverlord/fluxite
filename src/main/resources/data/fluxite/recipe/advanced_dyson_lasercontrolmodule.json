@@ -1,0 +1,8 @@
+{
+  "type": "fluxite:advanced_dyson_module",
+  "category": "misc",
+  "result": {
+    "id": "fluxite:advanced_dyson_lasercontrolmodule",
+    "count": 1
+  }
+}

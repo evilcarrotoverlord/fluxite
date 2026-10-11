@@ -24,22 +24,22 @@ public class ReceiverPeripheral implements IPeripheral {
     }
 
     @Override
-    public String getType() {
+    public final String getType() {
         return "fluxite:collector";
     }
 
     @Override
-    public Object getTarget() {
+    public final Object getTarget() {
         return receiver;
     }
 
     @Override
-    public boolean equals(IPeripheral other) {
+    public final boolean equals(IPeripheral other) {
         return other instanceof ReceiverPeripheral p && p.receiver == receiver;
     }
 
     @Override
-    public int hashCode() {
+    public final int hashCode() {
         return System.identityHashCode(receiver);
     }
 
@@ -49,7 +49,7 @@ public class ReceiverPeripheral implements IPeripheral {
 
     /** The owner's network: stored, capacity, generation, full frames and loose sails. */
     @LuaFunction(mainThread = true)
-    public Object getNetworkInfo() {
+    public final Object getNetworkInfo() {
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("owner", ownerName());
         t.put("stored", receiver.networkStoredEnergy);
@@ -63,7 +63,7 @@ public class ReceiverPeripheral implements IPeripheral {
 
     /** This collector structure: banked energy, capacity, transfer rate and its build. */
     @LuaFunction(mainThread = true)
-    public Object getStructure() {
+    public final Object getStructure() {
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("storedEnergy", receiver.storedEnergy);
         t.put("capacity", receiver.structureCapacity);
@@ -80,7 +80,7 @@ public class ReceiverPeripheral implements IPeripheral {
 
     /** Ownership, main-receiver flag, charging state and the charging window. */
     @LuaFunction(mainThread = true)
-    public Object getState() {
+    public final Object getState() {
         Map<String, Object> t = new LinkedHashMap<>();
         t.put("owner", ownerName());
         t.put("isMainReceiver", receiver.isMainReceiver);

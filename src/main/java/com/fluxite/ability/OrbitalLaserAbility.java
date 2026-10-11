@@ -51,9 +51,17 @@ public class OrbitalLaserAbility implements Ability {
     public static final float DAMAGE_PER_TIER = 0.5F;
     public static final int DAMAGE_INTERVAL_TICKS = 10; // 0.5s
 
+    /** Floor on damage per pulse, applied even with no upgrades slotted.
+     *
+     *  <p>This exists because the tier term alone was a multiply: an unupgraded module has a tier
+     *  total of 0, so the pulse dealt exactly 0.0 and the beam hurt nothing at all - it read as
+     *  "invulnerable", which is a very misleading way for a weapon to behave. Upgrades are a bonus
+     *  on top of a beam that always bites. */
+    public static final float BASE_DAMAGE_PER_PULSE = 2.0F;
+
     /** Damage per pulse for a given power-module tier total. See {@link #DAMAGE_PER_TIER}. */
     public static float damagePerPulse(int tierTotal) {
-        return Math.max(0.0F, tierTotal) * DAMAGE_PER_TIER;
+        return BASE_DAMAGE_PER_PULSE + Math.max(0.0F, tierTotal) * DAMAGE_PER_TIER;
     }
 
     /** The summed 1-3 tier of every power upgrade slotted in this module's expansion row.
@@ -105,12 +113,24 @@ public class OrbitalLaserAbility implements Ability {
      *  footprint - notably the orbital laser's block destruction - must scale by this, not by the
      *  core radius. Lives here rather than in the renderer so the two cannot drift apart. */
     public static final float BEAM_GLOW_RATIO = 1.25F;
+    /** How far above the world's build ceiling the sky portal floats, in blocks.
+     *
+     *  <p>Shared by everything that has to agree on where the portal is: the client-side ring
+     *  geometry, the beam's origin, and the server-side light column. One constant because the three
+     *  had already drifted apart once.
+     *
+     *  <p>This was briefly dropped to sit a handful of blocks above the target instead, as a
+     *  diagnostic - it makes the ring easy to spot but is not what the portal is meant to do. */
+    public static final int PORTAL_SKY_OFFSET = 10;
 
-    /** Ticks after the spin-in when the initial impact blast fires: halfway through the beam's
-     *  expansion to full width, once the three focus beams have converged and it is visibly
-     *  widening. Any earlier and it lands before the beam has visibly arrived; any later and the
-     *  crater is already being bored before it goes off. */
-    public static final float IMPACT_TICK = THICK_BEAM_START_TICK + GROW_TICKS * 0.5F;
+    /** Ticks after the spin-in when the initial impact blast fires.
+     *
+     *  <p>Set to the moment the thick beam begins, and the boring is gated on the blast having gone
+     *  off. It used to land ~0.45s <em>after</em> mining started, because the destroyer began as
+     *  soon as the thick beam appeared while the blast waited out the beam's widening - so the
+     *  crater visibly started eating itself before anything detonated. The blast now opens the hole
+     *  and the beam digs into it. */
+    public static final float IMPACT_TICK = THICK_BEAM_START_TICK;
 
     /** Radius and strength of the impact blast for a beam of the given width.
      *
@@ -196,6 +216,24 @@ public class OrbitalLaserAbility implements Ability {
     public static boolean isFiringWindow(long dayTime) {
         long timeOfDay = Math.floorMod(dayTime, 24000L);
         return timeOfDay >= DAY_START && timeOfDay < DAY_END;
+    }
+
+    /** Whether this shot can be fired from the real sun where {@code level} is.
+     *
+     *  <p>Two conditions, and they are the two that make a shot impossible to source from the sun:
+     *  it must be daytime (see {@link #isFiringWindow}) and it must actually be the overworld, since
+     *  there is no sun overhead anywhere else. Matches {@code ReceiverBlockEntity#isValidLocation}
+     *  and {@code RailgunBlockEntity#isValidLocation}, which gate the same way.
+     *
+     *  <p>The basic module simply refuses when this is false ({@code OrbitalFailure.SUN_TOO_LOW}).
+     *  {@link com.fluxite.item.AdvancedDysonModuleItem} does not: it pays
+     *  {@link com.fluxite.item.AdvancedDysonModuleItem#PORTAL_EXTRA_CORE_COST} to open a sky
+     *  portal instead, which is why this is asked as a question rather than being folded into
+     *  {@link #isFiringWindow}. */
+    public static boolean sunAvailable(net.minecraft.world.level.Level level) {
+        return level != null
+                && level.dimension() == net.minecraft.world.level.Level.OVERWORLD
+                && isFiringWindow(level.getDayTime());
     }
 
     /** Final beam width in blocks for the given number of slotted power upgrades. */

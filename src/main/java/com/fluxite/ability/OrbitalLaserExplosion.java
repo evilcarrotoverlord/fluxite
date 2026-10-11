@@ -1,121 +1,101 @@
 package com.fluxite.ability;
 
-import com.fluxite.compat.ChunkProtectionCompat;
-import com.fluxite.config.DysonConfig;
-import com.fluxite.registry.ModDamageTypes;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.List;
 import java.util.UUID;
 
-/** The orbital laser's initial impact: a real, TNT-shaped detonation at the target.
+/** The orbital laser's initial impact blast.
  *
- *  <p>Written rather than delegated to {@code ServerLevel#explode} because that call takes no
- *  per-block filter, and both of this laser's rules are per-block. It has to honour FTB claims -
- *  a blast straddling a border must tear down the unclaimed half and stop - and it has to respect
- *  the config's block-entity and hardness policy. Vanilla's explosion would have blown straight
- *  through both, because it knows nothing about either.
+ *  <p>This used to be a hand-rolled sphere: iterate every cell within the radius, apply a custom
+ *  hardness-scaled damage figure and call {@code destroyBlock} on each. It carved a geometrically
+ *  perfect crater with no explosion presentation at all - no flash, no smoke, no boom, no fire -
+ *  which is why it read as "the laser quietly deleted a sphere" rather than as an impact.
  *
- *  <p>Damage maths follows vanilla's shape: a block survives when its hardness holds the resulting
- *  damage below the threshold, so obsidian resists a weak beam and a fully upgraded one takes it
- *  out. The resistance it measures against is the block's <em>hardness</em> and the same
- *  {@code laserMaxHardness} ceiling the boring uses - not vanilla's blast resistance, which marks
- *  obsidian indestructible and would have made this carve out everything around it while leaving it
- *  standing. Hardness below zero still means indestructible, which is how vanilla spells bedrock.
+ *  <p>It is now a real explosion, driven through {@link ServerLevel#explode}, with the firer as
+ *  the exploder and {@link Level.ExplosionInteraction#TNT} so blocks break and drop their items
+ *  exactly as they would around a lit charge. That buys three things a hand-rolled loop could not:
  *
- *  <p>This is the punch-out at the start of a shot. The boring afterwards is
- *  {@link OrbitalLaserBlockDestroyer}'s job, and the two deliberately disagree about pace: this is
- *  instant, that one is scaled by hardness, so the blast opens a crater and the beam then drives
- *  down through what is left. */
+ *  <ul>
+ *  <li>Real presentation - particles, sound and the irregular, ray-cast crater shape that makes an
+ *      explosion look like an explosion rather than a boolean cutout.
+ *  <li>Player attribution. Passing the shooter as the exploder is what lets a claim system see
+ *      who did it. The old loop asked about chunk claims per block by hand; a real explosion goes
+ *      through the normal path, so protection mods apply their own rules and it falls out for free.
+ *  <li>Correct interaction with everything else - mob damage, block entities, the drop merger and
+ *      the block update cascade all behave, because this is the ordinary explosion path.
+ *  </ul>
+ *
+ *  <p><b>Behaviour change worth knowing:</b> blast damage is now decided by vanilla's blast
+ *  <em>resistance</em>, not the laser's hardness ceiling. That means tough blocks survive a blast
+ * that the old rule would have chewed through - obsidian, for instance, which is what TNT does
+ * too. The beam's own boring is unaffected: that is
+ *  {@link OrbitalLaserBlockDestroyer}, a separate code path that still uses the laser's hardness
+ *  rules. So the impact opens the crater and the beam then digs through it. */
 public final class OrbitalLaserExplosion {
 
-    private static final RandomSource RANDOM = RandomSource.create();
-
-/** Fraction of peak damage a block must take to be destroyed. */
-    private static final float DESTROY_THRESHOLD = 0.3F;
+    /** How far out the four corner-filling charges sit, as a fraction of the blast power.
+     *
+     *  <p>The crater's outer radius ends up roughly {@code power + offset}. At 0.5 the charges sit
+     *  halfway to the surface and the crater reached 1.5x the power, which was too much; 0.35 keeps
+     *  the sideways reach that rounds the corners while pulling the edge back in. One number, so the
+     *  spread is tunable without touching the loop. */
+    private static final float OFFSET_FRACTION = 0.35F;
 
     private OrbitalLaserExplosion() {}
 
-    /** Detonates at {@code centre}. {@code power} is both the radius in blocks and the strength. */
-    public static void detonate(ServerLevel level, Vec3 centre, float power, UUID owner) {
+    /** Detonates the impact blast at {@code centre}.
+     *
+     *  @param power blast radius of the central charge; the caller derives this from the shot's
+     *               width via {@link OrbitalLaserAbility#impactPower}.
+     *  @param owner the firer, used as the explosion's source so the blast is attributed to them.
+     *               Null when the shot has no known owner, in which case it is unattributed.
+     *  @param destruction true for a boring shot, false for a damage-only one. Damage-only keeps the
+     *                     blast - it still hurts whatever is standing there - but leaves the terrain
+     *                     alone, which is the whole point of having the two modes. */
+    public static void detonate(ServerLevel level, Vec3 centre, float power, UUID owner,
+                                boolean destruction) {
         if (power <= 0.0F) return;
 
-        Entity firer = owner == null ? null : level.getServer().getPlayerList().getPlayer(owner);
-        double maxHardness = DysonConfig.laserMaxHardness();
-        boolean breakEntities = DysonConfig.laserBreaksBlockEntities();
+        Entity firer = owner == null ? null
+                : level.getServer().getPlayerList().getPlayer(owner);
+        if (firer != null && firer.isSpectator()) return;
 
-        int reach = Mth.ceil(power);
-        for (int dx = -reach; dx <= reach; dx++) {
-            for (int dy = -reach; dy <= reach; dy++) {
-                for (int dz = -reach; dz <= reach; dz++) {
-                    double distanceSq = dx * dx + dy * dy + dz * dz;
-                    if (distanceSq > power * power) continue;
+        // TNT interaction: break blocks and drop their items, as a lit charge would. NONE leaves
+        // the world untouched while still applying the full entity damage, particles and sound -
+        // which is what a destruction shot must not do and a damage-only shot must.
+        Level.ExplosionInteraction interaction = destruction
+                ? Level.ExplosionInteraction.TNT
+                : Level.ExplosionInteraction.NONE;
 
-                    BlockPos pos = BlockPos.containing(centre.x + dx, centre.y + dy, centre.z + dz);
-                    BlockState state = level.getBlockState(pos);
-                    if (state.isAir() || !state.getFluidState().isEmpty()) continue;
+        blast(level, firer, centre, power, destruction, interaction);
 
-                    float hardness = state.getDestroySpeed(level, pos);
-                    // Hardness, not vanilla's blast resistance. Obsidian's blast resistance is 1200
-                    // and the destroyer's is 50, so checking blast resistance made the blast skip
-                    // exactly the blocks the laser is supposed to chew through while tearing out
-                    // the sandstone around them - which is what left a hole straight through with
-                    // an obsidian plug still standing in the middle of it. One rule for the whole
-                    // weapon, and it is the laser's.
-                    if (hardness < 0.0F) continue;
-
-                    // Same ceiling the boring uses, so the blast does not become the weak link that
-                    // chews through obsidian the moment the beam itself is set not to.
-                    if (hardness > maxHardness) continue;
-                    if (!breakEntities && state.hasBlockEntity()) continue;
-                    if (!ChunkProtectionCompat.canModify(level, pos, owner)) continue;
-
-                    float distance = (float) Math.sqrt(distanceSq);
-                    float exposure = 1.0F - (distance / power);
-                    float damage = exposure * (power * 3.0F + 1.0F) / (hardness + 1.0F);
-                    if (damage < DESTROY_THRESHOLD) continue;
-
-                    level.destroyBlock(pos, true, firer);
-                }
+        // Four half-power charges, each pulled in toward the centre rather than sitting halfway out
+        // to the surface.
+        //
+        // A single explosion walks an axis-aligned cube of candidate blocks, so its crater comes out
+        // noticeably square - flat faces of removed blocks stack into straight walls. Pushing
+        // half-power blasts out along +/-X and +/-Z fills the corners that the central blast leaves
+        // behind, because each reaches sideways past the middle one's edge, and their union reads
+        // round. Four rather than six: an up/down pair would only deepen an already-open hole and
+        // would not touch the rim that reads as square.
+        float half = power * 0.5F;
+        float offset = power * OFFSET_FRACTION;
+        for (int axis = 0; axis < 2; axis++) {
+            for (int sign = -1; sign <= 1; sign += 2) {
+                Vec3 delta = axis == 0
+                        ? new Vec3(sign * offset, 0.0D, 0.0D)
+                        : new Vec3(0.0D, 0.0D, sign * offset);
+                blast(level, firer, centre.add(delta), half, destruction, interaction);
             }
         }
-
-        damageEntities(level, centre, power, owner);
-        level.playSound(null, centre.x, centre.y, centre.z, SoundEvents.GENERIC_EXPLODE,
-                SoundSource.BLOCKS, Math.min(4.0F, power * 0.25F),
-                0.7F + RANDOM.nextFloat() * 0.2F);
     }
 
-    /** The blast's entity damage, scaled by how much of each entity is actually exposed to it.
-     *
-     *  <p>Uses the squared exposure that vanilla uses, which makes an entity standing right in the
-     *  middle take the full blast while one clipping the edge takes almost nothing - the same shape
-     *  that makes a block beside the centre survive but one at the rim fly apart. */
-    private static void damageEntities(ServerLevel level, Vec3 centre, float power, UUID owner) {
-        List<Entity> entities = level.getEntitiesOfClass(Entity.class,
-                new AABB(centre, centre).inflate(power), e -> e.isAlive() && !e.isSpectator());
-        for (Entity entity : entities) {
-            if (owner != null && entity.getUUID().equals(owner)) continue;
-
-            double distance = entity.distanceToSqr(centre);
-            double radiusSq = power * power;
-            if (distance > radiusSq) continue;
-
-            double exposure = 1.0 - Math.sqrt(distance) / power;
-            float damage = (float) ((exposure * exposure) * (7.0 * power + 1.0));
-            if (damage <= 0.0F) continue;
-            entity.hurt(ModDamageTypes.orbitalLaser(level), damage);
-        }
+    private static void blast(ServerLevel level, Entity firer, Vec3 at, float power,
+                              boolean destruction, Level.ExplosionInteraction interaction) {
+        // Fire only matters when blocks are being destroyed; with NONE nothing is placed anyway.
+        level.explode(firer, at.x, at.y, at.z, power, destruction, interaction);
     }
-
-    
 }

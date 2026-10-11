@@ -66,6 +66,7 @@ output.accept(ModItems.GENERATOR.get());
                         output.accept(ModItems.DYSON_FRAME.get());
                         output.accept(ModItems.DYSON_LASER.get());
                         output.accept(ModItems.DYSON_LASER_CONTROL_MODULE.get());
+        output.accept(ModItems.ADVANCED_DYSON_LASER_CONTROL_MODULE.get());
                     })
                     .build());
 

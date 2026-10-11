@@ -55,9 +55,20 @@ public final class OrbitalLaserServerShots {
         /** Renamed from the constructor parameter of the same idea; the field cannot share the name
          *  because {@link #damage} above is already the per-pulse amount. */
         public final boolean damageMode;
+        /** Whether this shot came from a conjured sky portal rather than the sun, so it lights the
+         *  world once the beam lands. Null until then, and null again after it is handed back. */
+        public PortalBeamLight light;
+        /** Whether this shot's light column has been placed yet. The beam is lit when it reaches
+         *  the ground, not when the shot is fired - lighting the whole column during the spin-in
+         *  would announce the strike a second and a half before anything hits. */
+        private boolean lit;
+        /** True when this shot fell from a sky portal, so the beam (and its damage column) runs
+         *  straight down rather than along the sun's direction. */
+        public final boolean portal;
 
         ActiveShot(ServerLevel level, BlockPos pos, UUID owner, long startTick,
-                   float maxWidth, int holdTicks, float damage, boolean destruction, boolean damageMode) {
+                   float maxWidth, int holdTicks, float damage, boolean destruction, boolean damageMode,
+                   boolean portal) {
             this.level = level;
             this.pos = pos.immutable();
             this.owner = owner;
@@ -67,6 +78,8 @@ public final class OrbitalLaserServerShots {
             this.damage = damage;
             this.destruction = destruction;
             this.damageMode = damageMode;
+            this.portal = portal;
+            this.lit = !portal;
             // First pulse one full interval in, so it lands with the grown beam rather than the
             // instant the beam appears.
             this.nextPulseTick = startTick + OrbitalLaserAbility.DAMAGE_INTERVAL_TICKS;
@@ -90,9 +103,27 @@ public final class OrbitalLaserServerShots {
     /** Records a fired shot. Called by the payload handler once every gate has passed. A new shot
      *  on an already-occupied block replaces the old one rather than stacking damage. */
     public static void add(ServerLevel level, BlockPos pos, UUID owner, float maxWidth,
-                            int holdTicks, float damage, boolean destruction, boolean damageMode) {
+                            int holdTicks, float damage, boolean destruction, boolean damageMode,
+                            boolean portal) {
         ACTIVE.put(pos.immutable(), new ActiveShot(level, pos.immutable(), owner,
-                level.getGameTime(), maxWidth, holdTicks, damage, destruction, damageMode));
+                level.getGameTime(), maxWidth, holdTicks, damage, destruction, damageMode, portal));
+    }
+
+    /** Drops every live shot without ticking them.
+     *
+     *  <p>ACTIVE is static and each shot holds a reference to the {@link ServerLevel} it was fired
+     *  in. A shot still in flight when a world unloads would otherwise keep ticking against a
+     *  level that no longer exists - and the map would carry that stale reference into the next
+     *  world loaded in the same session. */
+    public static void clearAll() {
+        for (ActiveShot shot : ACTIVE.values()) {
+            // Hand back the light column this shot put in the world, if the level is still usable.
+            if (shot.light != null && shot.level != null) {
+                shot.light.clear(shot.level);
+                shot.light = null;
+            }
+        }
+        ACTIVE.clear();
     }
 
     /** Advances every live shot and applies its damage pulse when due. Server tick. Each shot knows
@@ -110,29 +141,46 @@ public final class OrbitalLaserServerShots {
             if (elapsed >= shot.lifetimeTicks()) {
                 // Drop the crack overlay with the shot, so nothing is left looking half-mined.
                 OrbitalLaserBlockDestroyer.clear(level, shot.destructionState);
+                // Hand back the column's light, so the area goes dark again with the beam.
+                if (shot.light != null) {
+                    shot.light.clear(level);
+                    shot.light = null;
+                }
                 it.remove();
                 continue;
             }
             // No damage until the thick beam has replaced the three spin-in beams.
             if (elapsed < OrbitalLaserAbility.THICK_BEAM_START_TICK) continue;
 
+            // The beam has finished widening and is landing: light the world now, not at fire time.
+            if (!shot.lit) {
+                shot.lit = true;
+                shot.light = PortalBeamLight.light(level, shot.pos);
+            }
+
+
                         // Halfway through the beam's expansion to full width: it has finished focusing and is visibly
             // widening, which is the moment the shot reads as landing rather than still arriving.
             if (!shot.impacted && elapsed >= OrbitalLaserAbility.IMPACT_TICK) {
                 shot.impacted = true;
-                if (shot.destruction) {
-                    OrbitalLaserExplosion.detonate(level, Vec3.atCenterOf(shot.pos),
-                            OrbitalLaserAbility.impactPower(shot.maxWidth), shot.owner);
-                }
+                // Both modes get the blast. A damage-only shot explodes with no block interaction,
+                // so it still hurts everything caught in it without touching the terrain - the two
+                // modes differ in what they do to the world, not in whether the shot lands.
+                OrbitalLaserExplosion.detonate(level, Vec3.atCenterOf(shot.pos),
+                        OrbitalLaserAbility.impactPower(shot.maxWidth), shot.owner, shot.destruction);
             }
 
-            if (shot.destruction) {
+            if (shot.destruction && shot.impacted) {
+                // Gated on the blast having gone off. The destroyer used to start as soon as the
+                // thick beam appeared while the blast was still waiting out the beam's widening,
+                // so the crater began eating itself before anything detonated. The blast now opens
+                // the hole and the beam digs into it.
                 // The shot's full width, not the swelling beam's current one - the rays sweep the
                 // beam's final footprint from the first tick rather than growing into it.
                 Entity firer = shot.owner == null ? null
                         : level.getServer().getPlayerList().getPlayer(shot.owner);
                 OrbitalLaserBlockDestroyer.tick(level, shot.pos, firer, shot.owner,
-                        shot.maxWidth * 0.5F, shot.destructionState);
+                        shot.maxWidth * 0.5F, shot.destructionState, shot.portal);
             }
 
             if (gameTime < shot.nextPulseTick) continue;
@@ -154,8 +202,17 @@ public final class OrbitalLaserServerShots {
         if (radius <= 0.0F) return;
 
         Vec3 target = Vec3.atCenterOf(shot.pos);
-        Vector3f sunDir = SunPosition.direction(shot.level.getTimeOfDay(1.0F));
-        Vec3 axis = new Vec3(sunDir.x, sunDir.y, sunDir.z).normalize();
+        // The beam's axis. A sun shot arrives along the sun's direction; a portal shot falls
+        // straight down out of the rift. The renderer makes the same choice for this shot, and
+        // they must agree - otherwise the damage column and the drawn beam are different volumes,
+        // which for a portal shot meant everything under the sky was in one and not the other.
+        Vec3 axis;
+        if (shot.portal) {
+            axis = new Vec3(0.0D, 1.0D, 0.0D);
+        } else {
+            Vector3f sunDir = SunPosition.direction(shot.level.getTimeOfDay(1.0F));
+            axis = new Vec3(sunDir.x, sunDir.y, sunDir.z).normalize();
+        }
         // The beam is drawn from BASE_EXTENSION plus the depth it is boring down the sun's line, so the
         // damage volume starts there too - otherwise an entity visibly inside the beam on the
         // underside was immune, and anything down in the shaft the beam is digging through was
@@ -169,13 +226,19 @@ public final class OrbitalLaserServerShots {
         // A generous box around the whole column, then an exact test per entity.
         AABB search = new AABB(beamStart, target.add(axis.scale(SunPosition.SUN_DISTANCE)))
                 .inflate(radius + 2.0D);
+        // The firer is attached as the damage source's attacker. Not cosmetic: EnderDragon#hurt
+        // only takes the ALWAYS_HURTS_ENDER_DRAGONS branch when the source has an entity, so an
+        // unattributed source is refused by the dragon even with the damage type tagged.
+        Entity firer = shot.owner == null ? null
+                : shot.level.getServer().getPlayerList().getPlayer(shot.owner);
+
         for (LivingEntity entity : shot.level.getEntitiesOfClass(LivingEntity.class, search)) {
             // The firer is not caught in their own beam.
             if (entity instanceof ServerPlayer player && player.getUUID().equals(shot.owner)) continue;
             if (!intersectsBeam(entity.getBoundingBox(), beamStart, axis, radius)) continue;
             // The mod's own damage type, so a kill is attributed to the laser and named
             // "vaporized by an orbital laser" rather than showing as generic damage.
-            entity.hurt(ModDamageTypes.orbitalLaser(shot.level), shot.damage);
+            entity.hurt(ModDamageTypes.orbitalLaser(shot.level, firer), shot.damage);
         }
     }
 

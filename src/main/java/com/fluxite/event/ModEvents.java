@@ -22,6 +22,7 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Per player tick: ticks each of the 4 ability slots that has both an ability item and a
@@ -111,5 +112,19 @@ public final class ModEvents {
                     player.getX() - target.getX(), player.getZ() - target.getZ());
             FluxiteBlinkStrikeAbility.disengageOrbit(state);
         }
+    }
+
+    /** A shot holds a reference to the level it was fired in, and the live-shot map is
+     *  static - so anything still in flight at shutdown would carry a dead level into the next
+     *  world loaded this session. Drop it all on the way out.
+     *
+     *  <p>ServerStoppingEvent, not ServerStoppedEvent: this removes light blocks from the world,
+     *  so it has to run while the level is still valid and before it is written to disk. Handing
+     *  the same calls to ServerStoppedEvent edits a level that is already being torn down, which
+     *  hung the client on quit - the window went black and never closed.
+     */
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        com.fluxite.ability.OrbitalLaserServerShots.clearAll();
     }
 }

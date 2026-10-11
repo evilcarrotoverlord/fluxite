@@ -41,7 +41,7 @@ public class ClientPayloadHandler {
             if (minecraft.level == null) return;
             long gameTime = minecraft.level.getGameTime();
             OrbitalLaserClientState.addShot(payload.pos(), gameTime, payload.maxWidth(), payload.holdTicks(),
-                    payload.color(), (gameTime % 360) / 60.0F);
+                    payload.color(), (gameTime % 360) / 60.0F, payload.portal(), minecraft.level);
         });
     }
 

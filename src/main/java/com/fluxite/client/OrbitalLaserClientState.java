@@ -1,6 +1,8 @@
 package com.fluxite.client;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -27,17 +29,28 @@ public final class OrbitalLaserClientState {
         public final int color;
         /** Randomises the spin phase so two shots on the same block don't animate in lockstep. */
         public final float phaseOffset;
+        /** True when this shot came from a conjured sky portal rather than the sun. The beam then
+         *  falls straight down from the portal instead of arriving along the sun's direction, and
+         *  the shot is delayed until the portal has finished forming. */
+        public final boolean portal;
+        /** The dimension this shot was fired in. Positions are bare BlockPos values with no
+         *  dimension attached, so without this a shot still running when its firer changes
+         *  dimension would keep drawing at the same coordinates in the new one. */
+        public final ResourceKey<Level> dimension;
         /** Set once the shot's initial impact burst has fired, so it happens exactly once when the
          *  thick beam replaces the spin-in rather than on every tick afterwards. */
         public boolean exploded;
 
-        Shot(BlockPos pos, long startTime, float maxWidth, int holdTicks, int color, float phaseOffset) {
+        Shot(BlockPos pos, long startTime, float maxWidth, int holdTicks, int color, float phaseOffset,
+             boolean portal, ResourceKey<Level> dimension) {
             this.pos = pos.immutable();
             this.startTime = startTime;
             this.maxWidth = maxWidth;
             this.holdTicks = holdTicks;
             this.color = color;
             this.phaseOffset = phaseOffset;
+            this.portal = portal;
+            this.dimension = dimension;
         }
 
         /** Spin-in, grow, hold, then shrink away - the whole visual life of this shot. */
@@ -99,16 +112,31 @@ public final class OrbitalLaserClientState {
     }
 
     public static void addShot(BlockPos pos, long gameTime, float maxWidth, int holdTicks, int color,
-                               float phaseOffset) {
-        shots.add(new Shot(pos, gameTime, maxWidth, holdTicks, color, phaseOffset));
+                               float phaseOffset, boolean portal, Level level) {
+        // A portal shot waits out the portal's forming animation before its beam starts, so the
+        // beam never appears falling out of a hole that has not finished opening.
+        long shotStart = portal ? gameTime + SkyPortalState.OPEN_TICKS : gameTime;
+        ResourceKey<Level> dimension = level == null ? Level.OVERWORLD : level.dimension();
+        Shot shot = new Shot(pos, shotStart, maxWidth, holdTicks, color, phaseOffset, portal, dimension);
+        if (portal) {
+            // The portal collapses from the moment the beam stops, so it closes as the shot ends
+            // rather than lingering after it.
+            SkyPortalState.open(pos, color, gameTime, shotStart + shot.lifetimeTicks(), level);
+        }
+        shots.add(shot);
     }
 
-    /** Drops finished shots. Called every client tick. */
-    public static void pruneShots(long gameTime) {
+    /** Drops finished shots, and anything belonging to a dimension the client has since left.
+     *  Called every client tick. */
+    public static void pruneShots(long gameTime, ResourceKey<Level> dimension) {
         for (Iterator<Shot> it = shots.iterator(); it.hasNext(); ) {
             Shot shot = it.next();
-            if (gameTime - shot.startTime >= shot.lifetimeTicks()) it.remove();
+            if (gameTime - shot.startTime >= shot.lifetimeTicks()
+                    || !shot.dimension.equals(dimension)) {
+                it.remove();
+            }
         }
+        SkyPortalState.prune(gameTime, dimension);
     }
 
     public static List<Shot> shots() {
@@ -119,5 +147,6 @@ public final class OrbitalLaserClientState {
     public static void reset() {
         disarm();
         shots.clear();
+        SkyPortalState.clear();
     }
 }

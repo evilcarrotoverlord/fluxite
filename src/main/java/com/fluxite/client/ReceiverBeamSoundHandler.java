@@ -8,6 +8,7 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -33,8 +34,14 @@ public final class ReceiverBeamSoundHandler {
      *  so the sound starts immediately when the beam packet arrives, not waiting for BE sync. */
     public static void tick(ReceiverBlockEntity receiver) {
         BlockPos pos = receiver.getBlockPos();
-        // Use packet-driven state from SunBeamClientState for immediate sync, fall back to BE field
-        boolean charging = SunBeamClientState.receiverBeams().containsKey(pos.immutable()) || receiver.charging;
+        // Use packet-driven state from SunBeamClientState for immediate sync, fall back to BE field.
+        // Gated on the overworld for the same reason the visuals are: the packet state is keyed by
+        // BlockPos with no dimension, so a receiver standing in the Nether would otherwise hum at
+        // coordinates belonging to somebody else's overworld beam.
+        var level = Minecraft.getInstance().level;
+        boolean inOverworld = level != null && level.dimension() == Level.OVERWORLD;
+        boolean charging = inOverworld
+                && (SunBeamClientState.receiverBeams().containsKey(pos.immutable()) || receiver.charging);
         boolean playing = ACTIVE.containsKey(pos);
 
         if (charging && !playing) {
@@ -52,6 +59,20 @@ public final class ReceiverBeamSoundHandler {
     /** Catches any receivers that stopped charging while off-screen (renderer no longer
      *  calling {@link #tick} for them). */
     public static void cleanupOffScreen() {
+        // Leaving the overworld must silence every beam, not just the ones whose receiver happens
+        // to still be ticking. Otherwise a loop started in the overworld keeps playing after a
+        // portal, because the receiver is off-screen and so cleanup would never get a chance to
+        // re-evaluate it frame by frame.
+        var currentLevel = Minecraft.getInstance().level;
+        if (currentLevel == null || currentLevel.dimension() != Level.OVERWORLD) {
+            Iterator<SoundInstance> stop = ACTIVE.values().iterator();
+            while (stop.hasNext()) {
+                Minecraft.getInstance().getSoundManager().stop(stop.next());
+                stop.remove();
+            }
+            return;
+        }
+
         Iterator<Map.Entry<BlockPos, SoundInstance>> it = ACTIVE.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<BlockPos, SoundInstance> entry = it.next();

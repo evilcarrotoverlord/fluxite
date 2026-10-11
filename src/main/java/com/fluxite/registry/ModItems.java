@@ -3,6 +3,7 @@ package com.fluxite.registry;
 import com.fluxite.item.AbilityCoreItem;
 import com.fluxite.item.DamageUpgradeItem;
 import com.fluxite.item.DysonLaserControlModuleItem;
+import com.fluxite.item.AdvancedDysonModuleItem;
 import com.fluxite.item.EfficiencyUpgradeItem;
 import com.fluxite.item.FluxiteBatteryItem;
 import com.fluxite.item.FluxiteBlinkStrikeItem;
@@ -121,6 +122,22 @@ public final class ModItems {
     public static final DeferredHolder<Item, Item> DYSON_LASER_CONTROL_MODULE =
             ITEMS.register("dyson_lasercontrolmodule",
                     () -> new DysonLaserControlModuleItem(new Item.Properties()));
+
+    /** Upgraded Dyson Laser Control Module.
+     *
+     *  <p>Crafted around an existing {@link #DYSON_LASER_CONTROL_MODULE} (see
+     *  {@code AdvancedDysonModuleRecipe}), which is why it carries the same upgrade row - the recipe
+     *  copies the source module's {@link com.fluxite.data.AbilityModuleData} onto the result, so
+     *  the chips and fire mode survive the upgrade instead of being wiped.
+     *
+     *  <p>Behaves exactly like the basic module whenever the real sun is usable. When it is not -
+     *  wrong dimension, below the horizon, or no line of sight - the module punches a portal into
+     *  the sky instead of firing from the sun, and the core draw jumps from
+     *  {@link com.fluxite.ability.OrbitalLaserAbility#CORE_COST} to
+     *  {@link AdvancedDysonModuleItem#PORTAL_EXTRA_CORE_COST} on top of it. */
+    public static final DeferredHolder<Item, Item> ADVANCED_DYSON_LASER_CONTROL_MODULE =
+            ITEMS.register("advanced_dyson_lasercontrolmodule",
+                    () -> new AdvancedDysonModuleItem(new Item.Properties()));
 
     // Geo-rendered block items depict the same model as their in-world block entity.
     /** Railgun item: NO bounds override (auto-fit, the look that renders fine) + x1.5 boost, and a

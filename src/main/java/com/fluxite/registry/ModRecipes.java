@@ -1,6 +1,7 @@
 package com.fluxite.registry;
 
 import com.fluxite.recipe.AssemblingRecipe;
+import com.fluxite.recipe.AdvancedDysonModuleRecipe;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -25,6 +26,11 @@ public final class ModRecipes {
 
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<AssemblingRecipe>> ASSEMBLING_SERIALIZER =
             RECIPE_SERIALIZERS.register("assembling", () -> AssemblingRecipe.SERIALIZER);
+
+    /** Crafting-table recipe for the advanced Dyson Laser Control Module. Its whole layout and
+     *  its NBT-carrying result are implemented in code, so the JSON only names it. */
+    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<AdvancedDysonModuleRecipe>> ADVANCED_DYSON_MODULE_SERIALIZER =
+            RECIPE_SERIALIZERS.register("advanced_dyson_module", () -> AdvancedDysonModuleRecipe.SERIALIZER);
 
     public static void register(IEventBus modBus) {
         RECIPE_TYPES.register(modBus);

@@ -52,7 +52,7 @@ public final class ClientOrbitalLaserInput {
         }
 
         long gameTime = minecraft.level.getGameTime();
-        OrbitalLaserClientState.pruneShots(gameTime);
+        OrbitalLaserClientState.pruneShots(gameTime, minecraft.level.dimension());
         OrbitalLaserClientState.expireIfStale(gameTime);
 
         if (OrbitalLaserClientState.phase() != OrbitalLaserClientState.Phase.TARGETING) return;

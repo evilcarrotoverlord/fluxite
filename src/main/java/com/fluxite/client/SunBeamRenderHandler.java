@@ -90,8 +90,17 @@ public final class SunBeamRenderHandler {
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         Minecraft minecraft = Minecraft.getInstance();
         Level level = minecraft.level;
-        // Only dimensions with a sun: the Nether/End draw their own skies.
-        if (level == null || !level.dimensionType().hasSkyLight()) return;
+        if (level == null) return;
+        // Sun beams are an overworld-only effect, and the recorded state is keyed by BlockPos with
+        // no dimension attached. hasSkyLight() is not enough on its own: the Nether has skylight in
+        // vanilla, so an overworld receiver's beam would keep drawing at the same coordinates after
+        // the player walked through a portal. Drop the state instead and let the server re-broadcast
+        // when the player returns.
+        if (level.dimension() != Level.OVERWORLD) {
+            SunBeamClientState.clear();
+            return;
+        }
+        if (!level.dimensionType().hasSkyLight()) return;
 
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vector3f sunDirection = SunPosition.direction(level.getTimeOfDay(partialTick));

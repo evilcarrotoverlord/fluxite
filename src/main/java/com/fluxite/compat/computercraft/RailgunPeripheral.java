@@ -41,22 +41,22 @@ public class RailgunPeripheral implements IPeripheral {
     }
 
     @Override
-    public String getType() {
+    public final String getType() {
         return "fluxite:railgun";
     }
 
     @Override
-    public Object getTarget() {
+    public final Object getTarget() {
         return railgun;
     }
 
     @Override
-    public boolean equals(IPeripheral other) {
+    public final boolean equals(IPeripheral other) {
         return other instanceof RailgunPeripheral p && p.railgun == railgun;
     }
 
     @Override
-    public int hashCode() {
+    public final int hashCode() {
         return System.identityHashCode(railgun);
     }
 
@@ -73,7 +73,7 @@ public class RailgunPeripheral implements IPeripheral {
 
     /** Mode, targeting, obstruction and firing readiness. */
     @LuaFunction(mainThread = true)
-    public Object getState() {
+    public final Object getState() {
         Map<String, Object> t = new LinkedHashMap<>();
         // "mode" is the raw selection (auto/sail/frame/laser); "effectiveMode" is what AUTO currently
         // resolves to from the ammunition slot, which is what the automation actually cares about.
@@ -100,7 +100,7 @@ public class RailgunPeripheral implements IPeripheral {
 
     /** This railgun's owner's own network totals. */
     @LuaFunction(mainThread = true)
-    public Object getNetworkInfo() {
+    public final Object getNetworkInfo() {
         DysonSphereSavedData dyson = data();
         if (dyson == null || railgun.owner == null) {
             return new ObjectLuaTable(new LinkedHashMap<>());
@@ -110,7 +110,7 @@ public class RailgunPeripheral implements IPeripheral {
 
     /** Every player's network, keyed by player name. */
     @LuaFunction(mainThread = true)
-    public Object getNetworks() {
+    public final Object getNetworks() {
         Map<String, Object> out = new LinkedHashMap<>();
         DysonSphereSavedData dyson = data();
         if (dyson == null) return new ObjectLuaTable(out);
@@ -134,14 +134,14 @@ public class RailgunPeripheral implements IPeripheral {
      *  string) for "no filter", and an optional-argument form proved unreliable. Numbers cannot
      *  trip that check. Use {@link #getPixelsOf} when you need a player filter. */
     @LuaFunction(mainThread = true)
-    public Object getPixels(int face, int limit) throws LuaException {
+    public final Object getPixels(int face, int limit) throws LuaException {
         if (face < -1 || face > 5) throw new LuaException("face must be 0-5, or -1 for every face");
         return pixelRows(face, null, limit);
     }
 
     /** As {@link #getPixels}, but only pixels belonging to one player. */
     @LuaFunction(mainThread = true)
-    public Object getPixelsOf(int face, String ownerName, int limit) throws LuaException {
+    public final Object getPixelsOf(int face, String ownerName, int limit) throws LuaException {
         if (face < -1 || face > 5) throw new LuaException("face must be 0-5, or -1 for every face");
         UUID filter = (ownerName == null || ownerName.isEmpty()) ? null : uuidFor(ownerName);
         return pixelRows(face, filter, limit);
@@ -172,7 +172,7 @@ public class RailgunPeripheral implements IPeripheral {
 
     /** One pixel's detail, or nil when the coordinates are out of range. */
     @LuaFunction(mainThread = true)
-    public Object getPixel(int face, int index) {
+    public final Object getPixel(int face, int index) {
         DysonSphereSavedData dyson = data();
         if (dyson == null || face < 0 || face > 5) return null;
         if (index < 0 || index >= dyson.grid[face].length) return null;
@@ -185,7 +185,7 @@ public class RailgunPeripheral implements IPeripheral {
     /** Switches launch mode, like the GUI's mode button. Now covers all four modes, since laser
      *  work has to be reachable from automation too. */
     @LuaFunction(mainThread = true)
-    public boolean setMode(String mode) throws LuaException {
+    public final boolean setMode(String mode) throws LuaException {
         RailgunMode chosen;
         if (mode == null || mode.equalsIgnoreCase("auto")) {
             chosen = RailgunMode.AUTO;
@@ -209,7 +209,7 @@ public class RailgunPeripheral implements IPeripheral {
     /** Aims at a pixel under the same rules as the GUI's click - including refusing to
      *  redirect while the owner already has an unfinished pixel targeted. */
     @LuaFunction(mainThread = true)
-    public boolean targetPixel(int face, int index) throws LuaException {
+    public final boolean targetPixel(int face, int index) throws LuaException {
         ServerLevel level = serverLevel();
         if (level == null) throw new LuaException("railgun is not loaded");
         if (railgun.owner == null) throw new LuaException("this railgun has no owner yet");
@@ -221,7 +221,7 @@ public class RailgunPeripheral implements IPeripheral {
 
     /** Drops the current target. */
     @LuaFunction(mainThread = true)
-    public boolean clearTarget() {
+    public final boolean clearTarget() {
         railgun.targetFace = -1;
         railgun.targetPixel = -1;
         railgun.setChanged();
