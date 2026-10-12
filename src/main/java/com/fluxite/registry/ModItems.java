@@ -82,6 +82,10 @@ public final class ModItems {
     public static final DeferredHolder<Item, Item> FLUXITE_PLATE_INFUSED =
             ITEMS.register("fluxite_plate_infused", () -> new Item(new Item.Properties()));
 
+    public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> ORE_ASSEMBLER =
+            ITEMS.register("ore_assembler", () -> new FluxiteGeoBlockItem(ModBlocks.ORE_ASSEMBLER.get(),
+                    new Item.Properties(), geo("ore_assembler.geo.json"), blockTexture("fluxiteblock"), itemAnimation("ore_assembler")));
+
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> FLUXITE_ASSEMBLER =
             ITEMS.register("fluxite_assembler", () -> new FluxiteGeoBlockItem(ModBlocks.FLUXITE_ASSEMBLER.get(),
                     new Item.Properties(), geo("assembler.geo.json"), blockTexture("fluxiteblock"), itemAnimation("assembler")));

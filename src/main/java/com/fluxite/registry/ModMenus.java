@@ -3,6 +3,7 @@ package com.fluxite.registry;
 import com.fluxite.menu.AbilityCoreMenu;
 import com.fluxite.menu.BatteryMenu;
 import com.fluxite.menu.FluxiteAssemblerMenu;
+import com.fluxite.menu.OreAssemblerMenu;
 import com.fluxite.menu.GeneratorMenu;
 import com.fluxite.menu.SolarGeneratorMenu;
 import com.fluxite.menu.RailgunMenu;
@@ -21,6 +22,9 @@ public final class ModMenus {
 
     public static final DeferredHolder<MenuType<?>, MenuType<AbilityCoreMenu>> ABILITY_CORE_MENU =
             MENU_TYPES.register("ability_core", () -> IMenuTypeExtension.create(AbilityCoreMenu::fromNetwork));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<OreAssemblerMenu>> ORE_ASSEMBLER_MENU =
+            MENU_TYPES.register("ore_assembler", () -> IMenuTypeExtension.create(OreAssemblerMenu::fromNetwork));
 
     public static final DeferredHolder<MenuType<?>, MenuType<FluxiteAssemblerMenu>> ASSEMBLER_MENU =
             MENU_TYPES.register("fluxite_assembler", () -> IMenuTypeExtension.create(FluxiteAssemblerMenu::fromNetwork));

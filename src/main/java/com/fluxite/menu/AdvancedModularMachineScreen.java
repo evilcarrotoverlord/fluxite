@@ -181,14 +181,23 @@ public class AdvancedModularMachineScreen extends FluxiteScreen<SolarGeneratorMe
      *  tall (3+1+3=7px) per segment. Empty art at (25,24): rows 24/27/28; filled overlay
      *  (tinted by colorArgb) at (25,30): rows 30/33/34. Same 8px widths as before. */
     public static void drawEnergyBar(GuiGraphics g, int x, int y, int totalW, long cur, long max, int colorArgb) {
-        drawBarSegments(g, x, y, totalW, 25, 33, 41, 24, 27, 28);
+        drawEnergyBar(g, x, y, totalW, cur, max, colorArgb, 1);
+    }
+
+    /** Same bar at any thickness. The art is a 3x3 grid - left/mid/right columns by top/mid/bottom
+     *  rows - so a thicker bar grows the MIDDLE row and keeps the 3px caps at their natural size,
+     *  rather than scaling the whole thing (which smears the caps and the seam).
+     *  @param midH height of the middle row; total height is 6 + midH. */
+    public static void drawEnergyBar(GuiGraphics g, int x, int y, int totalW, long cur, long max, int colorArgb, int midH) {
+        int mid = Math.max(1, midH);
+        drawBarSegments(g, x, y, totalW, mid, 25, 33, 41, 24, 27, 28);
 
         if (max <= 0) return;
         int filled = (int) ((cur * (long) totalW) / max);
         if (filled <= 0) return;
 
         setTint(g, colorArgb);
-        drawFilledBarSegments(g, x, y, totalW, filled, 25, 33, 41, 30, 33, 34);
+        drawFilledBarSegments(g, x, y, totalW, filled, mid, 25, 33, 41, 30, 33, 34);
         g.setColor(1.0f, 1.0f, 1.0f, 1.0f);
     }
 
@@ -204,44 +213,46 @@ public class AdvancedModularMachineScreen extends FluxiteScreen<SolarGeneratorMe
         g.pose().popPose();
     }
 
-    private static void drawBarSegments(GuiGraphics g, int x, int y, int totalW,
+    private static void drawBarSegments(GuiGraphics g, int x, int y, int totalW, int midH,
             int uEmpty, int uMid, int uEnd, int vTop, int vMid, int vBot) {
         final int CAP = 8;
         int midW = Math.max(0, totalW - CAP * 2);
+        int botY = y + 3 + midH;
 
         blit(g, x, y, uEmpty, vTop, CAP, 3);
-        blit(g, x, y + 3, uEmpty, vMid, CAP, 1);
-        blit(g, x, y + 4, uEmpty, vBot, CAP, 3);
+        blitMiddleRow(g, x, y + 3, uEmpty, vMid, CAP, midH);
+        blit(g, x, botY, uEmpty, vBot, CAP, 3);
 
         for (int step = 0; step < midW; step += 8) {
             int segmentW = Math.min(8, midW - step);
             blit(g, x + CAP + step, y, uMid, vTop, segmentW, 3);
-            blit(g, x + CAP + step, y + 3, uMid, vMid, segmentW, 1);
-            blit(g, x + CAP + step, y + 4, uMid, vBot, segmentW, 3);
+            blitMiddleRow(g, x + CAP + step, y + 3, uMid, vMid, segmentW, midH);
+            blit(g, x + CAP + step, botY, uMid, vBot, segmentW, 3);
         }
 
         blit(g, x + totalW - CAP, y, uEnd, vTop, CAP, 3);
-        blit(g, x + totalW - CAP, y + 3, uEnd, vMid, CAP, 1);
-        blit(g, x + totalW - CAP, y + 4, uEnd, vBot, CAP, 3);
+        blitMiddleRow(g, x + totalW - CAP, y + 3, uEnd, vMid, CAP, midH);
+        blit(g, x + totalW - CAP, botY, uEnd, vBot, CAP, 3);
     }
 
-    private static void drawFilledBarSegments(GuiGraphics g, int x, int y, int totalW, int filled,
+    private static void drawFilledBarSegments(GuiGraphics g, int x, int y, int totalW, int filled, int midH,
             int uStart, int uMid, int uEnd, int vTop, int vMid, int vBot) {
         final int CAP = 8;
         int midW = Math.max(0, totalW - CAP * 2);
+        int botY = y + 3 + midH;
 
         int fStart = Math.min(CAP, filled);
         blit(g, x, y, uStart, vTop, fStart, 3);
-        blit(g, x, y + 3, uStart, vMid, fStart, 1);
-        blit(g, x, y + 4, uStart, vBot, fStart, 3);
+        blitMiddleRow(g, x, y + 3, uStart, vMid, fStart, midH);
+        blit(g, x, botY, uStart, vBot, fStart, 3);
 
         if (filled > CAP && midW > 0) {
             int fMid = Math.min(midW, filled - CAP);
             for (int step = 0; step < fMid; step += 8) {
                 int segmentW = Math.min(8, fMid - step);
                 blit(g, x + CAP + step, y, uMid, vTop, segmentW, 3);
-                blit(g, x + CAP + step, y + 3, uMid, vMid, segmentW, 1);
-                blit(g, x + CAP + step, y + 4, uMid, vBot, segmentW, 3);
+                blitMiddleRow(g, x + CAP + step, y + 3, uMid, vMid, segmentW, midH);
+                blit(g, x + CAP + step, botY, uMid, vBot, segmentW, 3);
             }
         }
 
@@ -249,8 +260,8 @@ public class AdvancedModularMachineScreen extends FluxiteScreen<SolarGeneratorMe
             int fEnd = Math.min(CAP, filled - (totalW - CAP));
             if (fEnd > 0) {
                 blit(g, x + totalW - CAP, y, uEnd, vTop, fEnd, 3);
-                blit(g, x + totalW - CAP, y + 3, uEnd, vMid, fEnd, 1);
-                blit(g, x + totalW - CAP, y + 4, uEnd, vBot, fEnd, 3);
+                blitMiddleRow(g, x + totalW - CAP, y + 3, uEnd, vMid, fEnd, midH);
+                blit(g, x + totalW - CAP, botY, uEnd, vBot, fEnd, 3);
             }
         }
     }
@@ -266,6 +277,19 @@ public class AdvancedModularMachineScreen extends FluxiteScreen<SolarGeneratorMe
     /** Integer-only blit - prevents sub-pixel blur. */
     private static void blit(GuiGraphics g, int x, int y, int u, int v, int w, int h) {
         g.blit(TEXTURE, x, y, (float) u, (float) v, w, h, TEX_W, TEX_H);
+    }
+
+    /** Repeats the art's 1px middle row to reach the requested height.
+     *
+     *  <p>{@link #blit} uses one rect for BOTH source and destination, so asking it for a 14px
+     *  middle row would sample v..v+14 in the sheet and run straight through the bottom row's
+     *  pixels (and whatever sits above them). Repeating the single row instead keeps every blit at
+     *  native 1px, which is what makes a thicker bar crisp instead of smeared.
+     */
+    private static void blitMiddleRow(GuiGraphics g, int x, int y, int u, int v, int w, int h) {
+        for (int row = 0; row < h; row++) {
+            blit(g, x, y + row, u, v, w, 1);
+        }
     }
 
     // ════════════════════════════════════════════════════════════════════════

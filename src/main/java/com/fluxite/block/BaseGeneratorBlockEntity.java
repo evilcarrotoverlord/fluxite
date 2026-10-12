@@ -1,5 +1,6 @@
 package com.fluxite.block;
 
+import com.fluxite.energy.IEnergyStorageLong;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -27,7 +28,7 @@ import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-public abstract class BaseGeneratorBlockEntity extends BlockEntity implements MenuProvider, GeoBlockEntity {
+public abstract class BaseGeneratorBlockEntity extends BlockEntity implements MenuProvider, GeoBlockEntity, IEnergyStorageLong {
 
     protected final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 

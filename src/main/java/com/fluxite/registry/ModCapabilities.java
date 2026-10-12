@@ -3,6 +3,7 @@ package com.fluxite.registry;
 import com.fluxite.FluxiteMod;
 import com.fluxite.block.AssemblerFaceMode;
 import com.fluxite.block.FluxiteAssemblerBlockEntity;
+import com.fluxite.block.OreAssemblerBlockEntity;
 import com.fluxite.energy.AbilityCoreEnergyStorage;
 import com.fluxite.energy.BatteryItemEnergyStorage;
 import com.fluxite.energy.IEnergyStorageLong;
@@ -47,7 +48,12 @@ public final class ModCapabilities {
 
     /** A configurable assembler face accepts item input unless it is OFF (NEUTRAL and PUSH both
      *  accept input; PUSH additionally exports the result out this face). */
-    private static boolean isAssemblerFaceAccepting(FluxiteAssemblerBlockEntity be, Direction side) {
+private static boolean isAssemblerFaceAccepting(FluxiteAssemblerBlockEntity be, Direction side) {
+        return be.isConfigurable(side) || be.getSideMode(side) != AssemblerFaceMode.OFF;
+    }
+
+    /** Same face rule as the assembler, for the ore assembler. */
+    private static boolean isOreAssemblerFaceAccepting(OreAssemblerBlockEntity be, Direction side) {
         return be.isConfigurable(side) || be.getSideMode(side) != AssemblerFaceMode.OFF;
     }
 
@@ -56,6 +62,17 @@ public final class ModCapabilities {
                 Capabilities.EnergyStorage.ITEM,
                 (stack, ctx) -> new AbilityCoreEnergyStorage(stack),
                 ModItems.ABILITY_CORE.get()
+        );
+
+        event.registerBlockEntity(
+                Capabilities.EnergyStorage.BLOCK,
+                ModBlockEntities.ORE_ASSEMBLER.get(),
+                (be, side) -> be.getEnergyStorage()
+        );
+        event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
+                ModBlockEntities.ORE_ASSEMBLER.get(),
+                (be, side) -> side != null && !isOreAssemblerFaceAccepting(be, side) ? NO_ITEMS : be.getItemHandler()
         );
 
         event.registerBlockEntity(

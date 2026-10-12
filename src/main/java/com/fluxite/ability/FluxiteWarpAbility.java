@@ -3,6 +3,9 @@ package com.fluxite.ability;
 import com.fluxite.data.AbilityCoreData;
 import com.fluxite.data.UpgradeTiers;
 import com.fluxite.data.WarpTargetData;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import com.fluxite.registry.ModAttachments;
 import com.fluxite.registry.ModDataComponents;
 import net.minecraft.world.item.ItemStack;
@@ -58,14 +61,36 @@ public class FluxiteWarpAbility implements Ability {
             return;
         }
 
-        if (state.savedPos == null) return; // nothing bookmarked yet
+        // The bookmark's durable home is the warp module's own data component. WarpPlayerState is a
+        // transient attachment that is explicitly not serialized, so on a multiplayer server every
+        // relog handed the player a blank one and the activation path returned early forever after -
+        // the warp simply stopped existing for that session, with no message. That component is
+        // already written on shift+press and already synced for the tooltip, so it is read here as
+        // the source of truth and the attachment is only a cache for the current session.
+        BlockPos savedPos = state.savedPos;
+        ResourceKey<Level> savedDimension = state.savedDimension;
+        if (savedPos == null || savedDimension == null) {
+            ItemStack coreStack = context.energy().getCoreStack();
+            AbilityCoreData coreData = coreStack.getOrDefault(
+                    ModDataComponents.ABILITY_CORE_DATA.get(), AbilityCoreData.empty());
+            java.util.List<ItemStack> slotItems = coreData.items();
+            if (context.abilitySlotIndex() < 0 || context.abilitySlotIndex() >= slotItems.size()) return;
+            WarpTargetData stored = slotItems.get(context.abilitySlotIndex())
+                    .get(ModDataComponents.WARP_TARGET_DATA.get());
+            if (stored == null || stored.pos() == null || stored.dimension() == null) return;
+            savedPos = stored.pos();
+            savedDimension = stored.dimension();
+            // Repopulate the session cache so the rest of this call and any later one is consistent.
+            state.savedPos = savedPos;
+            state.savedDimension = savedDimension;
+        }
 
-        boolean sameDimension = state.savedDimension == player.level().dimension();
+        boolean sameDimension = savedDimension == player.level().dimension();
         boolean crossDimUnlocked = context.powerItemCount() >= CROSS_DIM_POWER_MODULES;
 
         long cost;
         if (sameDimension) {
-            double distance = Math.sqrt(player.blockPosition().distSqr(state.savedPos));
+            double distance = Math.sqrt(player.blockPosition().distSqr(savedPos));
             double effectiveRange = BASE_RANGE * Math.max(1.0, context.damageMultiplier());
             if (distance > effectiveRange) {
                 return; // out of range; keep the bookmark
@@ -82,12 +107,12 @@ public class FluxiteWarpAbility implements Ability {
             return; // not enough FE; keep the bookmark
         }
 
-        ServerLevel targetLevel = player.getServer() == null ? null : player.getServer().getLevel(state.savedDimension);
+        ServerLevel targetLevel = player.getServer() == null ? null : player.getServer().getLevel(savedDimension);
         if (targetLevel == null) {
             return; // target dimension no longer exists
         }
 
-        serverPlayer.teleportTo(targetLevel, state.savedPos.getX() + 0.5, state.savedPos.getY(), state.savedPos.getZ() + 0.5,
+        serverPlayer.teleportTo(targetLevel, savedPos.getX() + 0.5, savedPos.getY(), savedPos.getZ() + 0.5,
                 java.util.Set.of(), player.getYRot(), player.getXRot());
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.0F);

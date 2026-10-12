@@ -3,6 +3,7 @@ package com.fluxite.client;
 import com.fluxite.client.model.GeneratorModel;
 import com.fluxite.client.model.SolarGeneratorModel;
 import com.fluxite.client.renderer.FluxiteAssemblerBlockEntityRenderer;
+import com.fluxite.client.renderer.OreAssemblerBlockEntityRenderer;
 import com.fluxite.client.renderer.FluxiteBatteryBlockEntityRenderer;
 import com.fluxite.client.renderer.FluxiteCableBlockEntityRenderer;
 import com.fluxite.client.renderer.FluxiteLampBlockEntityRenderer;
@@ -37,6 +38,7 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void onRegisterScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenus.ABILITY_CORE_MENU.get(), AbilityCoreScreen::new);
+        event.register(ModMenus.ORE_ASSEMBLER_MENU.get(), OreAssemblerScreen::new);
         event.register(ModMenus.ASSEMBLER_MENU.get(), FluxiteAssemblerScreen::new);
         // Uses AdvancedModularMachineScreen chrome (master_machine_sheet.png).
         event.register(ModMenus.SOLAR_GENERATOR_MENU.get(), AdvancedModularMachineScreen::new);
@@ -70,6 +72,7 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.EXTENDER_BE.get(), CollectorExtenderBlockEntityRenderer::new);
         // Assembler: geo/assembler.geo.json; furnace-style FACING rotation, glowing result
         // window while crafting, item icons rendered on the 8 input slots + window slot.
+        event.registerBlockEntityRenderer(ModBlockEntities.ORE_ASSEMBLER.get(), OreAssemblerBlockEntityRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_ASSEMBLER.get(), FluxiteAssemblerBlockEntityRenderer::new);
         // Transformer: geo/transformer.geo.json, rotated so the model-south terminal-plate/frame
         // back presses against the connected structure while model-north points along FACING.

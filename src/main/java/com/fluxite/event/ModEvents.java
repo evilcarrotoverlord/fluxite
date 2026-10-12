@@ -22,6 +22,8 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -114,6 +116,23 @@ public final class ModEvents {
         }
     }
 
+    @SubscribeEvent
+    public static void onServerStarted(ServerStartedEvent event) {
+        // Price every ore once at startup. The table is built from the loaded datapack's
+        // worldgen registries, so this is the earliest point where the numbers are final, and
+        // nothing downstream has to recalculate when a player inserts an ore.
+        com.fluxite.data.OreYield.precomputeAll(event.getServer().registryAccess());
+    }
+
+    @SubscribeEvent
+    public static void onLevelLoad(LevelEvent.Load event) {
+        // Client side, for the JEI page. The server never sees LevelEvent.Load.
+        var level = event.getLevel();
+        if (level.isClientSide()) {
+            com.fluxite.data.OreYield.precomputeAll(level.registryAccess());
+        }
+    }
+
     /** A shot holds a reference to the level it was fired in, and the live-shot map is
      *  static - so anything still in flight at shutdown would carry a dead level into the next
      *  world loaded this session. Drop it all on the way out.
@@ -123,8 +142,9 @@ public final class ModEvents {
      *  the same calls to ServerStoppedEvent edits a level that is already being torn down, which
      *  hung the client on quit - the window went black and never closed.
      */
-    @net.neoforged.bus.api.SubscribeEvent
+    @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         com.fluxite.ability.OrbitalLaserServerShots.clearAll();
+        com.fluxite.data.OreYield.invalidate();
     }
 }

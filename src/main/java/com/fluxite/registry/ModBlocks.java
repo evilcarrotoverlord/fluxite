@@ -1,6 +1,7 @@
 package com.fluxite.registry;
 
 import com.fluxite.block.FluxiteAssemblerBlock;
+import com.fluxite.block.OreAssemblerBlock;
 import com.fluxite.block.FluxiteBatteryBlock;
 import com.fluxite.block.FluxiteCableBlock;
 import com.fluxite.block.FluxiteLampBlock;
@@ -23,6 +24,15 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public final class ModBlocks {
 
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks("fluxite");
+
+    public static final DeferredBlock<OreAssemblerBlock> ORE_ASSEMBLER =
+            BLOCKS.register("ore_assembler", () -> new OreAssemblerBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.METAL)
+                            .strength(4.0f, 6.0f)
+                            .requiresCorrectToolForDrops()
+                            .sound(SoundType.METAL)
+                            .noOcclusion()));
 
     public static final DeferredBlock<FluxiteAssemblerBlock> FLUXITE_ASSEMBLER =
             BLOCKS.register("fluxite_assembler", () -> new FluxiteAssemblerBlock(

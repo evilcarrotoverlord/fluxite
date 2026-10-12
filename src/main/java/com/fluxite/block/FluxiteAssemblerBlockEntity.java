@@ -1,6 +1,7 @@
 package com.fluxite.block;
 
 import com.fluxite.data.UpgradeTiers;
+import com.fluxite.energy.IEnergyStorageLong;
 import com.fluxite.energy.AssemblerEnergyStorage;
 import com.fluxite.inventory.AssemblerItemHandler;
 import com.fluxite.item.EfficiencyUpgradeItem;
@@ -47,7 +48,7 @@ import java.util.Optional;
  *  buffer, 160,000 FE/craft over 200 ticks = 800 FE/t draw (efficiency chips cut the total
  *  per-craft cost, lowering the per-tick draw with it). The battery slot adds capacity; the
  *  two upgrade slots take a speed and/or an efficiency chip. */
-public class FluxiteAssemblerBlockEntity extends BlockEntity implements MenuProvider, GeoBlockEntity {
+public class FluxiteAssemblerBlockEntity extends BlockEntity implements MenuProvider, GeoBlockEntity, IEnergyStorageLong {
 
     public static final int INPUT_SLOT_COUNT = 8;
     public static final int OUTPUT_SLOT = 8;

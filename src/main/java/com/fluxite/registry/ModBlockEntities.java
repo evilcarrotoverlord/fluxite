@@ -1,6 +1,7 @@
 package com.fluxite.registry;
 
 import com.fluxite.block.FluxiteAssemblerBlockEntity;
+import com.fluxite.block.OreAssemblerBlockEntity;
 import com.fluxite.block.FluxiteBatteryBlockEntity;
 import com.fluxite.block.FluxiteCableBlockEntity;
 import com.fluxite.block.FluxiteLampBlockEntity;
@@ -23,6 +24,10 @@ public final class ModBlockEntities {
 
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, "fluxite");
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<OreAssemblerBlockEntity>> ORE_ASSEMBLER =
+            BLOCK_ENTITY_TYPES.register("ore_assembler", () -> BlockEntityType.Builder.of(
+                    OreAssemblerBlockEntity::new, ModBlocks.ORE_ASSEMBLER.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FluxiteAssemblerBlockEntity>> FLUXITE_ASSEMBLER =
             BLOCK_ENTITY_TYPES.register("fluxite_assembler", () -> BlockEntityType.Builder.of(

@@ -1,5 +1,6 @@
 package com.fluxite.compat.jei;
 
+import com.mojang.logging.LogUtils;
 import com.fluxite.FluxiteMod;
 import com.fluxite.recipe.AssemblingRecipe;
 import com.fluxite.registry.ModItems;
@@ -13,6 +14,10 @@ import mezz.jei.api.registration.IRecipeRegistration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import com.fluxite.block.OreAssemblerBlockEntity;
+import com.fluxite.data.OreYield;
+import net.minecraft.world.item.BlockItem;
+import java.util.ArrayList;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -34,7 +39,9 @@ public class FluxiteJeiPlugin implements IModPlugin {
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
         IGuiHelper guiHelper = registration.getJeiHelpers().getGuiHelper();
-        registration.addRecipeCategories(new AssemblingRecipeCategory(guiHelper), new GeneratorFuelCategory(guiHelper));
+        registration.addRecipeCategories(new AssemblingRecipeCategory(guiHelper),
+                new GeneratorFuelCategory(guiHelper),
+                new OreAssemblerRecipeCategory(guiHelper));
     }
 
     @Override
@@ -53,11 +60,45 @@ public class FluxiteJeiPlugin implements IModPlugin {
                 .map(stack -> new GeneratorFuelRecipe(stack, stack.getBurnTime(RecipeType.SMELTING)))
                 .toList();
         registration.addRecipes(GeneratorFuelCategory.RECIPE_TYPE, fuels);
+
+        registration.addRecipes(OreAssemblerRecipeCategory.RECIPE_TYPE, buildOreRecipes(mc.level));
+    }
+
+    /**
+     * Walks {@code c:ores} and prices everything the machine can actually grow.
+     *
+     * <p>Priced from the live placed-feature and biome registries, so this matches the machine
+     * exactly, including modpack ore overrides. Ores that generate nowhere resolve to zero yield
+     * and are dropped rather than listed with a price they cannot meet.
+     */
+    private static List<OreAssemblerRecipe> buildOreRecipes(net.minecraft.world.level.Level level) {
+        List<OreAssemblerRecipe> out = new ArrayList<>();
+        try {
+            var tag = BuiltInRegistries.ITEM.getTag(OreYield.ORES);
+            if (tag.isEmpty()) return out;
+
+            var access = level.registryAccess();
+            for (var holder : tag.get()) {
+                if (!(holder.value() instanceof BlockItem blockItem)) continue;
+                OreYield.Info info = OreYield.of(access, blockItem.getBlock());
+                OreAssemblerRecipe entry = OreAssemblerRecipe.of(new ItemStack(holder.value()), info);
+                if (entry != null) out.add(entry);
+            }
+        } catch (RuntimeException e) {
+            // Worldgen registries may not be loaded yet when JEI first registers; an empty page
+            // beats taking the whole JEI screen down with it.
+            com.mojang.logging.LogUtils.getLogger().warn("Fluxite: could not build the ore assembler JEI page", e);
+            return List.of();
+        }
+        // Cheapest first - the common ores are what people are looking for.
+        out.sort(java.util.Comparator.comparingLong(OreAssemblerRecipe::totalFe));
+        return out;
     }
 
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
         registration.addRecipeCatalyst(new ItemStack(ModItems.FLUXITE_ASSEMBLER.get()), AssemblingRecipeCategory.RECIPE_TYPE);
         registration.addRecipeCatalyst(new ItemStack(ModItems.GENERATOR.get()), GeneratorFuelCategory.RECIPE_TYPE);
+        registration.addRecipeCatalyst(new ItemStack(ModItems.ORE_ASSEMBLER.get()), OreAssemblerRecipeCategory.RECIPE_TYPE);
     }
 }

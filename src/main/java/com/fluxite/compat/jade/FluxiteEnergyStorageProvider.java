@@ -2,7 +2,6 @@ package com.fluxite.compat.jade;
 
 import com.fluxite.FluxiteMod;
 import com.fluxite.block.FluxiteBatteryBlockEntity;
-import com.fluxite.energy.FeFormat;
 import com.fluxite.energy.IEnergyStorageLong;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -14,7 +13,6 @@ import snownee.jade.api.view.IClientExtensionProvider;
 import snownee.jade.api.view.IServerExtensionProvider;
 import snownee.jade.api.view.ViewGroup;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /** Honestly shows the receiver structure's long-backed stored energy in Jade. Unlike the built-in
@@ -53,28 +51,16 @@ public class FluxiteEnergyStorageProvider implements IServerExtensionProvider<Co
         return List.of(new ViewGroup<>(List.of(EnergyView.of(storage.getEnergyStoredLong(), max))));
     }
 
+    /**
+     * Deliberately renders nothing. This provider is registered for two reasons - it supplies the
+     * long-backed values, and registering it for these blocks is what shadows Jade's universal
+     * energy view (priority 800, ahead of Jade's default 1000), which would otherwise clamp to
+     * 2.147G FE. The bar that actually appears is drawn by {@link FluxiteBlockInfoProvider} using
+     * the mod's GUI art; returning Jade's own {@code EnergyView} here would draw a second, Jade-
+     * styled bar underneath it.
+     */
     @Override
     public List<ClientViewGroup<EnergyView>> getClientGroups(Accessor<?> accessor, List<ViewGroup<CompoundTag>> groups) {
-        List<ClientViewGroup<EnergyView>> result = new ArrayList<>();
-        for (ViewGroup<CompoundTag> group : groups) {
-            List<EnergyView> views = new ArrayList<>();
-            for (CompoundTag tag : group.views) {
-                views.add(toEnergyView(tag));
-            }
-            if (!views.isEmpty()) {
-                result.add(new ClientViewGroup<>(views));
-            }
-        }
-        return result;
-    }
-
-    private EnergyView toEnergyView(CompoundTag tag) {
-        long stored = tag.getLong(CURRENT_KEY);
-        long max = tag.getLong(CAPACITY_KEY);
-        EnergyView view = new EnergyView();
-        view.current = FeFormat.format(Math.max(0L, stored));
-        view.max = FeFormat.format(Math.max(1L, max));
-        view.ratio = Math.max(0f, Math.min(1f, (float) ((double) stored / Math.max(1L, max))));
-        return view;
+        return List.of();
     }
 }

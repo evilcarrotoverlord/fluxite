@@ -45,7 +45,8 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.FLUXITE_CIRCUIT.get());
                         output.accept(ModItems.FLUXITE_LOGIC_ARRAY.get());
                         output.accept(ModItems.FLUXITE_NEURAL_PROCESSOR.get());
-                        output.accept(ModItems.FLUXITE_ASSEMBLER.get());
+                        output.accept(ModItems.ORE_ASSEMBLER.get());
+        output.accept(ModItems.FLUXITE_ASSEMBLER.get());
                         output.accept(ModItems.SOLAR_GENERATOR.get());
 output.accept(ModItems.GENERATOR.get());
                         output.accept(ModItems.FLUXITE_CABLE.get());
