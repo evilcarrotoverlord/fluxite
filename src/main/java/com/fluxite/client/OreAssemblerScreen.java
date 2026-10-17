@@ -12,6 +12,7 @@ import com.fluxite.menu.AdvancedModularMachineScreen;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.core.Direction;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.items.SlotItemHandler;
@@ -255,18 +256,27 @@ public class OreAssemblerScreen extends FluxiteScreen<OreAssemblerMenu> {
         if (!isHoveringOreSlot(mouseX, mouseY)) return;
 
         List<Component> lines = new ArrayList<>();
-        lines.add(Component.literal("§7Yield: §f" + be.getYieldPerTick() + " /tick"));
-        if (be.getYieldPerTick() <= 0) {
-            lines.add(Component.literal("§cNo worldgen data - this ore cannot grow"));
+lines.add(Component.literal("Yield: " + be.getYieldPerTick() + " /tick")
+                .withStyle(ChatFormatting.GRAY));
+if (be.getYieldPerTick() <= 0) {
+            lines.add(Component.literal("No worldgen data - this ore cannot grow")
+                    .withStyle(ChatFormatting.RED));
+            // Render before bailing: the reason the machine refuses the ore IS the useful part,
+            // and returning here used to swallow the tooltip entirely.
+            graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
         }
         if (be.getLevel() instanceof net.minecraft.server.level.ServerLevel serverLevel
                 && ore.getItem() instanceof net.minecraft.world.item.BlockItem blockItem) {
             OreYield.Info info = OreYield.of(serverLevel, blockItem.getBlock());
-            lines.add(Component.literal("§7Biomes: §f" + info.biomeCount()
-                    + (info.biomeCount() > OreYield.MAX_BIOMES ? " §8(capped at " + OreYield.MAX_BIOMES + ")" : "")));
-            lines.add(Component.literal("§7Tries/chunk: §f" + trim(info.tries())));
-            lines.add(Component.literal("§7Cluster size: §f" + trim(info.clusterSize())));
+            lines.add(Component.literal("Biomes: " + info.biomeCount()
+                            + (info.biomeCount() > OreYield.MAX_BIOMES
+                                    ? " (capped at " + OreYield.MAX_BIOMES + ")" : ""))
+                    .withStyle(ChatFormatting.GRAY));
+            lines.add(Component.literal("Tries/chunk: " + trim(info.tries()))
+                    .withStyle(ChatFormatting.GRAY));
+            lines.add(Component.literal("Cluster size: " + trim(info.clusterSize()))
+                    .withStyle(ChatFormatting.GRAY));
         }
         graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
     }

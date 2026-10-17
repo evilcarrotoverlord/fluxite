@@ -27,16 +27,18 @@ public class OreAssemblerRecipeCategory implements IRecipeCategory<OreAssemblerR
     public static final RecipeType<OreAssemblerRecipe> RECIPE_TYPE =
             RecipeType.create(FluxiteMod.MODID, "ore_assembler", OreAssemblerRecipe.class);
 
-    private static final int INPUT_X = 6;
+private static final int INPUT_X = 6;
     private static final int INPUT_Y = 6;
+    private static final int OUTPUT_X = 54;
+    private static final int OUTPUT_Y = 6;
     private static final int TEXT_X = 6;
-    private static final int TEXT_Y = 32;
+    private static final int TEXT_Y = 28;
 
     private final IDrawable background;
     private final IDrawable icon;
 
     public OreAssemblerRecipeCategory(IGuiHelper guiHelper) {
-        this.background = guiHelper.createBlankDrawable(120, 62);
+        this.background = guiHelper.createBlankDrawable(140, 66);
         this.icon = guiHelper.createDrawableItemStack(new ItemStack(ModItems.ORE_ASSEMBLER.get()));
     }
 
@@ -61,20 +63,35 @@ public class OreAssemblerRecipeCategory implements IRecipeCategory<OreAssemblerR
     }
 
     @Override
-    public void setRecipe(IRecipeLayoutBuilder builder, OreAssemblerRecipe recipe, IFocusGroup focuses) {
+public void setRecipe(IRecipeLayoutBuilder builder, OreAssemblerRecipe recipe, IFocusGroup focuses) {
+        // Production, not usage: a seed ore goes in, another block of the same ore comes out,
+        // and the energy to do it is spelled out underneath. The seed is never consumed - the
+        // block entity never shrinks it - so this is a reusable catalyst, and one slot in and the
+        // same slot out is the honest depiction. Showing the ore alone read as "what do I do with
+        // this", which is the opposite of the question a player looking this page is asking.
         builder.addSlot(RecipeIngredientRole.INPUT, INPUT_X, INPUT_Y).addItemStack(recipe.ore());
+        builder.addSlot(RecipeIngredientRole.OUTPUT, OUTPUT_X, OUTPUT_Y)
+                .addItemStack(recipe.ore());
     }
 
     @Override
     public void draw(OreAssemblerRecipe recipe, IRecipeSlotsView recipeSlotsView, GuiGraphics guiGraphics,
                      double mouseX, double mouseY) {
-        Font font = Minecraft.getInstance().font;
-        guiGraphics.drawString(font, Component.literal(recipe.yieldPerTick() + " /tick"),
-                TEXT_X, TEXT_Y, 0xFFFFFF, false);
+Font font = Minecraft.getInstance().font;
+        // The ore's own name, so a long list of otherwise identical rows can be told apart at a
+        // glance. Hover name rather than a raw translation key, so it respects the pack's
+        // language and any renaming mods.
+        guiGraphics.drawString(font, recipe.ore().getHoverName(),
+                TEXT_X, TEXT_Y, 0xFFFFFFFF, true);
+        // Power per ore leads the stats, because that is the figure you actually compare ores by:
+        // a cycle total looks like a different number for no visible reason, and one cycle grows
+        // exactly one block, so it is the same cost wearing a misleading label.
+        guiGraphics.drawString(font, Component.literal(fe(recipe.fePerOre()) + " FE / ore"),
+                TEXT_X, TEXT_Y + 12, 0xFFD9A35F, false);
+        guiGraphics.drawString(font, Component.literal("Growth: " + recipe.yieldPerTick() + " /tick"),
+                TEXT_X, TEXT_Y + 23, 0xFFAAAAAA, false);
         guiGraphics.drawString(font, Component.literal("Cycle: " + seconds(recipe.cycleTicks()) + " s"),
-                TEXT_X, TEXT_Y + 9, 0xFFD9A35F, false);
-        guiGraphics.drawString(font, Component.literal("Total: " + fe(recipe.totalFe()) + " FE"),
-                TEXT_X, TEXT_Y + 18, 0xFFFFFF, false);
+                TEXT_X, TEXT_Y + 34, 0xFFAAAAAA, false);
     }
 
     private static String seconds(int ticks) {

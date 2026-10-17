@@ -100,13 +100,31 @@ public final class OrbitalLaserServerShots {
 
     private OrbitalLaserServerShots() {}
 
+/** Hands back everything a shot put into the world - its light column and its crack overlay - so
+     *  the area goes dark and looks un-mined again. Called when a shot expires, when the world
+     *  unloads, and when a new shot replaces it at the same spot. */
+    private static void retire(ActiveShot shot) {
+        if (shot.level == null) return;
+        // Drop the crack overlay with the shot, so nothing is left looking half-mined.
+        OrbitalLaserBlockDestroyer.clear(shot.level, shot.destructionState);
+        // Hand back the column's light, so the area goes dark again with the beam.
+        if (shot.light != null) {
+            shot.light.clear(shot.level);
+            shot.light = null;
+        }
+    }
+
     /** Records a fired shot. Called by the payload handler once every gate has passed. A new shot
-     *  on an already-occupied block replaces the old one rather than stacking damage. */
+     *  on an already-occupied block replaces the old one rather than stacking damage - so the
+     *  replaced shot has to be retired first, or its light column and crack overlay stay in the
+     *  world forever with nothing left running to clean them up. */
     public static void add(ServerLevel level, BlockPos pos, UUID owner, float maxWidth,
                             int holdTicks, float damage, boolean destruction, boolean damageMode,
                             boolean portal) {
-        ACTIVE.put(pos.immutable(), new ActiveShot(level, pos.immutable(), owner,
+        BlockPos key = pos.immutable();
+        ActiveShot previous = ACTIVE.put(key, new ActiveShot(level, key, owner,
                 level.getGameTime(), maxWidth, holdTicks, damage, destruction, damageMode, portal));
+        if (previous != null) retire(previous);
     }
 
     /** Drops every live shot without ticking them.
@@ -117,11 +135,7 @@ public final class OrbitalLaserServerShots {
      *  world loaded in the same session. */
     public static void clearAll() {
         for (ActiveShot shot : ACTIVE.values()) {
-            // Hand back the light column this shot put in the world, if the level is still usable.
-            if (shot.light != null && shot.level != null) {
-                shot.light.clear(shot.level);
-                shot.light = null;
-            }
+            retire(shot);
         }
         ACTIVE.clear();
     }
@@ -139,13 +153,7 @@ public final class OrbitalLaserServerShots {
             long gameTime = level.getGameTime();
             float elapsed = gameTime - shot.startTick;
             if (elapsed >= shot.lifetimeTicks()) {
-                // Drop the crack overlay with the shot, so nothing is left looking half-mined.
-                OrbitalLaserBlockDestroyer.clear(level, shot.destructionState);
-                // Hand back the column's light, so the area goes dark again with the beam.
-                if (shot.light != null) {
-                    shot.light.clear(level);
-                    shot.light = null;
-                }
+                retire(shot);
                 it.remove();
                 continue;
             }

@@ -127,9 +127,18 @@ public final class ModEvents {
     @SubscribeEvent
     public static void onLevelLoad(LevelEvent.Load event) {
         // Client side, for the JEI page. The server never sees LevelEvent.Load.
+        //
+        // This fires from inside ClientLevel's constructor, BEFORE the worldgen registries have
+        // arrived from the server, so the scan legitimately can't run yet - it returns false and
+        // the table is retried the first time something actually prices an ore. Nothing here may
+        // throw into the event bus, or it aborts ClientLevel construction.
         var level = event.getLevel();
-        if (level.isClientSide()) {
+        if (!level.isClientSide()) return;
+        try {
             com.fluxite.data.OreYield.precomputeAll(level.registryAccess());
+        } catch (RuntimeException e) {
+            com.mojang.logging.LogUtils.getLogger()
+                    .debug("Fluxite: ore table deferred until worldgen registries load", e);
         }
     }
 

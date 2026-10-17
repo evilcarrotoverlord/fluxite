@@ -143,15 +143,23 @@ public class InfusionBridgeBlockEntity extends BlockEntity implements GeoBlockEn
         public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
             if (stack.isEmpty()) return ItemStack.EMPTY;
             int value = fuelValue(stack);
-            if (value == 0 || !canExchange(value)) return stack;
-            if (simulate) return stack.copyWithCount(stack.getCount() - 1);
+            if (value == 0) return stack;
+            // Resolved once and reused below, so the core we verified is the core we debit.
+            TileReactorCore core = coreIfEjectable(value);
+            if (core == null) return stack;
+
+            // The output side has to be resolved and checked on BOTH paths. Returning early on
+            // simulate - as this used to - told a hopper "yes, I'll take it" even when the output
+            // face is blocked or has no room for the fragment, so pipes kept feeding fuel in that
+            // the real insert would have refused. A simulate that can't be honoured has to say no.
             IItemHandler target = level.getCapability(Capabilities.ItemHandler.BLOCK,
                     worldPosition.relative(outputDirection()), outputDirection().getOpposite());
             if (target == null) return stack;
             ItemStack fragment = fragmentFor(value);
             if (!target.insertItem(0, fragment, true).isEmpty()) return stack;
+            if (simulate) return stack.copyWithCount(stack.getCount() - 1);
+
             target.insertItem(0, fragment, false);
-            TileReactorCore core = core();
             core.convertedFuel.subtract(value);
             core.reactableFuel.add(value);
             core.setChanged();
@@ -159,19 +167,28 @@ public class InfusionBridgeBlockEntity extends BlockEntity implements GeoBlockEn
             return stack.copyWithCount(stack.getCount() - 1);
         }
 
-/** True when the reactor is actually producing chaos and holds at least `value` of it
-     *  (convertedFuel) to pay back a fragment for the item being injected.
+/** True when the reactor can actually eject the fragment this injection owes.
      *
-     *  The RUNNING check is what stops the bridge being a chaos faucet: a cold, stopped or
+     *  <p>Acceptance is exactly this: enough chaos on hand to pay the item out. If the reactor
+     *  cannot eject the fragment, the fuel is refused untouched - there is no other space test,
+     *  because "space" here means ejectable chaos, not a tank level.
+     *
+     *  <p>The RUNNING check is what stops the bridge being a chaos faucet: a cold, stopped or
      *  still-warming-up reactor keeps whatever convertedFuel was left behind from its last
      *  run, so without it you could feed a dead reactor endless draconium and collect a
      *  fragment for every item even though nothing was being produced. Only a live reactor
-     *  converts its fuel back into chaos, so only a live reactor may pay out. */
-    private boolean canExchange(int value) {
+     *  converts its fuel back into chaos, so only a live reactor may pay out.
+     *
+     *  <p>Reads the core ONCE and hands back the same instance the caller will debit, so the
+     *  chaos checked here and the chaos spent in insertItem can never come from two different
+     *  cores (the bridge caches its core handle; a rebuilt or broken reactor invalidates it). */
+    private TileReactorCore coreIfEjectable(int value) {
         TileReactorCore core = core();
-        if (core == null) return false;
-        if (core.reactorState.get() != TileReactorCore.ReactorState.RUNNING) return false;
-        return core.convertedFuel.get() >= value;
+        if (core == null) return null;
+        if (core.reactorState.get() != TileReactorCore.ReactorState.RUNNING) return null;
+        double chaos = core.convertedFuel.get();
+        if (!Double.isFinite(chaos) || chaos < value) return null;
+        return core;
     }
 
         @Override

@@ -80,18 +80,25 @@ public class FluxiteJeiPlugin implements IModPlugin {
             var access = level.registryAccess();
             for (var holder : tag.get()) {
                 if (!(holder.value() instanceof BlockItem blockItem)) continue;
-                OreYield.Info info = OreYield.of(access, blockItem.getBlock());
-                OreAssemblerRecipe entry = OreAssemblerRecipe.of(new ItemStack(holder.value()), info);
-                if (entry != null) out.add(entry);
+                try {
+                    OreYield.Info info = OreYield.of(access, blockItem.getBlock());
+                    OreAssemblerRecipe entry =
+                            OreAssemblerRecipe.of(new ItemStack(holder.value()), info);
+                    if (entry != null) out.add(entry);
+                } catch (RuntimeException e) {
+                    // One unpriceable ore is skipped rather than taking the page - and with it
+                    // every other Fluxite category - down with it.
+                    com.mojang.logging.LogUtils.getLogger().warn(
+                            "[Fluxite] skipping ore {}: could not be priced",
+                            holder.value().builtInRegistryHolder().key().location(), e);
+                }
             }
         } catch (RuntimeException e) {
-            // Worldgen registries may not be loaded yet when JEI first registers; an empty page
-            // beats taking the whole JEI screen down with it.
             com.mojang.logging.LogUtils.getLogger().warn("Fluxite: could not build the ore assembler JEI page", e);
             return List.of();
         }
         // Cheapest first - the common ores are what people are looking for.
-        out.sort(java.util.Comparator.comparingLong(OreAssemblerRecipe::totalFe));
+        out.sort(java.util.Comparator.comparingLong(OreAssemblerRecipe::fePerOre));
         return out;
     }
 

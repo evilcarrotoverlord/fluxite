@@ -31,6 +31,10 @@ public class RailgunServerEvents {
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player && player.level() instanceof ServerLevel level) {
             ServerPayloadHandler.sendInitialSync(player, level);
+            // Ore prices have to come from the server - the client has no placed-feature
+            // registry to work them out from, and without them JEI shows an empty page.
+            PacketDistributor.sendToPlayer(player, new com.fluxite.network.SyncOreYieldPacket(
+                    com.fluxite.data.OreYield.exportAll(level.registryAccess())));
         }
     }
 
@@ -43,18 +47,29 @@ public class RailgunServerEvents {
                 data.tick();
                 data.tickMoves(serverLevel);
 
-                if (serverLevel.getGameTime() % SYNC_INTERVAL_TICKS == 0 && data.consumeDirtySinceSync()) {
+                // Read the flag ONCE per tick. It used to be consumed destructively by each branch in
+                // turn, but 6000 is a multiple of 20 - so the owner sync below ran first, ate the
+                // flag, and the global broadcast could never fire.
+                boolean dirty = data.isDirtySinceSync();
+                boolean synced = false;
+
+                if (dirty && serverLevel.getGameTime() % SYNC_INTERVAL_TICKS == 0) {
                     var packet = ServerPayloadHandler.buildSyncPacket(data, serverLevel);
                     for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
                         if (data.players.containsKey(player.getUUID())) {
                             PacketDistributor.sendToPlayer(player, packet);
                         }
                     }
+                    synced = true;
                 }
 
-                if (serverLevel.getGameTime() % GLOBAL_SYNC_INTERVAL_TICKS == 0 && data.consumeDirtySinceSync()) {
+                if (dirty && serverLevel.getGameTime() % GLOBAL_SYNC_INTERVAL_TICKS == 0) {
                     PacketDistributor.sendToAllPlayers(ServerPayloadHandler.buildSyncPacket(data, serverLevel));
+                    synced = true;
                 }
+
+                // One clear per tick, after both consumers have had their look.
+                if (synced) data.consumeDirtySinceSync();
 
                 if (serverLevel.getGameTime() % SYNC_INTERVAL_TICKS == 0) {
                     var players = serverLevel.getServer().getPlayerList().getPlayers().stream()

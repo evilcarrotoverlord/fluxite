@@ -11,12 +11,12 @@ public class SpherePixel {
      *  appears once this reaches the frames-per-pixel config; partial fills boost the pixel's
      *  power output/storage proportionally (see DysonSphereSavedData#effectiveSails). */
     public int frameCount;
-    /** Laser modules fired into this pixel by a laser-mode railgun. Eight completes it, and
+    /** Laser modules fired into this pixel by a laser-mode railgun. LASERS_PER_PIXEL completes it, and
      *  only a completed one contributes to the owner's max laser energy pool (see
      *  DysonSphereSavedData#laserPoolFor) or lets their Control Module fire at all. */
-    public static final int LASERS_PER_PIXEL = 8;
+    public static final int LASERS_PER_PIXEL = 16;
 
-    /** How far through its eight this pixel is, 0..8 - shown in the GUI so a half-built one
+    /** How far through its quota this pixel is, 0..LASERS_PER_PIXEL - shown in the GUI so a half-built one
      *  doesn't look like a broken one. */
     public int laserCount;
 
@@ -27,10 +27,10 @@ public class SpherePixel {
         this.laserCount = 0;
     }
 
-    /** True only when all eight modules are in place.
+    /** True only when every module is in place.
      *
      *  <p>This is the gate for everything downstream - counting toward the owner's max laser
-     *  energy pool, and letting their Control Module fire at all. A pixel at 7/8 is deliberately
+     *  energy pool, and letting their Control Module fire at all. A pixel one short is deliberately
      *  worth nothing: a partly assembled laser is not a working one, and letting partials
      *  contribute would mean a half-built pixel silently inflates the capacity readout. */
     public boolean isLaserComplete() {

@@ -11,6 +11,11 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public class ClientPayloadHandler {
 
+    /** Server-pushed ore prices. Without these the client has no placed-feature registry to price
+     *  against and the JEI page comes up empty on a dedicated server. */
+    public static void handleSyncOreYield(SyncOreYieldPacket packet, IPayloadContext context) {
+        context.enqueueWork(() -> com.fluxite.data.OreYield.applySynced(packet.entries()));
+    }
     public static void handleSyncDysonSphere(SyncDysonSpherePacket payload, IPayloadContext context) {
         context.enqueueWork(() -> DysonSphereClientCache.update(payload.grid(), payload.playerColors(), payload.playerNames(), payload.sunSizeMultiplier(), payload.gridSize(), payload.moves()));
     }

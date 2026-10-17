@@ -15,7 +15,13 @@ import com.fluxite.network.SyncDysonSpherePacket;
 import com.fluxite.network.SyncPlayerEnergyPacket;
 import com.fluxite.network.ToggleRailgunModePacket;
 import com.fluxite.network.UpdatePlayerColorPacket;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.network.handling.IPayloadHandler;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
@@ -24,6 +30,33 @@ public final class ModNetworking {
 
     private ModNetworking() {}
 
+    /**
+     * Registers a client-bound payload.
+     *
+     * <p>The handlers live in {@link ClientPayloadHandler}, which touches
+     * {@code net.minecraft.client.Minecraft} and therefore {@code ClientLevel}. Creating a method
+     * reference to one of its methods runs the LambdaMetafactory bootstrap, which force-loads the
+     * declaring class and verifies its bodies - and {@code ClientLevel} is stamped
+     * {@code DEDICATED_SERVER}-invalid. Loading this class on a dedicated server therefore dies with
+     * {@code BootstrapMethodError: Attempted to load class ClientLevel for invalid dist
+     * DEDICATED_SERVER} before the mod can finish loading.
+     *
+     * <p>So on a server we register a no-op instead. It can never run: a server never receives a
+     * playToClient packet. The alternative - keeping the registrations unconditional and trusting
+     * lazy linking - does not work, because the method reference itself is what triggers the load.
+     */
+private static <T extends CustomPacketPayload> void playToClient(
+            PayloadRegistrar registrar,
+            CustomPacketPayload.Type<T> type,
+            StreamCodec<? super RegistryFriendlyByteBuf, T> codec,
+java.util.function.Supplier<IPayloadHandler<T>> handler) {
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            registrar.playToClient(type, codec, handler.get());
+        } else {
+            registrar.playToClient(type, codec, (payload, context) -> { });
+        }
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToServer(
@@ -31,17 +64,17 @@ public final class ModNetworking {
                 AbilitySlotPressPayload.STREAM_CODEC,
                 ModNetworking::handleAbilitySlotPress
         );
-        registrar.playToClient(
+        playToClient(registrar, 
                 MarkedEntityPayload.TYPE,
                 MarkedEntityPayload.STREAM_CODEC,
-                ModNetworking::handleMarkedEntity
+                () -> ModNetworking::handleMarkedEntity
         );
 
         // ─── Railgun (merged in from the standalone "fluxiterg" addon) ─────────
-        registrar.playToClient(
+        playToClient(registrar, 
                 SyncDysonSpherePacket.TYPE,
                 SyncDysonSpherePacket.STREAM_CODEC,
-                ClientPayloadHandler::handleSyncDysonSphere
+                () -> ClientPayloadHandler::handleSyncDysonSphere
         );
         registrar.playToServer(
                 UpdatePlayerColorPacket.TYPE,
@@ -73,30 +106,35 @@ public final class ModNetworking {
                 ReceiverBeamColourPacket.STREAM_CODEC,
                 ServerPayloadHandler::handleReceiverBeamColour
         );
-        registrar.playToClient(
+playToClient(registrar, 
+                SyncOreYieldPacket.TYPE,
+                SyncOreYieldPacket.STREAM_CODEC,
+                () -> ClientPayloadHandler::handleSyncOreYield
+        );
+        playToClient(registrar, 
                 SyncPlayerEnergyPacket.TYPE,
                 SyncPlayerEnergyPacket.STREAM_CODEC,
-                ClientPayloadHandler::handleSyncPlayerEnergy
+                () -> ClientPayloadHandler::handleSyncPlayerEnergy
         );
-        registrar.playToClient(
+        playToClient(registrar, 
                 RailgunChargeStartPacket.TYPE,
                 RailgunChargeStartPacket.STREAM_CODEC,
-                ClientPayloadHandler::handleRailgunChargeStart
+                () -> ClientPayloadHandler::handleRailgunChargeStart
         );
-        registrar.playToClient(
+        playToClient(registrar, 
                 RailgunFireEffectPacket.TYPE,
                 RailgunFireEffectPacket.STREAM_CODEC,
-                ClientPayloadHandler::handleRailgunFireEffect
+                () -> ClientPayloadHandler::handleRailgunFireEffect
         );
-        registrar.playToClient(
+        playToClient(registrar, 
                 ReceiverBeamPacket.TYPE,
                 ReceiverBeamPacket.STREAM_CODEC,
-                ClientPayloadHandler::handleReceiverBeam
+                () -> ClientPayloadHandler::handleReceiverBeam
         );
-        registrar.playToClient(
+        playToClient(registrar, 
                 TotemTriggerPacket.TYPE,
                 TotemTriggerPacket.STREAM_CODEC,
-                ClientPayloadHandler::handleTotemTrigger
+                () -> ClientPayloadHandler::handleTotemTrigger
         );
         registrar.playToServer(
                 OrbitalLaserFirePayload.TYPE,
@@ -108,15 +146,15 @@ public final class ModNetworking {
                 SetModuleModePayload.STREAM_CODEC,
                 ServerPayloadHandler::handleSetModuleMode
         );
-        registrar.playToClient(
+        playToClient(registrar, 
                 OrbitalLaserShotPayload.TYPE,
                 OrbitalLaserShotPayload.STREAM_CODEC,
-                ClientPayloadHandler::handleOrbitalLaserShot
+                () -> ClientPayloadHandler::handleOrbitalLaserShot
         );
-        registrar.playToClient(
+        playToClient(registrar, 
                 OrbitalLaserFailPayload.TYPE,
                 OrbitalLaserFailPayload.STREAM_CODEC,
-                ClientPayloadHandler::handleOrbitalLaserFail
+                () -> ClientPayloadHandler::handleOrbitalLaserFail
         );
     }
 

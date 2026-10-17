@@ -69,8 +69,16 @@ public class DysonSphereSavedData extends SavedData {
         setDirty();
     }
 
+    /** Non-destructive peek at the flag {@link #consumeDirtySinceSync()} clears.
+     *
+     *  <p>Needed because two sync cadences share one flag. Reading it destructively at each in turn
+     *  means whichever runs first swallows the change and the second can never fire. */
+    public boolean isDirtySinceSync() {
+        return dirtySinceSync;
+    }
+
     /** Whether {@link #markDirty()} has been called since the last check, and resets the flag -
-     *  polled once a second by RailgunServerEvents. */
+     *  consumed once per tick by RailgunServerEvents, after every consumer has read it. */
     public boolean consumeDirtySinceSync() {
         boolean was = dirtySinceSync;
         dirtySinceSync = false;
