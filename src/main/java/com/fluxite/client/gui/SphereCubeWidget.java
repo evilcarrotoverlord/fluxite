@@ -181,11 +181,8 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
         List<int[]> movingCells = DysonSphereClientCache.movingStructureCells(gameTimeT);
 
         int innerRadius = Math.round(effR(radius) * INNER_CUBE_SCALE);
-        for (int face = 0; face < 6; face++) {
-            Quaternionf combined = new Quaternionf(orientation).mul(FACE_PLACEMENT[face]);
-            if (!facesCamera(combined)) continue;
-            renderInnerFace(g, combined, effCX(centerX), effCY(centerY), innerRadius);
-        }
+        // Draw sun core once in the center (not per visible face) so it stays behind all grid faces
+        renderInnerFace(g, new Quaternionf(orientation), effCX(centerX), effCY(centerY), innerRadius);
 
         for (int face = 0; face < 6; face++) {
             Quaternionf combined = new Quaternionf(orientation).mul(FACE_PLACEMENT[face]);
