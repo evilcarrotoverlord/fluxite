@@ -64,24 +64,25 @@ private static final int INPUT_X = 6;
 
     @Override
 public void setRecipe(IRecipeLayoutBuilder builder, OreAssemblerRecipe recipe, IFocusGroup focuses) {
-        // Production, not usage: a seed ore goes in, another block of the same ore comes out,
-        // and the energy to do it is spelled out underneath. The seed is never consumed - the
-        // block entity never shrinks it - so this is a reusable catalyst, and one slot in and the
-        // same slot out is the honest depiction. Showing the ore alone read as "what do I do with
-        // this", which is the opposite of the question a player looking this page is asking.
+        // Production, not usage: an ingredient goes in, something comes out, and the energy to
+        // do it is spelled out underneath. For an ore the two are the same block - the seed is
+        // never consumed, a completed bar yields one more of the same thing. For the crushables
+        // they are genuinely different items in a stack of four, which is why the output slot
+        // reads recipe.result() rather than the input.
         builder.addSlot(RecipeIngredientRole.INPUT, INPUT_X, INPUT_Y).addItemStack(recipe.ore());
         builder.addSlot(RecipeIngredientRole.OUTPUT, OUTPUT_X, OUTPUT_Y)
-                .addItemStack(recipe.ore());
+                .addItemStack(recipe.result());
     }
 
     @Override
     public void draw(OreAssemblerRecipe recipe, IRecipeSlotsView recipeSlotsView, GuiGraphics guiGraphics,
                      double mouseX, double mouseY) {
 Font font = Minecraft.getInstance().font;
-        // The ore's own name, so a long list of otherwise identical rows can be told apart at a
-        // glance. Hover name rather than a raw translation key, so it respects the pack's
-        // language and any renaming mods.
-        guiGraphics.drawString(font, recipe.ore().getHoverName(),
+        // The RESULT's name, not the input's: on a crushable the two are different items, and
+        // labelling the row "Glowstone" above a picture of glowstone dust would be a lie.
+        // Hover name rather than a raw translation key, so it respects the pack's language and
+        // any renaming mods.
+        guiGraphics.drawString(font, recipe.result().getHoverName(),
                 TEXT_X, TEXT_Y, 0xFFFFFFFF, true);
         // Power per ore leads the stats, because that is the figure you actually compare ores by:
         // a cycle total looks like a different number for no visible reason, and one cycle grows

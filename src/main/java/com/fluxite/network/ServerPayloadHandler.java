@@ -115,27 +115,49 @@ public class ServerPayloadHandler {
             // The network pays the scaled one: 8 MFE x 1.23 per power upgrade.
             long cost = OrbitalLaserAbility.laserCost(powerUpgrades);
 
-            // The module needs a laser pixel of its own to draw from at all, then a max laser
-            // energy pool big enough to cover what this many upgrades has scaled the shot to,
-            // and finally real energy in the orbital network to actually pay it.
+// The module needs a completed focus to draw from at all, a max laser energy pool big
+            // enough for what this many upgrades has scaled the shot to, and the focus itself
+            // banked with enough charge to pay it.
             DysonSphereSavedData data = DysonSphereSavedData.get(level);
             if (data.laserPixelCount(player.getUUID()) <= 0) {
                 fail(player, OrbitalLaserFailure.NO_LASER_PIXEL);
                 return;
             }
-            if (data.laserPoolFor(player.getUUID()) < cost) {
+            if (data.focusCapacity(player.getUUID()) < cost) {
                 fail(player, OrbitalLaserFailure.LASER_POOL_TOO_SMALL);
                 return;
             }
 
+            // 30s between shots. Checked before anything is spent, and before the charge check
+            // so a player who just fired is told they are waiting rather than told they are poor.
+            long now = level.getGameTime();
+            int cooldownTicks = data.laserCooldownRemaining(player.getUUID(), now);
+            if (cooldownTicks > 0) {
+                // Rounded UP, so a moment that rounds to 0 never reports "0s left" and invites
+                // another press that will be refused for the same reason.
+                int seconds = Math.max(1, (int) Math.ceil(cooldownTicks / 20.0));
+                fail(player, OrbitalLaserFailure.RECHARGING, seconds);
+                return;
+            }
+
+            // The beam is paid for out of the lens focuses, which refill from the orbital network
+            // at a fixed rate. The network itself is never drawn on directly, which is what stops
+            // a beam going out and being immediately followed by another: the shot has to have
+            // been banked while the module was sitting on its cooldown.
+            if (!data.canDrawFocus(player.getUUID(), cost)) {
+                fail(player, OrbitalLaserFailure.FOCUS_EMPTY);
+                return;
+            }
+
             PlayerNetworkData network = data.players.get(player.getUUID());
-            if (network == null || network.totalStoredEnergy < cost) {
+            if (network == null) {
                 fail(player, OrbitalLaserFailure.NOT_ENOUGH_ENERGY);
                 return;
             }
-            // Both draws confirmed; now actually take them. Core first, then network.
+            // Both draws confirmed; now actually take them. Core first, then the focuses.
             abilityContext.energy().consumeEnergy(coreCost);
-            network.totalStoredEnergy -= cost;
+            data.drawFocus(player.getUUID(), cost);
+            data.markLaserFired(player.getUUID(), now);
             data.setDirty();
 
             // The watching clients colour the beam from the firer's network colour, so resolve it
@@ -215,7 +237,13 @@ public class ServerPayloadHandler {
     }
 
     private static void fail(ServerPlayer player, OrbitalLaserFailure reason) {
-        PacketDistributor.sendToPlayer(player, new OrbitalLaserFailPayload(reason));
+        fail(player, reason, 0);
+    }
+
+    /** Rejection with a number to show - currently only the recharge cooldown, which reports the
+     *  seconds actually left rather than repeating the fixed 30. */
+    private static void fail(ServerPlayer player, OrbitalLaserFailure reason, int value) {
+        PacketDistributor.sendToPlayer(player, new OrbitalLaserFailPayload(reason, value));
     }
 
     public static void handleUpdatePlayerColor(UpdatePlayerColorPacket payload, IPayloadContext context) {

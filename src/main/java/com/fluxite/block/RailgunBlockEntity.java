@@ -285,6 +285,10 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
             if (pixel.isLaserComplete()) {
                 return "this pixel already has a laser";
             }
+            // Same predicate the fire path uses, so a selected target is always fillable.
+            if (!canTakeLaserModule(pixel) || pixel.owner == null || !pixel.owner.equals(actor)) {
+                return "laser mode needs your own fully framed pixel";
+            }
         } else if (railgun.isFrameMode()) {
             if (pixel.owner == null || !pixel.owner.equals(actor)
                     || pixel.sailCount < DysonConfig.sailsPerPixel()
@@ -359,12 +363,6 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
 
         DysonSphereSavedData data = DysonSphereSavedData.get(serverLevel);
 
-        // A laser shot has extra gates (a laser pixel, a pool, network energy). Check them BEFORE
-        // telegraphing: the charge animation runs for CHARGE_TICKS and then the railgun expects a
-        // fire effect, so firing one while the shot is impossible left it charging, never firing,
-        // and restarting every cycle forever.
-        if (be.isLaserMode() && !canFireLaser(serverLevel, be, data)) return;
-
         // Telegraph the shot while every fire condition still holds; best-effort only.
         if (be.fireCooldown == 0) {
             PacketDistributor.sendToPlayersTrackingChunk(serverLevel, new ChunkPos(pos), new RailgunChargeStartPacket(pos));
@@ -394,6 +392,16 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
             if (pixel.isLaserComplete()) {
                 PlayerNetworkData done = data.players.get(be.owner);
                 if (done != null) done.clearLaserTarget();
+                be.clearTargetAndSync();
+                return;
+            }
+            // A pixel that is not a finished frame can never take a module, so it can never
+            // become a valid one either. Release the target rather than letting the shot fail:
+            // the railgun has already telegraphed a charge, and failing silently left it
+            // re-charging against this cell every cycle, forever, firing nothing.
+            if (!canTakeLaserModule(pixel)) {
+                PlayerNetworkData unfit = data.players.get(be.owner);
+                if (unfit != null) unfit.clearLaserTarget();
                 be.clearTargetAndSync();
                 return;
             }
@@ -468,36 +476,38 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         data.setDirty();
     }
 
-    /** Whether this railgun could fire a laser module right now, WITHOUT spending anything. Used to
-     *  gate the charge animation, which otherwise starts, never completes and restarts forever
-     *  whenever a laser shot is impossible.
+    /** Whether this railgun could fire a laser module right now, WITHOUT spending anything.
      *
-     *  <p>Deliberately does NOT check for an existing laser pixel or the max laser energy pool.
-     *  Those gate the CONTROL MODULE's ground-targeted orbital laser, not this: demanding a
-     *  laser pixel in order to install the first one made the whole thing unreachable, since
-     *  with no laser pixels the pool is 0 and the first module could never be paid for. */
+     *  <p>Identical to the sail and frame gates: line of sight to the sun and nothing else. There
+     *  is deliberately no network-energy check here. Delivering a module is construction work on
+     *  the sphere - the same job as shipping a sail or a frame - so it costs the railgun's own
+     *  capacitor and one item, like they do. An extra network draw here meant the focus network,
+     *  charging at 400M FE/tick per focus, could drain the orbital pool faster than the sails
+     *  refill it and leave laser mode permanently unable to fire. The focus network pays for
+     *  FIRING A BEAM, not for installing the array that fires it.
+     *
+     *  <p>Also deliberately no laser-pixel or pool check: those gate the CONTROL MODULE's
+     *  ground-targeted beam, and demanding a laser pixel before installing the first module made
+     *  the whole thing unreachable, since with no laser pixels the pool is zero. */
     private static boolean canFireLaser(ServerLevel level, RailgunBlockEntity be,
                                         DysonSphereSavedData data) {
-        // Sun in range
-        if (!OrbitalLaserAbility.isFiringWindow(level.getDayTime()) || !be.hasLineOfSightToSun()) {
-            return false;
-        }
-        // Network can pay for it
-        PlayerNetworkData pData = data.players.get(be.owner);
-        return pData != null
-                && pData.totalStoredEnergy >= OrbitalLaserAbility.laserCost(ownerLaserUpgrades(level, be));
+        // Line of sight only, NOT the orbital beam's firing window: the sun has to be high to
+        // SHOOT from the ground, which is the beam's constraint, not a delivery's. Borrowing it
+        // here left the gun idle until roughly 09:00 while the sail and frame guns beside it
+        // worked whenever they could see the sun.
+        return be.hasLineOfSightToSun();
     }
 
-    /** The owner's slotted power-upgrade count, which scales the laser cost. An offline owner
-     *  counts as unupgraded. */
-    private static int ownerLaserUpgrades(ServerLevel level, RailgunBlockEntity be) {
-        ServerPlayer owner = level.getServer().getPlayerList().getPlayer(be.owner);
-        if (owner == null) return 0;
-        return OrbitalLaserAbility.resolveSlotted(owner)
-                .map(resolved -> resolved.context().powerItemCount())
-                .orElse(0);
+    /** Whether this pixel can still accept a laser module: the owner's own, not already full,
+     *  and a FINISHED dyson frame. A module is bolted onto a completed cell, never a half-built
+     *  one. Shared by the targeting rules and the fire path - when these disagreed the gun
+     *  happily selected a cell the shot would then refuse. */
+    public static boolean canTakeLaserModule(SpherePixel pixel) {
+        if (pixel == null) return false;
+        if (pixel.isLaserComplete()) return false;
+        return pixel.isComplete(DysonConfig.sailsPerPixel(),
+                Math.max(1, DysonConfig.framesPerPixel()));
     }
-
     /** Fires one orbital laser module into {@code pixel}.
      *
      *  <p>Two gates, in order, and nothing is spent or emitted until both pass:
@@ -509,29 +519,32 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
      *
      *  <p>There is deliberately no "do you already have a laser pixel" or pool check here. Those
      *  gate the control module's orbital laser; applying them here too meant the first laser
-     *  module could never be installed, because with no laser pixels the pool is zero. Any pixel
-     *  may receive a laser regardless of how many sails or frames it holds.
+     *  module could never be installed, because with no laser pixels the pool is zero.
+     *
+     *  <p>A pixel DOES have to be a finished frame before it accepts any module, though - the
+     *  array is bolted onto a completed cell, not a half-built one.
      *
      *  <p>Like the sail and frame paths, one laser item is consumed per shot; the ENERGY behind
      *  it comes out of the orbital network, not the railgun's capacitor. Returns true when a
      *  module was fired. */
     private static boolean fireLaserShot(ServerLevel level, RailgunBlockEntity be,
                                         DysonSphereSavedData data, SpherePixel pixel) {
-        // 1. time
-        if (!OrbitalLaserAbility.isFiringWindow(level.getDayTime()) || !be.hasLineOfSightToSun()) {
+        // 1. sun in range - line of sight only, matching the sail and frame paths. The orbital
+        // beam's own daylight window is the BEAM's constraint, not this one.
+        if (!be.hasLineOfSightToSun()) {
             return false;
         }
 
-        // 2. network energy
-        PlayerNetworkData pData = data.players.get(be.owner);
-        long cost = OrbitalLaserAbility.laserCost(ownerLaserUpgrades(level, be));
-        if (pData == null || pData.totalStoredEnergy < cost) return false;
-
-        // Belt and braces: the tick path already clears a complete pixel's target, but never
-        // pay for a shot there is nowhere to put.
-        if (pixel.isLaserComplete()) return false;
-
-        pData.totalStoredEnergy -= cost;
+        // No network energy gate. Delivering a module is the same job as delivering a sail or a
+        // frame, and those cost only the railgun's own capacitor (see shoot()). Drawing an extra
+        // network cost here meant the focus network - which charges at 400M FE/tick per focus -
+        // could drain the orbital pool faster than the sails refill it, and then laser mode could
+        // never pass this check at all. The FOCUS network pays for firing a beam, not for
+        // installing the array that fires it.
+        //
+        // Never pay for a shot there is nowhere to put: the tick path already clears a complete or
+        // unfit pixel's target, and this is the belt-and-braces check before anything moves.
+        if (!canTakeLaserModule(pixel)) return false;
 
         // Same as the sail and frame paths: one laser item per shot, plus the railgun's own
         // capacitor pays its shot cost. An unclaimed pixel is taken over, like a sail would.

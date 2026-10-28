@@ -36,8 +36,10 @@ public class OreAssemblerItemHandler extends FixedSizeStackHandler {
 
     @Override
     public boolean isItemValid(int slot, ItemStack stack) {
-        if (slot == OreAssemblerBlockEntity.ORE_SLOT) {
-            return stack.is(OreYield.ORES);
+if (slot == OreAssemblerBlockEntity.ORE_SLOT) {
+            // A real ore, or one of the few growing blocks - which are seeds like any ore, so`r`n            // they do not have to be in c:ores.
+            return stack.is(OreYield.ORES)
+                    || com.fluxite.block.OreAssemblerGrowth.isGrown(stack);
         }
         if (slot == OreAssemblerBlockEntity.OUTPUT_SLOT) return false;
         if (slot == OreAssemblerBlockEntity.BATTERY_SLOT) return stack.getItem() instanceof StorageUpgradeItem;

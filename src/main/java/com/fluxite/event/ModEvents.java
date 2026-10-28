@@ -122,6 +122,20 @@ public final class ModEvents {
         // worldgen registries, so this is the earliest point where the numbers are final, and
         // nothing downstream has to recalculate when a player inserts an ore.
         com.fluxite.data.OreYield.precomputeAll(event.getServer().registryAccess());
+
+        // Stamp the sticky "finished frame" flag on every pixel that already qualifies. Without
+        // this, a sphere built under a different frames-per-pixel requirement silently drops back
+        // to drawing as sails the next time the config changes - the live test passes today, but
+        // nothing in the save remembers that it ever was complete.
+        var overworld = event.getServer().overworld();
+        if (overworld != null) {
+            int repaired = com.fluxite.data.DysonSphereSavedData.get(overworld)
+                    .backfillCompletionFlags();
+            if (repaired > 0) {
+                com.mojang.logging.LogUtils.getLogger().info(
+                        "[Fluxite] repaired completion flags on {} pixel(s)", repaired);
+            }
+        }
     }
 
     @SubscribeEvent

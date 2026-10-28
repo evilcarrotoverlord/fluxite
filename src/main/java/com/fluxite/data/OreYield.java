@@ -1,6 +1,11 @@
 package com.fluxite.data;
 
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.IOException;
+import com.fluxite.FluxiteMod;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -213,6 +218,90 @@ private static Map<Block, List<FeatureInfo>> featureIndex;
         entries.forEach((id, v) -> parsed.put(id,
                 new Info(Math.round(v[0]), v[1], v[2], Math.round(v[3]))));
         synced = Map.copyOf(parsed);
+    }
+
+    /** Where the client keeps the last price table it was sent. */
+    private static final String CACHE_FILE = "ore-yields.txt";
+
+    private static Path cachePath() {
+        return net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get()
+                .resolve(FluxiteMod.MODID).resolve(CACHE_FILE);
+    }
+
+    /**
+     * Writes the current table to config so the next session has it before the server says anything.
+     *
+     * <p>JEI builds its recipe list once, at init, and caches it. Whether the price packet has
+     * landed by then is a race the client cannot win reliably - the list it built first is the one
+     * it keeps. Persisting the table means the very next launch reads it immediately, with no
+     * packet and no timing involved.
+     *
+     * <p>This is deliberately written on the CLIENT, from what the client was sent. A file written
+     * by the server would sit on the server's disk where a connecting client's own config dir
+     * cannot see it, which is precisely the case that was broken.
+     */
+    public static void saveCache() {
+        Map<ResourceLocation, Info> source = synced;
+        if (source == null || source.isEmpty()) return;
+        try {
+            Path path = cachePath();
+            Files.createDirectories(path.getParent());
+            StringBuilder out = new StringBuilder();
+            out.append("# Fluxite ore growth table - written by the client when the server sent it.\n");
+            out.append("# <block> <biomes> <tries> <clusterSize> <perTick>\n");
+            for (var entry : source.entrySet()) {
+                Info i = entry.getValue();
+                out.append(entry.getKey()).append(' ')
+                        .append(i.biomeCount()).append(' ')
+                        .append(i.tries()).append(' ')
+                        .append(i.clusterSize()).append(' ')
+                        .append(i.perTick()).append('\n');
+            }
+            Files.writeString(path, out.toString(), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            com.mojang.logging.LogUtils.getLogger()
+                    .warn("[Fluxite] could not cache the ore price table", e);
+        }
+    }
+
+    /** Loads the cached table, if there is one. Returns how many ores it restored. */
+    public static int loadCache() {
+        if (synced != null) return 0;
+        try {
+            Path path = cachePath();
+            if (!Files.isRegularFile(path)) return 0;
+            Map<ResourceLocation, Info> parsed = new HashMap<>();
+            for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
+                String trimmed = line.strip();
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
+                String[] parts = trimmed.split("\\s+");
+                if (parts.length < 5) continue;
+                try {
+                    parsed.put(ResourceLocation.parse(parts[0]), new Info(
+                            Integer.parseInt(parts[1]),
+                            Float.parseFloat(parts[2]),
+                            Float.parseFloat(parts[3]),
+                            Integer.parseInt(parts[4])));
+                } catch (RuntimeException ignored) {
+                    // One malformed line is not worth losing the whole table over.
+                }
+            }
+            if (parsed.isEmpty()) return 0;
+            synced = Map.copyOf(parsed);
+            com.mojang.logging.LogUtils.getLogger().info(
+                    "[Fluxite] loaded {} cached ore prices from config", parsed.size());
+            return parsed.size();
+        } catch (IOException | RuntimeException e) {
+            com.mojang.logging.LogUtils.getLogger()
+                    .warn("[Fluxite] could not read the cached ore price table", e);
+            return 0;
+        }
+    }
+
+    /** Whether the server's prices have arrived - logged at JEI registration to tell an
+     *  ordering problem apart from a genuinely empty price table. */
+    public static boolean hasSyncedPrices() {
+        return synced != null;
     }
 
     /** Drops synced prices, so a new world re-prices against its own registries. */

@@ -1,42 +1,52 @@
 package com.fluxite.compat.jei;
 
 import com.fluxite.block.OreAssemblerBlockEntity;
+import com.fluxite.block.OreAssemblerGrowth;
 import com.fluxite.data.OreYield;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * One ore the Ore Assembler can grow, built at runtime by walking the {@code c:ores} tag and
- * pricing each entry with {@link OreYield}.
+ * One thing the Ore Assembler can produce, built at runtime by walking the {@code c:ores} tag and
+ * pricing each entry with {@link OreYield}, plus the handful of crushable blocks it also accepts.
  *
- * <p>The total shown is the stock figure. Speed upgrades shorten the cycle but also raise the
- * draw faster than they shorten it (see the block entity's speedPowerMultiplier), so an upgraded
- * machine costs more per ore; efficiency upgrades cut it back down, to the floor the machine
- * enforces.
+ * <p>Two shapes share this record because JEI shows them identically. A normal ore is its own
+ * result - the seed is reusable and a completed bar yields one more block of the same thing. A
+ * crushable is not: the block is the ingredient and the result is a different item in a stack of
+ * four, which is what {@link #result()} exists to describe. Everything costed here is the stock
+ * figure; speed upgrades shorten the cycle but raise the draw faster than they shorten it, so an
+ * upgraded machine costs more per item, and efficiency cuts it back to the machine's floor.
  */
-public record OreAssemblerRecipe(ItemStack ore, int yieldPerTick, int cycleTicks, long totalFe) {
-
-    /** How many ore blocks one completed cycle yields.
-     *
-     *  <p>Exactly one: a full progress bar is the output, so a cycle's cost belongs to a single
-     *  block. Kept as a named constant rather than folded into {@link #totalFe} so the per-ore
-     *  figure stays honest if the machine ever yields more than one per cycle. */
-    public static final int ORES_PER_CYCLE = 1;
+public record OreAssemblerRecipe(ItemStack ore, ItemStack result, int yieldPerTick, int cycleTicks,
+                                 long totalFe) {
 
     /** Builds an entry for an ore that actually generates something, or null if it doesn't. */
     public static OreAssemblerRecipe of(ItemStack ore, OreYield.Info info) {
         if (!info.valid()) return null;
         int ticks = Math.max(1, (int) Math.round(OreYield.PROGRESS_TARGET / (double) info.perTick()));
         long total = ticks * OreAssemblerBlockEntity.BASE_ENERGY_PER_TICK;
-        return new OreAssemblerRecipe(ore, info.perTick(), ticks, total);
+        ItemStack produced = ore.copy();
+        produced.setCount(1);
+        return new OreAssemblerRecipe(ore, produced, info.perTick(), ticks, total);
     }
 
-    /** FE to grow a single block of this ore - the number that actually lets you compare one ore
-     *  against another, which a raw cycle total does not. */
+    /** Builds an entry for a growing input, priced against nether quartz like the machine runs it. */
+    public static OreAssemblerRecipe grown(ItemStack input, OreYield.Info info) {
+        if (info == null || !info.valid()) return null;
+        OreAssemblerGrowth.Product product = OreAssemblerGrowth.productFor(input);
+        if (product == null) return null;
+        int ticks = Math.max(1, (int) Math.round(OreYield.PROGRESS_TARGET / (double) info.perTick()));
+        long total = ticks * OreAssemblerBlockEntity.BASE_ENERGY_PER_TICK;
+        return new OreAssemblerRecipe(input, new ItemStack(product.output(), product.count()),
+                info.perTick(), ticks, total);
+    }
+
+    /** FE to produce one block of the RESULT - the figure that lets two entries be compared, which
+     *  a cycle total does not: one cycle grows one ore but grows four glowstone dust. */
     public long fePerOre() {
-        return totalFe / ORES_PER_CYCLE;
+        return totalFe / Math.max(1, result.getCount());
     }
 
-    /** Steady-state draw while the machine is running this ore, before any upgrades. */
+    /** Steady-state draw while the machine is running this, before any upgrades. */
     public long fePerTick() {
         return OreAssemblerBlockEntity.BASE_ENERGY_PER_TICK;
     }

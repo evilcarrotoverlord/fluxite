@@ -127,6 +127,7 @@ public class DysonSphereSavedData extends SavedData {
 
         pixel.owner = owner;
         pixel.sailCount = clamped;
+        recomputeCompletion(face, index);
 
         markDirty();
         setDirty();
@@ -146,15 +147,28 @@ public class DysonSphereSavedData extends SavedData {
             pixel.owner = owner;
         }
         pixel.frameCount = clamped;
+        recomputeCompletion(face, index);
 
         markDirty();
         setDirty();
     }
 
+/** Re-decides the completion flag after this pixel's counts were edited. Authoritative in both
+     *  directions, so removing frames really does un-complete the pixel. */
+    private void recomputeCompletion(int face, int index) {
+        if (!inGrid(face, index)) return;
+        grid[face][index].refreshDysonComplete(DysonConfig.sailsPerPixel(),
+                Math.max(1, DysonConfig.framesPerPixel()));
+    }
+
     private static double contributionFor(SpherePixel[] facePixels, int gridSize, int index,
             SpherePixel pixel, UUID owner, int sailsPerPixel, int framesPerPixel) {
-        if (pixel.sailCount <= 0 || !owner.equals(pixel.owner)) return 0.0;
-        if (pixel.frameCount >= framesPerPixel) {
+if (pixel.sailCount <= 0 || !owner.equals(pixel.owner)) return 0.0;
+        // Sticky flag, not the raw ratio - otherwise a pixel stamped complete under an older
+        // requirement would silently lose its connection bonuses and drop to the partial-fill
+        // formula the moment the config moved, so the structure would still be there but no
+        // longer be generating what it was generating.
+        if (pixel.isComplete(sailsPerPixel, framesPerPixel)) {
             double connections = 0.0;
             if (pixel.sailCount >= sailsPerPixel) {
                 connections = SpherePixel.connectionCount(
@@ -177,6 +191,47 @@ public class DysonSphereSavedData extends SavedData {
         return all.getOrDefault(owner, 0.0);
     }
 
+    /**
+     * Stamps the sticky completion flag on every pixel that is already a finished frame.
+     *
+     * <p>Run at load and again on server start. A pixel built before the flag existed - or one
+     * built under a requirement that has since been changed - currently reads as complete, because
+     * {@link SpherePixel#isComplete} still tests the live counts. Stamping it here persists that
+     * decision, so lowering the frame requirement afterwards cannot retroactively strip an
+     * existing structure of its completed status.
+     *
+* @return how many pixels changed.
+     */
+    public int backfillCompletionFlags() {
+        int sails = DysonConfig.sailsPerPixel();
+        int frames = Math.max(1, DysonConfig.framesPerPixel());
+        int changed = 0;
+        for (SpherePixel[] face : grid) {
+            if (face == null) continue;
+            for (SpherePixel pixel : face) {
+                if (pixel == null) continue;
+                if (pixel.dysonComplete) {
+                    // A flag with no frame behind it is the bug this pass exists to clean up: the
+                    // pixel would otherwise report itself a finished frame forever. Only clear it
+                    // when the pixel holds literally nothing - a pixel whose frameCount merely
+                    // falls short of a LATER requirement keeps its flag, which is the whole point.
+                    if (pixel.frameCount <= 0 || pixel.sailCount <= 0) {
+                        pixel.dysonComplete = false;
+                        pixel.focusStored = 0;
+                        changed++;
+                    }
+                } else if (pixel.sailCount >= sails && pixel.frameCount >= frames) {
+                    pixel.dysonComplete = true;
+                    changed++;
+                }
+            }
+        }
+        if (changed > 0) {
+            markDirty();
+            setDirty();
+        }
+        return changed;
+    }
     /** How many of {@code owner}'s pixels carry at least one laser module. Zero means their Dyson
      *  Laser Control Module cannot fire at all. */
     public int laserPixelCount(UUID owner) {
@@ -245,6 +300,81 @@ public class DysonSphereSavedData extends SavedData {
         return totals;
     }
 
+    // ---- Laser focus network -------------------------------------------------------------
+    //
+    // A completed 16-laser array is one FOCUS. Each focus holds 400G FE and charges from the
+    // owner's orbital network at 400M FE/t, both scaling with how many focuses exist. The module
+    // draws a shot out of this pool and never out of the network directly, so energy has to be
+    // banked before a beam can go out.
+
+    /** Ticks the module must sit out between shots: 30 seconds. */
+    public static final int LASER_COOLDOWN_TICKS = 1200;
+
+    /** How many of {@code owner}'s focuses are complete. */
+    public int focusCount(UUID owner) {
+        return SpherePixel.focusCount(grid, owner);
+    }
+
+    /** Total FE this owner's focuses can hold between them. This is the real ceiling on a shot:
+     *  the beam draws on the focuses and nothing else, so the old sails-derived pool no longer
+     *  describes what can be paid for. */
+    public long focusCapacity(UUID owner) {
+        return SpherePixel.focusCapacity(grid, owner);
+    }
+
+    /** Total FE currently banked across this owner's focuses. */
+    public long focusStored(UUID owner) {
+        return SpherePixel.focusStored(grid, owner);
+    }
+    /** Per-tick refill across all this owner's focuses. */
+    public long focusChargeRate(UUID owner) {
+        return (long) focusCount(owner) * SpherePixel.FOCUS_CHARGE_PER_TICK;
+    }
+
+    /** Whether this owner's focuses can cover {@code amount} right now. */
+    public boolean canDrawFocus(UUID owner, long amount) {
+        return focusStored(owner) >= amount;
+    }
+
+    /** Draws up to {@code amount} from the focuses, oldest fill first. */
+    public long drawFocus(UUID owner, long amount) {
+        if (owner == null || amount <= 0) return 0L;
+        long taken = 0L;
+        for (SpherePixel[] face : grid) {
+            if (face == null || taken >= amount) continue;
+            for (SpherePixel pixel : face) {
+                if (taken >= amount) break;
+                if (pixel == null || !pixel.isLaserComplete() || !owner.equals(pixel.owner)) continue;
+                long take = Math.min(pixel.focusStored, amount - taken);
+                pixel.focusStored -= take;
+                taken += take;
+            }
+        }
+        return taken;
+    }
+
+    /** The tick before which this owner may not fire again, or 0 when they never have. */
+    public long nextLaserShotTick(UUID owner) {
+        PlayerNetworkData data = owner == null ? null : players.get(owner);
+        return data == null ? 0L : data.nextLaserShotTick;
+    }
+
+    /** Ticks left on the cooldown, never negative. */
+    public int laserCooldownRemaining(UUID owner, long now) {
+        long next = nextLaserShotTick(owner);
+        return next <= now ? 0 : (int) Math.min(Integer.MAX_VALUE, next - now);
+    }
+
+    /** Starts the cooldown for this owner. */
+    public void markLaserFired(UUID owner, long now) {
+        PlayerNetworkData data = owner == null ? null : players.get(owner);
+        if (data != null) data.nextLaserShotTick = now + LASER_COOLDOWN_TICKS;
+    }
+
+    private static long safeAdd(long a, long b) {
+        return b > Long.MAX_VALUE - a ? Long.MAX_VALUE : a + b;
+    }
+
     public void tick() {
         boolean changed = false;
         long capacityPerSail = DysonConfig.capacityPerSail();
@@ -264,6 +394,74 @@ public class DysonSphereSavedData extends SavedData {
             }
         }
         if (changed) {
+            setDirty();
+        }
+    }
+
+    /**
+     * Refills every laser focus from its owner's orbital network, at the owner's combined charge
+     * rate.
+     *
+     * <p>Split one tick's worth of charge across a player's focuses evenly, filling each towards
+     * its own 400M ceiling, so a wide beam costs proportionally more recharge time without any
+     * one focus being able to be drained empty while its neighbours sit full. Only ever moves
+     * energy the network actually has.
+     */
+    public void tickFocuses(long now) {
+        // One pass over the grid, bucketing this tick's charge by owner.
+        Map<UUID, Long> wanted = new HashMap<>();
+        for (SpherePixel[] face : grid) {
+            if (face == null) continue;
+            for (SpherePixel pixel : face) {
+                if (pixel == null || !pixel.isLaserComplete() || pixel.owner == null) continue;
+                wanted.merge(pixel.owner, 1L, Long::sum);
+            }
+        }
+        if (wanted.isEmpty()) return;
+
+        boolean changed = false;
+        for (Map.Entry<UUID, Long> entry : wanted.entrySet()) {
+            UUID owner = entry.getKey();
+            PlayerNetworkData data = players.get(owner);
+            if (data == null) continue;
+
+            long focuses = entry.getValue();
+            long totalRoom = focuses * SpherePixel.FOCUS_CAPACITY;
+            long stored = focusStored(owner);
+            long room = totalRoom - stored;
+            if (room <= 0) continue;
+
+            long perTick = focuses * SpherePixel.FOCUS_CHARGE_PER_TICK;
+            long move = Math.min(room, Math.min(perTick, data.totalStoredEnergy));
+            if (move <= 0) continue;
+
+            // Hand the whole tick's charge out in equal shares, then fix the rounding remainder
+            // on one pixel so the total charged always equals the total moved.
+            long each = move / focuses;
+            long handed = 0L;
+            long remainder = move - each * focuses;
+            int index = 0;
+            for (SpherePixel[] face : grid) {
+                if (face == null) continue;
+                for (SpherePixel pixel : face) {
+                    if (pixel == null || !pixel.isLaserComplete() || !owner.equals(pixel.owner)) continue;
+                    long give = each + (index < remainder ? 1 : 0);
+                    index++;
+                    if (give <= 0) continue;
+                    pixel.focusStored = Math.min(SpherePixel.FOCUS_CAPACITY,
+                            pixel.focusStored + give);
+                    handed += give;
+                }
+            }
+            if (handed <= 0) continue;
+            data.totalStoredEnergy -= handed;
+            changed = true;
+        }
+        // Focus charge is on the wire, so the module's readout is only live if this is marked for
+        // sync. A charging focus therefore refreshes the grid on the normal cadence rather than
+        // waiting for the 5-minute global push.
+        if (changed) {
+            markDirty();
             setDirty();
         }
     }
@@ -294,12 +492,21 @@ public class DysonSphereSavedData extends SavedData {
             if (task.structure) {
                 SpherePixel src = grid[task.srcFace][task.srcPixel];
                 SpherePixel dst = grid[task.dstFace][task.dstPixel];
-                dst.owner = src.owner;
+dst.owner = src.owner;
                 dst.sailCount = src.sailCount;
                 dst.frameCount = src.frameCount;
+                // The completion flag travels WITH the cell, and the emptied source must give it
+                // up. Carrying it across un-cleared left the source claiming to be a finished
+                // frame while holding nothing at all.
+                dst.dysonComplete = src.dysonComplete;
+                // The array travels too: leaving laserCount out silently deleted every module on
+                // a cell the moment it was moved, since the source is cleared just below.
+                dst.laserCount = src.laserCount;
                 src.owner = null;
                 src.sailCount = 0;
                 src.frameCount = 0;
+                src.laserCount = 0;
+                src.dysonComplete = false;
                 it.remove();
                 changed = true;
                 continue;
@@ -351,9 +558,12 @@ public class DysonSphereSavedData extends SavedData {
                     dst.owner = src.owner;
                     dst.sailCount = src.sailCount;
                     dst.frameCount = src.frameCount;
+                    dst.laserCount = src.laserCount;   // the array moves with the cell
                     src.owner = null;
                     src.sailCount = 0;
                     src.frameCount = 0;
+                    src.laserCount = 0;
+                    src.dysonComplete = false;
                 } else {
                     setPixelSails(task.dstFace, task.dstPixel, task.owner, capacity);
                     setPixelSails(task.srcFace, task.srcPixel, task.owner, 0);
@@ -409,8 +619,12 @@ public class DysonSphereSavedData extends SavedData {
         int framesPerPixel = DysonConfig.framesPerPixel();
         SpherePixel src = grid[srcFace][srcPixel];
         if (src.owner == null || !src.owner.equals(owner) || src.sailCount < sailsPerPixel) return null;
-        if (src.frameCount > 0 && src.frameCount < framesPerPixel) return null; // mid-framed: frozen
-        boolean structure = src.frameCount >= framesPerPixel;
+        boolean complete = src.isComplete(sailsPerPixel, framesPerPixel);
+        // The sticky flag counts here too: a pixel stamped complete under an older requirement
+        // is not mid-framed, it is a finished frame, and treating it as one still in progress
+        // would freeze it and stop it moving as a structure.
+        if (!complete && src.frameCount > 0 && src.frameCount < framesPerPixel) return null; // mid-framed: frozen
+        boolean structure = complete;
 
         SpherePixel dst = grid[dstFace][dstPixel];
         if (dst.sailCount > 0 || dst.owner != null) return null; // only truly empty pixels
@@ -456,6 +670,8 @@ if (owner.equals(pixel.owner)) {
                 pixel.sailCount = 0;
                 pixel.frameCount = 0;
                 pixel.laserCount = 0;
+                pixel.dysonComplete = false;
+                pixel.focusStored = 0;
                 cleared++;
             }
             }

@@ -122,21 +122,28 @@ public class OreAssemblerBlockEntity extends BlockEntity implements MenuProvider
         boolean canGrow = false;
         int growRate = 0;
 
-if (level instanceof ServerLevel serverLevel && !ore.isEmpty()) {
-            Block oreBlock = ore.getItem() instanceof BlockItem blockItem ? blockItem.getBlock() : null;
-            if (oreBlock != null) {
-                OreYield.Info info = OreYield.of(serverLevel, oreBlock);
-                if (info.valid()) {
-                    // Same shape as the assembler: speed shortens the cycle while the total cost
-                    // for the cycle stays put, so FE/t climbs with speed instead of staying flat.
-                    int baseTicks = Math.max(1, (int) Math.round(OreYield.PROGRESS_TARGET / (double) info.perTick()));
-                    int cycleTicks = Math.max(1, (int) Math.round(baseTicks / (1.0 + speedPercent() / 100.0)));
-                    growRate = Math.max(1, (int) Math.round(OreYield.PROGRESS_TARGET / (double) cycleTicks));
-                    energyPerTick = Math.max(1L, applyEfficiency(
-                            (long) Math.round(BASE_ENERGY_PER_TICK * baseTicks * speedPowerMultiplier())) / cycleTicks);
-                    canGrow = true;
+// perTick of 0 means "this input has no rate", which is the same as no input at all.
+        int perTick = 0;
+        if (level instanceof ServerLevel serverLevel && !ore.isEmpty()) {
+            OreAssemblerGrowth.Product grown = OreAssemblerGrowth.productFor(ore);
+            if (grown != null) {
+                // Priced exactly like an ore, but against nether quartz rather than the
+                // (non-existent) worldgen footprint of a glowstone block.
+                OreYield.Info info = OreYield.of(serverLevel, OreAssemblerGrowth.priceReference());
+                if (info.valid()) perTick = info.perTick();
+            } else {
+                Block oreBlock = ore.getItem() instanceof BlockItem blockItem ? blockItem.getBlock() : null;
+                if (oreBlock != null) {
+                    OreYield.Info info = OreYield.of(serverLevel, oreBlock);
+                    if (info.valid()) perTick = info.perTick();
                 }
             }
+        }
+        if (perTick > 0) {
+            Rate rate = rateFor(perTick);
+            growRate = rate.growRate();
+            energyPerTick = rate.energyPerTick();
+            canGrow = true;
         }
 
         if (canGrow && storedEnergy >= energyPerTick && outputHasRoom(ore)) {
@@ -145,8 +152,9 @@ if (level instanceof ServerLevel serverLevel && !ore.isEmpty()) {
             running = true;
             dirty = true;
             if (progress >= OreYield.PROGRESS_TARGET) {
-                produceOne(ore);
-                progress = 0;
+                // Only bank the bar when the cycle actually produced something, so a full
+                // progress bar survives a tick whose output slot was unexpectedly unavailable.
+                if (produceOne(ore)) progress = 0;
             }
         }
 
@@ -177,23 +185,63 @@ if (level instanceof ServerLevel serverLevel && !ore.isEmpty()) {
         tryAutoIO(level, pos);
     }
 
-/** A completed bar yields exactly one block of whatever is loaded. */
-    private void produceOne(ItemStack ore) {
-        ItemStack output = itemHandler.getStackInSlot(OUTPUT_SLOT);
-        if (output.isEmpty()) {
-            ItemStack result = ore.copy();
-            result.setCount(1);
-            itemHandler.setStackInSlot(OUTPUT_SLOT, result);
-        } else {
-            output.grow(1);
-            itemHandler.setStackInSlot(OUTPUT_SLOT, output);
-        }
+/** One cycle's rate, given how fast this input grows. */
+    private record Rate(int growRate, long energyPerTick) {}
+
+    /** Turns a raw worldgen rate into this machine's cycle.
+     *
+     *  <p>Same shape as the assembler: speed shortens the cycle while the total cost for that
+     *  cycle stays put, so FE/t climbs with speed instead of staying flat, and efficiency cuts
+     *  the per-tick figure back down. */
+    private Rate rateFor(int perTick) {
+        int baseTicks = Math.max(1, (int) Math.round(OreYield.PROGRESS_TARGET / (double) perTick));
+        int cycleTicks = Math.max(1, (int) Math.round(baseTicks / (1.0 + speedPercent() / 100.0)));
+        int grow = Math.max(1, (int) Math.round(OreYield.PROGRESS_TARGET / (double) cycleTicks));
+        long perTickFe = Math.max(1L, applyEfficiency(
+                (long) Math.round(BASE_ENERGY_PER_TICK * baseTicks * speedPowerMultiplier())) / cycleTicks);
+        return new Rate(grow, perTickFe);
     }
 
+    /** A completed bar yields one more of whatever the loaded input produces.
+     *
+     *  <p>The input is a SEED and is never consumed, for every input including these: a glowstone
+     *  block stays in the slot and grows more glowstone dust indefinitely, exactly as an ore seed
+     *  grows more ore. Removing one afterwards therefore costs nothing.
+     *
+     *  <p>The output is placed FIRST, and progress is only banked when it landed. A cycle whose
+     *  result had nowhere to go leaves the bar full rather than silently discarding the product. */
+    private boolean produceOne(ItemStack ore) {
+        OreAssemblerGrowth.Product grown = OreAssemblerGrowth.productFor(ore);
+        ItemStack result = grown != null
+                ? new ItemStack(grown.output(), grown.count())
+                : ore.copy();
+        if (grown == null) result.setCount(1);
+
+        ItemStack output = itemHandler.getStackInSlot(OUTPUT_SLOT);
+        if (output.isEmpty()) {
+            itemHandler.setStackInSlot(OUTPUT_SLOT, result);
+        } else if (ItemStack.isSameItemSameComponents(output, result)
+                && output.getCount() + result.getCount() <= output.getMaxStackSize()) {
+            output.grow(result.getCount());
+            itemHandler.setStackInSlot(OUTPUT_SLOT, output);
+        } else {
+            // Nowhere for it to go. Leave the bar full and try again next tick.
+            return false;
+        }
+        return true;
+    }
+
+    /** Whether the output slot can take what this cycle yields. Compared against the RESULT, not
+     *  the input - a glowstone block and its dust are different items and would never match. */
     private boolean outputHasRoom(ItemStack ore) {
+        OreAssemblerGrowth.Product grown = OreAssemblerGrowth.productFor(ore);
+        ItemStack result = grown != null
+                ? new ItemStack(grown.output(), grown.count())
+                : ore;
         ItemStack output = itemHandler.getStackInSlot(OUTPUT_SLOT);
         return output.isEmpty()
-                || (ItemStack.isSameItemSameComponents(output, ore) && output.getCount() < output.getMaxStackSize());
+                || (ItemStack.isSameItemSameComponents(output, result)
+                    && output.getCount() + result.getCount() <= output.getMaxStackSize());
     }
 
     private void updateRunningState(Level level, BlockPos pos, BlockState state) {
@@ -270,16 +318,38 @@ private int efficiencyPercent() {
         return Math.max(1L, Math.round(Math.max(afterEff, floor)));
     }
 
-    private long bonusCapacity() {
+/** Capacity multiplier from the storage upgrades slotted here.
+     *
+     *  <p>Multiplicative and compounding, per individual item: one tier-1 upgrade doubles the
+     *  buffer, one tier-2 quadruples it, one tier-3 octuples it, and every further item in the
+     *  stack applies its own multiplier again. The FIRST item already gives the full tier
+     *  multiple rather than needing a second one to complete a doubling.
+     *
+     *  <p>This deliberately does not use {@link UpgradeTiers#storageForStack}, which adds a flat
+     *  few thousand FE. On a buffer whose base is 80 million that is invisible - the upgrade read
+     *  as doing nothing at all. Other machines still use the shared table; only this one scales
+     *  with the size of the energy flows it is built for. */
+    private long capacityMultiplier() {
         ItemStack stack = itemHandler.getStackInSlot(BATTERY_SLOT);
-        if (stack.getItem() instanceof StorageUpgradeItem upgrade) {
-            return UpgradeTiers.storageForStack(upgrade.getTier(), stack.getCount());
+        if (!(stack.getItem() instanceof StorageUpgradeItem upgrade)) return 1L;
+
+        long multiplier = 1L;
+        int perItem = 1 << Math.max(0, Math.min(20, upgrade.getTier()));   // tier 1/2/3 -> x2 / x4 / x8
+        for (int n = 0; n < stack.getCount(); n++) {
+            if (multiplier > CAPACITY_MULTIPLIER_CAP / perItem) return CAPACITY_MULTIPLIER_CAP;
+            multiplier *= perItem;
         }
-        return 0L;
+        return Math.max(1L, multiplier);
     }
 
+    /** Stops a full stack of tier-3s (x8 each, x8^8) from overflowing the long. Absurd in
+     *  practice, but a corrupted count should not wrap the buffer negative. */
+    private static final long CAPACITY_MULTIPLIER_CAP = 1_000_000L;
+
     public long getMaxEnergyStoredLong() {
-        return BASE_CAPACITY + bonusCapacity();
+        long base = BASE_CAPACITY;
+        long max = base * capacityMultiplier();
+        return max < 0L ? Long.MAX_VALUE : max;   // guard the multiply itself
     }
 
     public long getEnergyStoredLong() {

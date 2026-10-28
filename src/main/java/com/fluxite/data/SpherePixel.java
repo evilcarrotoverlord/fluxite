@@ -20,11 +20,32 @@ public class SpherePixel {
      *  doesn't look like a broken one. */
     public int laserCount;
 
+    /** FE sitting in THIS pixel's lens focus, charged up out of the owner's orbital network.
+     *
+     *  <p>The focus is deliberately its own little network rather than a slice of the main one.
+     *  The module draws from here and nothing else, so the cost of a shot has to be paid for in
+     *  advance - the beam can no longer be fired off whatever happens to be in the network at that
+     *  instant, which is what let it go out and immediately shoot again. */
+    public long focusStored;
+
+    /** Sticky record that this pixel has been a finished dyson frame. Set the moment it earns
+     *  it, and never cleared - see {@link #isComplete}. */
+    public boolean dysonComplete;
+
+/** How much one completed focus can hold. Scales with how many the owner has built. */
+    public static final long FOCUS_CAPACITY = 400_000_000_000L;
+
+    /** How fast one focus fills, per tick, drawing on the owner's orbital network. Also scales
+     *  with the number of focuses: two arrays charge at double the rate and hold double the total,
+     *  so building more is a straight multiplier on rate and capacity together. */
+    public static final long FOCUS_CHARGE_PER_TICK = 400_000_000L;
+
     public SpherePixel() {
         this.owner = null;
         this.sailCount = 0;
         this.frameCount = 0;
         this.laserCount = 0;
+        this.focusStored = 0;
     }
 
     /** True only when every module is in place.
@@ -37,10 +58,42 @@ public class SpherePixel {
         return laserCount >= LASERS_PER_PIXEL;
     }
 
-    /** True when this pixel is a fully-built dyson frame: sails at 100% AND frames full. Such a
-     *  pixel no longer shows sail/frame sprites - it is the completed structure cell itself. */
+/** True when this pixel is a fully-built dyson frame, OR was one at some point.
+ *
+ *  <p>The flag is what makes completion STICKY. Completion used to be re-derived from the live
+ *  config every time it was asked, so a pixel built when a frame needed 40 modules stopped being
+ *  complete the moment the requirement was changed - it silently dropped back to drawing as
+ *  sails and stopped counting towards the network, with nothing in the save to explain it. Once
+ *  earned, a frame stays a frame.
+ *
+ *  <p>The live test is still OR-ed in, so a pixel that genuinely meets the CURRENT requirement is
+ *  complete with no flag set at all - the flag only ever has to catch the ones whose requirement
+ *  has since moved. */
     public boolean isComplete(int sailsPerPixel, int framesPerPixel) {
-        return sailCount >= sailsPerPixel && frameCount >= framesPerPixel;
+        if (dysonComplete) return true;
+        return sailCount >= sailsPerPixel && frameCount >= Math.max(1, framesPerPixel);
+    }
+
+    /** Re-decides completion after an EXPLICIT edit to this pixel's sail or frame counts.
+     *
+     *  <p>This sets OR clears, unlike {@link #markDysonComplete} which only ever sets. That
+     *  asymmetry matters: a pixel whose frames were removed - by the clear command, by being
+     *  emptied as the source of a structure move, or by a frame count written back to zero - would
+     *  otherwise keep its flag forever and go on reporting itself as a finished frame with no
+     *  frame on it at all.
+     *
+     *  <p>Only edits call this. A config change never does, which is what lets an already-finished
+     *  structure survive the requirement moving underneath it. */
+    public void refreshDysonComplete(int sailsPerPixel, int framesPerPixel) {
+        dysonComplete = sailCount >= sailsPerPixel && frameCount >= Math.max(1, framesPerPixel);
+    }
+
+    /** Marks this pixel as a finished frame, so later config changes cannot un-complete it.
+     *  Only ever sets - see {@link #refreshDysonComplete}. */
+    public void markDysonComplete(int sailsPerPixel, int framesPerPixel) {
+        if (sailCount >= sailsPerPixel && frameCount >= Math.max(1, framesPerPixel)) {
+            dysonComplete = true;
+        }
     }
 
     /** How many of this pixel's same-face neighbours are fully-built dyson frames owned by the
@@ -68,6 +121,45 @@ public class SpherePixel {
                 && neighbour.isComplete(sailsPerPixel, framesPerPixel);
     }
 
+// ---- Focus accounting, shared by the server and the client's cached grid -----------------------
+    //
+    // These take the grid rather than reaching for saved data, so the railgun GUI computes exactly
+    // what the server validates against from its own copy and the two can never disagree.
+
+    /** How many of {@code owner}'s cells hold a complete 16-module focus. */
+    public static int focusCount(SpherePixel[][] grid, UUID owner) {
+        if (grid == null || owner == null) return 0;
+        int count = 0;
+        for (SpherePixel[] face : grid) {
+            if (face == null) continue;
+            for (SpherePixel pixel : face) {
+                if (pixel != null && pixel.isLaserComplete() && owner.equals(pixel.owner)) count++;
+            }
+        }
+        return count;
+    }
+
+    /** Total FE this owner's focuses can hold between them. */
+    public static long focusCapacity(SpherePixel[][] grid, UUID owner) {
+        return (long) focusCount(grid, owner) * FOCUS_CAPACITY;
+    }
+
+    /** Total FE currently banked across this owner's focuses. */
+    public static long focusStored(SpherePixel[][] grid, UUID owner) {
+        if (grid == null || owner == null) return 0L;
+        long total = 0L;
+        for (SpherePixel[] face : grid) {
+            if (face == null) continue;
+            for (SpherePixel pixel : face) {
+                if (pixel != null && pixel.isLaserComplete() && owner.equals(pixel.owner)) {
+                    long stored = pixel.focusStored;
+                    total = stored > Long.MAX_VALUE - total ? Long.MAX_VALUE : total + stored;
+                }
+            }
+        }
+        return total;
+    }
+
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         if (owner != null) {
@@ -76,6 +168,8 @@ public class SpherePixel {
         tag.putInt("SailCount", sailCount);
         tag.putInt("FrameCount", frameCount);
         tag.putInt("LaserCount", laserCount);
+        tag.putLong("FocusStored", focusStored);
+        tag.putBoolean("DysonComplete", dysonComplete);
         return tag;
     }
 
@@ -87,6 +181,14 @@ public class SpherePixel {
         pixel.sailCount = tag.getInt("SailCount");
         pixel.frameCount = tag.getInt("FrameCount");
         pixel.laserCount = tag.getInt("LaserCount");
+        pixel.focusStored = Math.max(0L, tag.getLong("FocusStored"));
+        // Absent in every save written before this flag existed, which defaults to false - the
+        // live test in isComplete still completes those pixels, and the startup backfill below
+        // stamps them so they stay complete if the requirement moves later.
+        pixel.dysonComplete = tag.getBoolean("DysonComplete");
+        // A focus belongs to the module that filled it. Shrinking the array below its quota
+        // would otherwise leave a half-built cell holding a full lens' worth of charge.
+        if (!pixel.isLaserComplete()) pixel.focusStored = 0;
         return pixel;
     }
 }

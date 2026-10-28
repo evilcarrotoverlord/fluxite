@@ -314,10 +314,13 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
         UUID owner = be.owner;
         List<Component> lines = new ArrayList<>();
 
-        long pool = DysonSphereSavedData.laserPoolFor(DysonSphereClientCache.grid(),
-                DysonSphereClientCache.gridSize(), owner,
-                DysonConfig.sailsPerPixel(), Math.max(1, DysonConfig.framesPerPixel()),
-                DysonConfig.capacityPerSail());
+        // The ceiling on a shot is the FOCUS capacity - 400M per completed 16-module pixel, summed over
+        // the owner's complete pixels - not the old sails-derived laser pool. That pool was the
+        // figure back when a beam drew straight off the network; with the focuses in place it
+        // describes nothing the player can spend, and a single framed pixel read as several
+        // teraFE when the real limit was 400M.
+        long capacity = SpherePixel.focusCapacity(DysonSphereClientCache.grid(), owner);
+        long banked = SpherePixel.focusStored(DysonSphereClientCache.grid(), owner);
 
         int upgrades = 0;
         boolean ownRailgun = owner != null && minecraft.player != null
@@ -328,13 +331,26 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
                     .orElse(0);
         }
         long cost = OrbitalLaserAbility.laserCost(upgrades);
-        boolean enough = pool >= cost;
+        // Green only when the focus can both hold a shot this size and already has it banked,
+        // which is what the server will actually allow.
+        boolean enough = capacity >= cost && banked >= cost;
         int colour = enough ? 0x55FF55 : 0xFF5555;
 
-        lines.add(Component.literal("Laser capacity: " + FeFormat.format(pool) + " FE")
+        lines.add(Component.literal("Laser capacity: " + FeFormat.format(banked)
+                        + " / " + FeFormat.format(capacity) + " FE")
                 .withStyle(style -> style.withColor(colour)));
-        lines.add(Component.literal("Needed to fire: " + FeFormat.format(cost) + " FE")
+        // This is the NETWORK draw and is not the same number as the energy bar's own per-shot
+        // cost, which is the railgun's flat capacitor fee - so both are worth showing here.
+        lines.add(Component.literal("Network cost: " + FeFormat.format(cost) + " FE")
                 .withStyle(style -> style.withColor(colour)));
+        if (capacity > 0 && banked < capacity) {
+            long rate = (long) SpherePixel.focusCount(DysonSphereClientCache.grid(), owner)
+                    * SpherePixel.FOCUS_CHARGE_PER_TICK;
+            long seconds = rate <= 0 ? 0 : (capacity - banked + rate - 1) / rate / 20;
+            lines.add(Component.literal("Charging: " + FeFormat.format(rate) + " FE/t"
+                            + (seconds > 0 ? " - full in " + seconds + "s" : ""))
+                    .withStyle(style -> style.withColor(0xAAAAAA)));
+        }
         if (!ownRailgun) {
             lines.add(Component.literal("Cost assumes no control-module upgrades")
                     .withStyle(style -> style.withColor(0x999999)));
@@ -382,6 +398,16 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
             if (pixel.laserCount > 0 || be.effectiveMode() == RailgunMode.LASER) {
                 lines.add(Component.literal(pixel.laserCount + " / " + SpherePixel.LASERS_PER_PIXEL
                         + (pixel.isLaserComplete() ? " lasers (complete)" : " lasers")));
+                // The lens focus is a separate little network the module draws from, so it gets
+                // its own line: what the beam can spend right now, and what it is banking towards.
+                long stored = pixel.focusStored;
+                lines.add(Component.literal("Focus charge: "
+                        + FeFormat.format(stored) + " / " + FeFormat.format(SpherePixel.FOCUS_CAPACITY)
+                        + " FE"));
+                long rate = pixel.isLaserComplete() ? SpherePixel.FOCUS_CHARGE_PER_TICK : 0L;
+                if (rate > 0 && stored < SpherePixel.FOCUS_CAPACITY) {
+                    lines.add(Component.literal("Charging: " + FeFormat.format(rate) + " FE/t"));
+                }
             }
             if (pixel.isComplete(DysonConfig.sailsPerPixel(), DysonConfig.framesPerPixel())) {
                 int connections = SpherePixel.connectionCount(DysonSphereClientCache.pixels(face),
@@ -444,7 +470,7 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
             if (be.effectiveMode() == RailgunMode.LASER) {
                 renderTooltipLines(graphics, mouseX, mouseY,
                         Component.literal("Load fluxite lasers"),
-                        Component.literal("Each shot consumes one laser, paid for from your network"));
+                        Component.literal("Each shot consumes one laser"));
             } else {
                 boolean frames = be.effectiveMode() == RailgunMode.FRAME;
                 renderTooltipLines(graphics, mouseX, mouseY,
@@ -553,7 +579,7 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
                 // unoccupied cells; reject the release client-side so a stray click can't lock a
                 // cell for full flight, or fly toward something the server will refuse anyway.
                 SpherePixel source = DysonSphereClientCache.pixel(moveSource[0], moveSource[1]);
-                if (source.frameCount >= DysonConfig.framesPerPixel()
+                if (source.isComplete(DysonConfig.sailsPerPixel(), DysonConfig.framesPerPixel())
                         && !DysonSphereClientCache.isReachableMoveTarget(
                                 moveSource[0], moveSource[1], face, pixel)) {
                     moveSource = null;

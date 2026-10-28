@@ -47,7 +47,14 @@ public class FluxiteJeiPlugin implements IModPlugin {
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null) return;
+        if (mc.level == null) {
+            // JEI can initialise before a world exists. Nothing here can be priced without one,
+            // and this early return is the single most likely reason a category silently has
+            // no recipes and therefore never appears at all.
+            com.mojang.logging.LogUtils.getLogger().warn(
+                    "[Fluxite] JEI registered with no client level; ore page will be empty");
+            return;
+        }
         List<RecipeHolder<AssemblingRecipe>> recipes =
                 mc.level.getRecipeManager().getAllRecipesFor(ModRecipes.ASSEMBLING_TYPE.get());
         registration.addRecipes(AssemblingRecipeCategory.RECIPE_TYPE, recipes.stream().map(RecipeHolder::value).toList());
@@ -61,7 +68,13 @@ public class FluxiteJeiPlugin implements IModPlugin {
                 .toList();
         registration.addRecipes(GeneratorFuelCategory.RECIPE_TYPE, fuels);
 
-        registration.addRecipes(OreAssemblerRecipeCategory.RECIPE_TYPE, buildOreRecipes(mc.level));
+var oreRecipes = buildOreRecipes(mc.level);
+        // This line is the one that says WHICH half of the dedicated-server problem it is: a
+        // false here means the price packet never landed before JEI built its list.
+        com.mojang.logging.LogUtils.getLogger().info(
+                "[Fluxite] JEI registering " + oreRecipes.size() + " ore recipes (synced prices: "
+                        + com.fluxite.data.OreYield.hasSyncedPrices() + ")");
+        registration.addRecipes(OreAssemblerRecipeCategory.RECIPE_TYPE, oreRecipes);
     }
 
     /**
@@ -71,7 +84,7 @@ public class FluxiteJeiPlugin implements IModPlugin {
      * exactly, including modpack ore overrides. Ores that generate nowhere resolve to zero yield
      * and are dropped rather than listed with a price they cannot meet.
      */
-    private static List<OreAssemblerRecipe> buildOreRecipes(net.minecraft.world.level.Level level) {
+    public static List<OreAssemblerRecipe> buildOreRecipes(net.minecraft.world.level.Level level) {
         List<OreAssemblerRecipe> out = new ArrayList<>();
         try {
             var tag = BuiltInRegistries.ITEM.getTag(OreYield.ORES);
@@ -97,7 +110,23 @@ public class FluxiteJeiPlugin implements IModPlugin {
             com.mojang.logging.LogUtils.getLogger().warn("Fluxite: could not build the ore assembler JEI page", e);
             return List.of();
         }
-        // Cheapest first - the common ores are what people are looking for.
+// Cheapest first - the common ores are what people are looking for.
+        out.sort(java.util.Comparator.comparingLong(OreAssemblerRecipe::fePerOre));
+
+        // The growing blocks are not in c:ores - they are not ores, they are seeds - so the tag`r`n        // walk above never sees them. They belong on the same page though, priced exactly as the`r`n        // machine runs them: against nether quartz.
+        try {
+            OreYield.Info quartz = OreYield.of(level.registryAccess(),
+                    com.fluxite.block.OreAssemblerGrowth.priceReference());
+            if (quartz.valid()) {
+                for (var shatter : com.fluxite.block.OreAssemblerGrowth.all()) {
+                    OreAssemblerRecipe entry = OreAssemblerRecipe.grown(shatter, quartz);
+                    if (entry != null) out.add(entry);
+                }
+            }
+        } catch (RuntimeException e) {
+            com.mojang.logging.LogUtils.getLogger().warn(
+                    "[Fluxite] could not price the growing inputs", e);
+        }
         out.sort(java.util.Comparator.comparingLong(OreAssemblerRecipe::fePerOre));
         return out;
     }

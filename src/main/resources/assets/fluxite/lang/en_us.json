@@ -55,6 +55,8 @@
   "fluxite.orbital_laser.fail.no_laser_pixel": "You need a laser pixel before the module can fire",
   "fluxite.orbital_laser.fail.pool_too_small": "Your laser pixels cannot supply a shot this powerful",
   "fluxite.orbital_laser.fail.out_of_range": "That target is out of the laser's range",
+  "fluxite.orbital_laser.fail.recharging": "Module is still recharging - %s s left",
+  "fluxite.orbital_laser.fail.focus_empty": "Not enough charge in your laser focuses - they refill from your network",
   "death.attack.fluxite.orbital_laser": "%1$s was vaporized by an orbital laser",
   "death.attack.fluxite.orbital_laser.player": "%1$s was vaporized by an orbital laser fired by %2$s",
   "fluxite.tooltip.fe_stored": "%s / %s FE",

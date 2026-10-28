@@ -13,7 +13,12 @@ import net.minecraft.resources.ResourceLocation;
  *  <p>The reason travels as a varint ordinal rather than a string, so a mismatched client cannot
  *  be fed a translation key it does not have. The read is bounds-checked because an
  *  out-of-range ordinal would otherwise index straight past the enum's values. */
-public record OrbitalLaserFailPayload(OrbitalLaserFailure reason) implements CustomPacketPayload {
+public record OrbitalLaserFailPayload(OrbitalLaserFailure reason, int value) implements CustomPacketPayload {
+
+    /** No number to report - the reason's message needs no argument. */
+    public OrbitalLaserFailPayload(OrbitalLaserFailure reason) {
+        this(reason, 0);
+    }
 
     private static final OrbitalLaserFailure[] VALUES = OrbitalLaserFailure.values();
 
@@ -24,15 +29,18 @@ public record OrbitalLaserFailPayload(OrbitalLaserFailure reason) implements Cus
             CustomPacketPayload.codec(OrbitalLaserFailPayload::write, OrbitalLaserFailPayload::new);
 
     public OrbitalLaserFailPayload(FriendlyByteBuf buf) {
-        this(fromOrdinal(buf.readVarInt()));
+        this(fromOrdinal(buf.readVarInt()), buf.readVarInt());
     }
 
     public OrbitalLaserFailPayload {
         if (reason == null) reason = OrbitalLaserFailure.NOT_SLOTTED;
+        if (value < 0) value = 0;
     }
 
     public void write(FriendlyByteBuf buf) {
         buf.writeVarInt(reason.ordinal());
+        // Seconds still to wait, for the reasons that report one (the recharge cooldown).
+        buf.writeVarInt(Math.max(0, value));
     }
 
     private static OrbitalLaserFailure fromOrdinal(int ordinal) {

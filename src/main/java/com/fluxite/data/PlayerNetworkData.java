@@ -29,6 +29,11 @@ public class PlayerNetworkData {
     public int laserTargetFace = -1;
     public int laserTargetPixel = -1;
 
+    /** World tick before which this player's Control Module may not fire again. Set when a beam
+     *  goes out; see DysonSphereSavedData#LASER_COOLDOWN_TICKS. Persisted so a server restart
+     *  mid-cooldown does not hand out a free shot. */
+    public long nextLaserShotTick;
+
     public PlayerNetworkData() {
         this.color = 0xFFFFFF; // Default white
         this.totalStoredEnergy = 0;
@@ -75,6 +80,7 @@ public class PlayerNetworkData {
         tag.putInt("FrameTargetPixel", frameTargetPixel);
         tag.putInt("LaserTargetFace", laserTargetFace);
         tag.putInt("LaserTargetPixel", laserTargetPixel);
+        tag.putLong("NextLaserShotTick", nextLaserShotTick);
         if (mainReceiverPos != null && mainReceiverDim != null) {
             tag.putLong("MainReceiverPos", mainReceiverPos.asLong());
             tag.putString("MainReceiverDim", mainReceiverDim.location().toString());
@@ -93,6 +99,7 @@ public class PlayerNetworkData {
         data.frameTargetPixel = tag.contains("FrameTargetPixel") ? tag.getInt("FrameTargetPixel") : -1;
         data.laserTargetFace = tag.contains("LaserTargetFace") ? tag.getInt("LaserTargetFace") : -1;
         data.laserTargetPixel = tag.contains("LaserTargetPixel") ? tag.getInt("LaserTargetPixel") : -1;
+        data.nextLaserShotTick = tag.getLong("NextLaserShotTick");
         if (tag.contains("MainReceiverPos") && tag.contains("MainReceiverDim")) {
             data.mainReceiverPos = BlockPos.of(tag.getLong("MainReceiverPos"));
             data.mainReceiverDim = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(tag.getString("MainReceiverDim")));

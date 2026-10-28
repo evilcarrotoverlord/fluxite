@@ -33,8 +33,11 @@ public class RailgunServerEvents {
             ServerPayloadHandler.sendInitialSync(player, level);
             // Ore prices have to come from the server - the client has no placed-feature
             // registry to work them out from, and without them JEI shows an empty page.
-            PacketDistributor.sendToPlayer(player, new com.fluxite.network.SyncOreYieldPacket(
-                    com.fluxite.data.OreYield.exportAll(level.registryAccess())));
+            var orePrices = com.fluxite.data.OreYield.exportAll(level.registryAccess());
+            com.mojang.logging.LogUtils.getLogger().info(
+                    "[Fluxite] sending {} ore prices to {} on login", orePrices.size(), player.getName().getString());
+            PacketDistributor.sendToPlayer(player,
+                    new com.fluxite.network.SyncOreYieldPacket(orePrices));
         }
     }
 
@@ -43,8 +46,9 @@ public class RailgunServerEvents {
         if (event.getLevel() instanceof ServerLevel serverLevel) {
             // Only tick in overworld to avoid duplicating
             if (serverLevel == serverLevel.getServer().overworld()) {
-                DysonSphereSavedData data = DysonSphereSavedData.get(serverLevel);
+DysonSphereSavedData data = DysonSphereSavedData.get(serverLevel);
                 data.tick();
+                data.tickFocuses(serverLevel.getGameTime());
                 data.tickMoves(serverLevel);
 
                 // Read the flag ONCE per tick. It used to be consumed destructively by each branch in

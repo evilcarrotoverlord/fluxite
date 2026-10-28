@@ -151,7 +151,16 @@ public final class OrbitalLaserImpactParticles {
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
-        if (level == null || minecraft.player == null) return;
+        if (level == null || minecraft.player == null) {
+            OrbitalLaserShake.reset();
+            return;
+        }
+
+        // Zeroed up front, not at the end: this method returns early in several places, and a
+        // reset after the loop left the tremor running forever once any shot went out of range.
+        // The loop then raises it back to the strongest beam actually in view this tick.
+        OrbitalLaserShake.setBeam(0.0);
+        double strongestBeam = 0.0;
 
         List<OrbitalLaserClientState.Shot> shots = OrbitalLaserClientState.shots();
         if (shots.isEmpty()) return;
@@ -168,10 +177,9 @@ public final class OrbitalLaserImpactParticles {
             float halfWidth = OrbitalLaserRenderHandler.thickHalfWidth(thickElapsed, shot.maxWidth, shot.holdTicks);
             if (halfWidth <= 0.0F) continue;
 
-            if (shot.pos.distToCenterSqr(minecraft.player.getX(), minecraft.player.getY(),
-                    minecraft.player.getZ()) > MAX_DISTANCE * MAX_DISTANCE) {
-                continue;
-            }
+            double distanceSq = shot.pos.distToCenterSqr(minecraft.player.getX(),
+                    minecraft.player.getY(), minecraft.player.getZ());
+            if (distanceSq > MAX_DISTANCE * MAX_DISTANCE) continue;
 
             Vector3f colour = new Vector3f(
                     ((shot.color >> 16) & 0xFF) / 255.0F,
@@ -183,10 +191,25 @@ public final class OrbitalLaserImpactParticles {
             if (!shot.exploded) {
                 shot.exploded = true;
                 impactExplosion(level, shot.pos, shot.maxWidth, colour);
+                // The camera is kicked at the same instant the blast goes off, and harder the
+                // closer the player stood.
+                OrbitalLaserShake.impact(distanceSq);
             }
+
+            // Sustained tremor for as long as the beam is up. The strongest one in view wins, so
+            // two overlapping shots read as one louder beam rather than two silent ones.
+            double near = 1.0 - Math.sqrt(distanceSq) / MAX_DISTANCE;
+            strongestBeam = Math.max(strongestBeam, near * near * widthShakeScale(halfWidth));
 
             blast(level, minecraft.player, shot.pos, halfWidth, colour, sunDirection, gameTime);
         }
+
+        OrbitalLaserShake.setBeam(strongestBeam);
+    }
+
+    /** How hard a beam of this width rattles the camera, relative to a beam one block across. */
+    private static double widthShakeScale(float halfWidth) {
+        return Math.min(2.5, Math.max(0.0, halfWidth));
     }
 
     /** How hard the beam is hitting. Everything that should feel proportional to the beam's size

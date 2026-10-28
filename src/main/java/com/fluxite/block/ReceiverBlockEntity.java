@@ -430,7 +430,7 @@ public class ReceiverBlockEntity extends BlockEntity implements GeoBlockEntity, 
                 for (int i = 0; i < facePixels.length; i++) {
                     var pixel = facePixels[i];
                     if (pixel.owner == null || !pixel.owner.equals(owner)) continue;
-                    if (pixel.sailCount >= sailsPerPixel && pixel.frameCount >= framesPerPixel) {
+                    if (pixel.isComplete(sailsPerPixel, framesPerPixel)) {
                         completedFrames++;
                     } else {
                         sailsWithoutFrames += pixel.sailCount;

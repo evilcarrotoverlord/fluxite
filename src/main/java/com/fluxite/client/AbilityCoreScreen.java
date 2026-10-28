@@ -351,18 +351,29 @@ public class AbilityCoreScreen extends FluxiteScreen<AbilityCoreMenu> {
     private static List<Component> orbitalLaserCapacityLines(
             net.minecraft.world.entity.player.Player player,
             AbilitySlotResolver.ExpansionStats stats) {
-        List<Component> lines = new ArrayList<>();
-        long pool = DysonSphereSavedData.laserPoolFor(DysonSphereClientCache.grid(),
-                DysonSphereClientCache.gridSize(), player.getUUID(),
-                DysonConfig.sailsPerPixel(), Math.max(1, DysonConfig.framesPerPixel()),
-                DysonConfig.capacityPerSail());
-        // The pool is NETWORK capacity, so it is compared against the scaled network cost - the
-        // same one the server checks - not the core's flat draw.
+List<Component> lines = new ArrayList<>();
+        // Focus capacity, matching what the server now checks. The old sails-derived pool
+        // described nothing the beam can actually draw from once the focuses took over.
+        long capacity = com.fluxite.data.SpherePixel.focusCapacity(
+                DysonSphereClientCache.grid(), player.getUUID());
+        long banked = com.fluxite.data.SpherePixel.focusStored(
+                DysonSphereClientCache.grid(), player.getUUID());
         long cost = OrbitalLaserAbility.laserCost(stats.powerItemCount());
-        boolean enough = pool >= cost;
+        // Green only when the focuses can hold a shot this size AND already have it banked,
+        // because that is the pair of conditions the server enforces.
+        boolean enough = capacity >= cost && banked >= cost;
         String colour = enough ? "§a" : "§c";
-        lines.add(Component.literal(colour + "Laser capacity: " + FeFormat.format(pool) + " FE"));
-        lines.add(Component.literal(colour + "Network cost: " + FeFormat.format(cost) + " FE"));
+        lines.add(Component.literal(colour + "Laser capacity: " + FeFormat.format(banked)
+                + " / " + FeFormat.format(capacity) + " FE"));
+        // No cost line here: the module's own tooltip already carries
+        // "Network cost per shot" (OrbitalLaserAbility#extraTooltipLines), so printing it again
+        // underneath showed the identical number twice on the same hover.
+        if (capacity > 0 && banked < capacity) {
+            long rate = (long) com.fluxite.data.SpherePixel.focusCount(
+                    DysonSphereClientCache.grid(), player.getUUID())
+                    * com.fluxite.data.SpherePixel.FOCUS_CHARGE_PER_TICK;
+            lines.add(Component.literal("§7Charging: " + FeFormat.format(rate) + " FE/t"));
+        }
         return lines;
     }
 

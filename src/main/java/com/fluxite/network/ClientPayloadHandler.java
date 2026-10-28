@@ -14,7 +14,15 @@ public class ClientPayloadHandler {
     /** Server-pushed ore prices. Without these the client has no placed-feature registry to price
      *  against and the JEI page comes up empty on a dedicated server. */
     public static void handleSyncOreYield(SyncOreYieldPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> com.fluxite.data.OreYield.applySynced(packet.entries()));
+        context.enqueueWork(() -> {
+            int size = packet.entries().size();
+            com.fluxite.data.OreYield.applySynced(packet.entries());
+            // Persist immediately. JEI builds its list once at init and keeps it, so whether
+            // this packet beat that init is a race; the cache means the NEXT launch does not
+            // depend on the answer.
+            com.fluxite.data.OreYield.saveCache();            com.mojang.logging.LogUtils.getLogger()
+                    .info("[Fluxite] received " + size + " ore prices from the server");
+        });
     }
     public static void handleSyncDysonSphere(SyncDysonSpherePacket payload, IPayloadContext context) {
         context.enqueueWork(() -> DysonSphereClientCache.update(payload.grid(), payload.playerColors(), payload.playerNames(), payload.sunSizeMultiplier(), payload.gridSize(), payload.moves()));
@@ -54,7 +62,10 @@ public class ClientPayloadHandler {
         context.enqueueWork(() -> {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player == null) return;
-            minecraft.player.displayClientMessage(payload.reason().message(), true);
+            // A reason that carries a number (the recharge countdown) renders it; the rest ignore it.
+        var reason = payload.reason();
+        var message = payload.value() > 0 ? reason.message(payload.value()) : reason.message();
+        minecraft.player.displayClientMessage(message, true);
         });
     }
 }

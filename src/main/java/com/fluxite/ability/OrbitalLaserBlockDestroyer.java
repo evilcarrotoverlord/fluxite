@@ -10,6 +10,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.BlockState;
+import com.fluxite.FluxiteMod;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -238,10 +245,10 @@ public final class OrbitalLaserBlockDestroyer {
             if (ticks >= needed) {
                 broadcast(level, state.crackId, pos, -1);
                 it.remove();
-                // Drops and the durability cost go to the firer, so this reads as the shot breaking
+// Drops and the durability cost go to the firer, so this reads as the shot breaking
                 // the block rather than the world eating itself.
                 Entity entity = owner == null ? null : level.getServer().getPlayerList().getPlayer(owner);
-                level.destroyBlock(pos, true, entity);
+                level.destroyBlock(pos, dropsFor(blockState), entity);
             } else {
                 int stage = Math.min(CRACK_STAGES - 1, (int) ((long) ticks * CRACK_STAGES / needed));
                 broadcast(level, state.crackId, pos, stage);
@@ -249,12 +256,38 @@ public final class OrbitalLaserBlockDestroyer {
         }
     }
 
+/** Common fill - stone, dirt, netherrack and the like - is the bulk of any crater, and dropping
+     *  all of it turns a single shot into an item pile nobody wants to pick up. Those drop at
+     *  {@link #LOW_YIELD_CHANCE} instead. Anything else drops as normal, so ore and anything
+     *  crafted is untouched.
+     *
+     *  <p>The set is a block tag rather than a hardcoded list, so a pack can add its own filler
+     *  (or clear the behaviour) without a code change. */
+    private static final TagKey<Block> LOW_YIELD_DROPS =
+            TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(
+                    FluxiteMod.MODID, "low_yield_drops"));
+    private static final float LOW_YIELD_CHANCE = 0.40f;
+
+    /** Whether this block actually drops anything when the beam takes it. Liquids have no loot table
+     *  to speak of, so they never drop; everything else drops as normal unless it is tagged. */
+    private static boolean dropsFor(BlockState state) {
+        if (state.getBlock() instanceof LiquidBlock) return false;
+        if (!state.is(LOW_YIELD_DROPS)) return true;
+        return ThreadLocalRandom.current().nextFloat() < LOW_YIELD_CHANCE;
+    }
+
     /** Whether the block is something the laser can chew through at all. Takes the level and
      *  position because {@code getDestroySpeed} needs them to resolve hardness. */
     private static boolean isBreakable(ServerLevel level, BlockPos pos, BlockState state,
                                        double maxHardness, boolean breakEntities) {
         if (state.isAir()) return false;
-        if (!state.getFluidState().isEmpty()) return false;
+        // Liquids are deliberately allowed through. A crater that stops dead at a lake or a lava
+        // sheet looks like the beam has a collision box, and leaving fluid standing in a hole the
+        // beam just vaporised is worse than the beam looking wrong. A LiquidBlock has no hardness
+        // and no drops, so it simply falls out one tick later. Waterlogged SOLID blocks are still
+        // refused: their fluid state is non-empty but the block is not the liquid, and letting
+        // those through on a 0-hardness read would shred fences and slabs for free.
+        if (!(state.getBlock() instanceof LiquidBlock) && !state.getFluidState().isEmpty()) return false;
         // Negative hardness is how vanilla marks unbreakable blocks: bedrock, barriers, portals.
         float hardness = state.getDestroySpeed(level, pos);
         if (hardness < 0.0F) return false;

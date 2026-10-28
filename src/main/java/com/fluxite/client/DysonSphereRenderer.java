@@ -77,6 +77,12 @@ public final class DysonSphereRenderer {
     private static final ResourceLocation SAIL_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/gui/swarm.png");
 
+    /** A laser array bolted onto a finished frame. One flat cell - no connection atlas - because
+     *  an array is a fitting ON the cell, not a link in a run of frames, so it reads the same
+     *  whatever its neighbours happen to be doing. */
+    private static final ResourceLocation LASER_TEXTURE =
+            ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/gui/laser.png");
+
     // Direction bits for the 4x4 dyson atlas: a cell's mask says which of its four neighbours are
     // dyson-complete and owned by the same player.  Each of the 16 masks maps to exactly one tile,
     // so a fully-built cell samples the tile whose struts it must connect to, and a player's
@@ -166,6 +172,7 @@ public final class DysonSphereRenderer {
     private static final RenderType SUN_CUBE = RenderType.entityCutoutNoCull(SUN_TEXTURE);
     private static final RenderType SAIL_CELL_FILL = RenderType.entityTranslucentEmissive(SAIL_TEXTURE);
     private static final RenderType DYSON_CELL_FILL = RenderType.entityTranslucentEmissive(DYSON_TEXTURE);
+    private static final RenderType LASER_CELL_FILL = RenderType.entityTranslucentEmissive(LASER_TEXTURE);
 
     /** Flat untextured quads, still used for the sail-move dots. */
     private static final RenderType SUN_CELL_FILL = RenderType.create(
@@ -306,6 +313,7 @@ private DysonSphereRenderer() {}
         }
         buffers.endBatch(SAIL_CELL_FILL);
         buffers.endBatch(DYSON_CELL_FILL);
+        buffers.endBatch(LASER_CELL_FILL);
 
         // Opaque sun cube. Faces near edge-on (dot ~ -SUN_FACE_DOT) are culled so they never show
         // as thin opaque slivers sticking off the outline - real sides stay, only the grazing
@@ -335,52 +343,68 @@ private DysonSphereRenderer() {}
 
     // ─── Sail-move dots ──────────────────────────────────────────────────────
 
-    private static final float MOVE_DOT_R0 = 1.02f;   // right off the face it leaves/lands on
-    private static final float MOVE_DOT_ORBIT = 1.55f; // above the cube, clear of corners/sqrt(3)
-    private static final float MOVE_OUT_FRACTION = 0.2f;
-    private static final float MOVE_IN_FRACTION = 0.8f;
+    /** How far off the face the dots ride, so they never z-fight the cell quads underneath. */
+    private static final float MOVE_DOT_LIFT = 0.012f;
+/** Peak of the outward bow as a fraction of the hop's own length. */
+    private static final float MOVE_DOT_BOW = 0.5f;
 
-    /** Moving-dot size in unit-cube half-extent: a small bright core + a faint halo, deliberately
-     *  tiny so a wave of 64 reads as individual dots that stream along the arc - a big glowing
-     *  blob at this distance just looks like one stripe. */
-    private static final float DOT_HALF = 0.012f;
-    private static final float DOT_HALO = 1.65f;
-    private static final float DOT_HALO_ALPHA = 0.16f;
+/** Moving-dot size in unit-cube half-extent.
+     *  <p>Small on purpose: a wave is dozens of dots strung along one arc, so anything larger
+     *  than this and consecutive dots touch and read as a solid ribbon rather than a stream. */
+    private static final float DOT_HALF = 0.008f;
 
-    /** Deterministic three-phase dot path: leave the source pixel straight up into an orbit just
-     *  outside the sun cube, sweep along the great-circle arc until over the destination, drop
-     *  back down onto it. Phase p in [0,1], a full wave of dots travels this in one flight. */
+/** Deterministic arc between two cells, bowing OUTWARD from the sun.
+     *
+     *  <p>The path interpolates straight between the two cell centres and lifts away from the
+     *  cube in between, peaking mid-flight. The bow is radial - it leaves the face, bulges out
+     *  over the sun and comes back down - so a hop reads as the sails arcing around the sphere
+     *  rather than sliding along its surface.
+     *
+     *  <p>Phase p in [0,1]; a full wave of dots travels this in one flight. */
     private static Vector3f moveDotPosition(Vector3f src, Vector3f dst, float p) {
-        Vector3f srcDir = new Vector3f(src).normalize();
-        Vector3f dstDir = new Vector3f(dst).normalize();
+        Vector3f chord = new Vector3f(dst).sub(src);
+        float span = chord.length();
+        Vector3f pos = new Vector3f(src).add(new Vector3f(chord).mul(p));
 
-        if (p < MOVE_OUT_FRACTION) {
-            float k = p / MOVE_OUT_FRACTION;
-            return new Vector3f(srcDir).mul(Mth.lerp(k, MOVE_DOT_R0, MOVE_DOT_ORBIT));
-        }
-        if (p < MOVE_IN_FRACTION) {
-            float k = (p - MOVE_OUT_FRACTION) / (MOVE_IN_FRACTION - MOVE_OUT_FRACTION);
-            return slerpDir(srcDir, dstDir, k).mul(MOVE_DOT_ORBIT);
-        }
-        float k = (p - MOVE_IN_FRACTION) / (1f - MOVE_IN_FRACTION);
-        return new Vector3f(dstDir).mul(Mth.lerp(k, MOVE_DOT_ORBIT, MOVE_DOT_R0));
+        // The radial direction at the point currently being flown. Taken from the midpoint rather
+        // than the source so the bulge stays square-on to the sun across a long or cross-face hop
+        // instead of leaning off to one side.
+        Vector3f outward = new Vector3f(pos).normalize();
+        if (outward.lengthSquared() < 1e-8f) outward.set(0f, 1f, 0f);
+
+        // sin() gives zero lift at both ends, so dots still leave and land exactly on their cells.
+        float lift = (float) Math.sin(Math.PI * p);
+        return pos.add(new Vector3f(outward).mul(MOVE_DOT_BOW * span * lift + MOVE_DOT_LIFT));
     }
 
-    /** Spherical lerp between two directions that also survives antipodal pairs (a move from one
-     *  face to its opposite), where the cross-product axis degenerates. */
-    private static Vector3f slerpDir(Vector3f a, Vector3f b, float t) {
-        float dot = Mth.clamp(a.dot(b), -1f, 1f);
-        float omega = (float) Math.acos(dot);
-        if (omega < 1e-4f) return new Vector3f(a);
-        if (omega > Math.PI - 1e-4f) {
-            Vector3f axis = new Vector3f(a).cross(Math.abs(a.x) < 0.9f
-                    ? new Vector3f(1f, 0f, 0f) : new Vector3f(0f, 1f, 0f)).normalize();
-            return new Quaternionf().rotationAxis((float) (Math.PI * t), axis).transform(new Vector3f(a));
+    /** How many of {@code face,index}'s sails are currently on the wing.
+     *
+     *  <p>The server only deducts a wave from its source when that wave LANDS, so between launch
+     *  and arrival the source pixel still holds every sail it started with. Drawing that straight
+     *  meant a full block of sails sat on the sun for the whole flight with the dots arcing over
+     *  the top of it - the move looked like it was leaving a solid line behind. Subtracting what is
+     *  actually in transit makes the cell visibly empty out as the dots leave, and refill as they
+     *  arrive at the destination (which the server does increment on arrival).
+     *
+     *  <p>Structure moves are excluded: those shift a whole finished cell, not a stream of sails. */
+    private static int sailsInFlightAt(int face, int index) {
+        var minecraft = Minecraft.getInstance();
+        if (minecraft.level == null) return 0;
+        long now = (long) (minecraft.level.getGameTime()
+                + minecraft.getTimer().getGameTimeDeltaPartialTick(false));
+        int perDot = (int) Math.max(1L, DysonConfig.moveSailsPerDot());
+
+        int inFlight = 0;
+        for (SailMoveTask task : DysonSphereClientCache.moves()) {
+            if (task.structure || task.durationTicks <= 0) continue;
+            if (task.srcFace != face || task.srcPixel != index) continue;
+            long landsAt = task.waveStartTick + task.durationTicks;
+            for (int i = 0; i < task.dotCount; i++) {
+                long launchedAt = SailMoveTask.launchTick(task.waveStartTick, i, task.durationTicks);
+                if (now >= launchedAt && now < landsAt) inFlight += perDot;
+            }
         }
-        float so = (float) Math.sin(omega);
-        float wa = (float) Math.sin((1f - t) * omega) / so;
-        float wb = (float) Math.sin(t * omega) / so;
-        return new Vector3f(a).mul(wa).add(new Vector3f(b).mul(wb));
+        return inFlight;
     }
 
     /** Draws the dots of every in-flight sail move: small owner-tinted quads billboarded against
@@ -397,34 +421,45 @@ private DysonSphereRenderer() {}
             Vector3f src = pixelCenter(task.srcFace, task.srcPixel, gridSize);
             Vector3f dst = pixelCenter(task.dstFace, task.dstPixel, gridSize);
 
+// The owner's own network colour, so a dot is identifiable as theirs. An earlier pass hardcoded
+            // these red purely to make the arc's shape legible against the grid; the colour was
+            // never the point, and on a busy grid a dozen owners' own colours is exactly what you
+            // want here.
             int rgb = DysonSphereClientCache.colorOf(task.owner) & 0xFFFFFF;
             float r = ((rgb >> 16) & 0xFF) / 255f;
             float g = ((rgb >> 8) & 0xFF) / 255f;
             float b = (rgb & 0xFF) / 255f;
             float a = fade * 0.9f;
 
-            int stagger = SailMoveTask.staggerTicks(task.durationTicks);
-            for (int i = 0; i < task.dotCount; i++) {
+for (int i = 0; i < task.dotCount; i++) {
                 float launchedAt = SailMoveTask.launchTick(task.waveStartTick, i, task.durationTicks);
-                float flown = (gameTimeT - launchedAt) / task.durationTicks;
-                float p = Mth.clamp(flown, 0f, 1f);
+                float flown = (gameTimeT - launchedAt) / (float) task.durationTicks;
 
-                // Landed dots briefly park on the destination, then fade out over half a stagger,
-                // so the gap before the next wave's first dot appears never pops.
-                float tail = flown > 1f
-                        ? Mth.clamp(1f - (flown - 1f) / Math.max(1f, stagger * 0.6f), 0f, 1f)
-                        : 1f;
-                if (tail <= 0.001f) continue;
+                // Not launched yet. These used to be clamped to p=0 and drawn AT THE SOURCE,
+                // which is what stacked the whole wave into a solid line of dots sitting on the
+                // cell before a single one of them had moved. A dot does not exist until its
+                // launch tick.
+                if (flown < 0f) continue;
+                // Already landed - it is on the destination now, so it despawns here. These used
+                // to be parked at the destination for half a stagger, which piled every arrived
+                // dot into a second solid line sitting on the target for the rest of the wave.
+                if (flown > 1f) continue;
 
-                Vector3f center = moveDotPosition(src, dst, p);
-                Vector3f dir = new Vector3f(center).normalize();
-                Vector3f up = Math.abs(dir.y) < 0.9f ? new Vector3f(0f, 1f, 0f) : new Vector3f(1f, 0f, 0f);
-                Vector3f right = new Vector3f(dir).cross(up).normalize();
-                float lateral = (hash01(i) - 0.5f) * 0.24f;
-                center.add(new Vector3f(right).mul(lateral * center.length())).mul(world);
+                Vector3f center = moveDotPosition(src, dst, flown);
+// Spread the wave sideways across the arc's plane, perpendicular to both the hop and the
+                // radial bow, so a wave reads as a travelling line rather than one dot copied.
+                Vector3f chord = new Vector3f(dst).sub(src);
+                Vector3f across = new Vector3f(chord).cross(new Vector3f(src).normalize());
+                if (across.lengthSquared() < 1e-8f) across.set(0f, 1f, 0f);
+                across.normalize();
+                float lateral = (hash01(i) - 0.5f) * 0.30f * Math.max(1e-4f, chord.length());
+                center.add(new Vector3f(across).mul(lateral)).mul(world);
 
-                emitDotQuad(consumer, pose, center, half, r, g, b, a * tail);
-                emitDotQuad(consumer, pose, center, half * DOT_HALO, r, g, b, a * DOT_HALO_ALPHA * tail);
+// One quad per dot, no halo. The halo was 1.65x the core at low alpha, which looked fine for a
+                // single dot and terrible for a wave: dozens of them overlapped along one arc and
+                // the accumulated alpha drew a solid line where the path should have been. That
+                // line was the artefact, not the motion - the motion was already right.
+                emitDotQuad(consumer, pose, center, half, r, g, b, a);
             }
         }
     }
@@ -741,23 +776,56 @@ private DysonSphereRenderer() {}
                 float g = ((rgb >> 8) & 0xFF) / 255f;
                 float b = (rgb & 0xFF) / 255f;
 
-                float progress = Math.min(1f, pixel.sailCount / (float) sailsPerPixel);
+                // Draw only the sails still sitting in this cell: whatever a move has put on the wing is
+
+                // already drawn as a dot, so counting it here too is what drew a second, solid row of sails
+
+                // underneath the arc.
+
+                int shownSails = Math.max(0, pixel.sailCount - sailsInFlightAt(face, row * pixelsPerEdge + col));
+
+                float progress = Math.min(1f, shownSails / (float) sailsPerPixel);
                 float frameProgress = Math.min(1f, pixel.frameCount / (float) Math.max(1, framesPerPixel));
                 float qp = sailQuantum(progress);
                 float qf = frameQuantum(frameProgress);
                 float cellU = col * cell;
                 float cellV = row * cell;
 
-                if (qf >= 1f) {
-                    // A fully-built dyson cell: the atlas tile for this cell's live connections to
-                    // complete same-player neighbours, so adjacent cells read as one structure.
-                    dysonTileUv(dysonMask(pixelsPerEdge, face, row * pixelsPerEdge + col,
-                            pixel.owner, sailsPerPixel, framesPerPixel), uv);
-                    VertexConsumer consumer = buffers.getBuffer(DYSON_CELL_FILL);
-                    emitTexturedCellQuad(consumer, pose, face,
-                            cellU, cellV, cellU + cell, cellV + cell,
-                            OVERLAY_SCALE, uv[0], uv[1], uv[2], uv[3],
-                            r, g, b, fade);
+                // Sticky completion, not the raw frame count. Deriving this from frameCount/framesPerPixel
+                // was why a sphere built under a different requirement quietly redrew itself as
+                // sails: the ratio fell below 1, the dyson branch was skipped, and the laser
+                // array - which only ever lands on a finished frame - went with it.
+                boolean complete = pixel.isComplete(sailsPerPixel, framesPerPixel);
+
+if (complete) {
+                    // A cell carrying any laser module is drawn as the array INSTEAD of the
+                    // atlas tile. The array is a fitting on the cell, not a link in a run of
+                    // frames, so it reads the same whatever its neighbours are doing - the
+                    // atlas would otherwise chop it into disconnected stubs the moment a run
+                    // of frames ended next to it.
+                    //
+                    // It replaces rather than overlays: drawn on top at the same OVERLAY_SCALE
+                    // the two quads are exactly coplanar, and the second one loses the depth
+                    // test and never appears at all. The cell still counts towards its owner's
+                    // network and still travels as a structure move - that is all decided from
+                    // the pixel's data, not from what is drawn.
+                    if (pixel.laserCount > 0) {
+                        emitTexturedCellQuad(buffers.getBuffer(LASER_CELL_FILL), pose, face,
+                                cellU, cellV, cellU + cell, cellV + cell,
+                                OVERLAY_SCALE, 0f, 0f, 1f, 1f,
+                                r, g, b, fade);
+                    } else {
+                        // A fully-built dyson cell: the atlas tile for this cell's live connections
+                        // to complete same-player neighbours, so adjacent cells read as one
+                        // structure.
+                        dysonTileUv(dysonMask(pixelsPerEdge, face, row * pixelsPerEdge + col,
+                                pixel.owner, sailsPerPixel, framesPerPixel), uv);
+                        VertexConsumer consumer = buffers.getBuffer(DYSON_CELL_FILL);
+                        emitTexturedCellQuad(consumer, pose, face,
+                                cellU, cellV, cellU + cell, cellV + cell,
+                                OVERLAY_SCALE, uv[0], uv[1], uv[2], uv[3],
+                                r, g, b, fade);
+                    }
                 } else {
                     VertexConsumer consumer = buffers.getBuffer(SAIL_CELL_FILL);
                     float transparency = 0.20f * (1f - qp);
@@ -772,7 +840,7 @@ private DysonSphereRenderer() {}
                             cellU, cellV, cellU + cell, cellV + cell,
                             OVERLAY_SCALE, rot[0], rot[1], rot[2], rot[3], rot[4], rot[5], rot[6], rot[7],
                             r, g, b, a);
-                    if (qf > 0f) {
+if (qf > 0f) {
                         dysonTileUv(dysonMask(pixelsPerEdge, face, row * pixelsPerEdge + col,
                                 pixel.owner, sailsPerPixel, framesPerPixel), uv);
                         VertexConsumer frameConsumer = buffers.getBuffer(DYSON_CELL_FILL);
@@ -782,6 +850,7 @@ private DysonSphereRenderer() {}
                                 r, g, b, qf * fade);
                     }
                 }
+
             }
         }
     }

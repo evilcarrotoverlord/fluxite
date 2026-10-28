@@ -1,0 +1,16 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:dirt",
+    "minecraft:cobblestone",
+    "minecraft:stone",
+    "minecraft:diorite",
+    "minecraft:deepslate",
+    "minecraft:andesite",
+    "minecraft:end_stone",
+    "minecraft:netherrack",
+    "minecraft:short_grass",
+    "minecraft:tall_grass",
+    "minecraft:grass_block"
+  ]
+}
