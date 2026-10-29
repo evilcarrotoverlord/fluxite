@@ -153,6 +153,51 @@ public class DysonSphereSavedData extends SavedData {
         setDirty();
     }
 
+    /** Admin editor toggle: fills a pixel to full (max sails + max frames) owned by {@code owner},
+     *  or clears it entirely if it already holds sails. Adjusts the owner's sail totals. */
+    public void togglePixel(int face, int index, UUID owner) {
+        if (face < 0 || face >= 6 || index < 0 || index >= grid[face].length) return;
+        if (owner == null) return;
+        SpherePixel pixel = grid[face][index];
+        boolean currentlyFull = pixel.owner != null && pixel.sailCount >= DysonConfig.sailsPerPixel();
+        if (currentlyFull) {
+            UUID prev = pixel.owner;
+            int prevSails = pixel.sailCount;
+            if (prev != null && prevSails > 0) {
+                PlayerNetworkData pd = players.get(prev);
+                if (pd != null) pd.totalSails = (int) Math.max(0L, (long) pd.totalSails - prevSails);
+            }
+            pixel.owner = null;
+            pixel.sailCount = 0;
+            pixel.frameCount = 0;
+            pixel.laserCount = 0;
+            pixel.dysonComplete = false;
+            pixel.focusStored = 0;
+            markDirty();
+            setDirty();
+            return;
+        }
+        UUID prev = pixel.owner;
+        int prevSails = pixel.sailCount;
+        if (prev != null && !prev.equals(owner) && prevSails > 0) {
+            PlayerNetworkData pd = players.get(prev);
+            if (pd != null) pd.totalSails = (int) Math.max(0L, (long) pd.totalSails - prevSails);
+        }
+        PlayerNetworkData ownerData = playerData(owner);
+        long alreadyCredited = (owner.equals(prev)) ? prevSails : 0L;
+        int sails = DysonConfig.sailsPerPixel();
+        long updated = (long) ownerData.totalSails - alreadyCredited + sails;
+        ownerData.totalSails = (int) Math.max(0L, Math.min(Integer.MAX_VALUE, updated));
+        pixel.owner = owner;
+        pixel.sailCount = sails;
+        pixel.frameCount = DysonConfig.framesPerPixel();
+        pixel.laserCount = 0;
+        pixel.focusStored = 0;
+        recomputeCompletion(face, index);
+        markDirty();
+        setDirty();
+    }
+
 /** Re-decides the completion flag after this pixel's counts were edited. Authoritative in both
      *  directions, so removing frames really does un-complete the pixel. */
     private void recomputeCompletion(int face, int index) {

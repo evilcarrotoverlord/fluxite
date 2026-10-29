@@ -14,6 +14,8 @@ import com.fluxite.network.StartSailMovePacket;
 import com.fluxite.network.SyncDysonSpherePacket;
 import com.fluxite.network.SyncPlayerEnergyPacket;
 import com.fluxite.network.ToggleRailgunModePacket;
+import com.fluxite.network.OpenDysonEditPacket;
+import com.fluxite.network.DysonEditTogglePacket;
 import com.fluxite.network.UpdatePlayerColorPacket;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -135,6 +137,16 @@ playToClient(registrar,
                 TotemTriggerPacket.TYPE,
                 TotemTriggerPacket.STREAM_CODEC,
                 () -> ClientPayloadHandler::handleTotemTrigger
+        );
+        playToClient(registrar, 
+                OpenDysonEditPacket.TYPE,
+                OpenDysonEditPacket.STREAM_CODEC,
+                () -> ClientPayloadHandler::handleOpenDysonEdit
+        );
+        registrar.playToServer(
+                DysonEditTogglePacket.TYPE,
+                DysonEditTogglePacket.STREAM_CODEC,
+                ServerPayloadHandler::handleDysonEditToggle
         );
         registrar.playToServer(
                 OrbitalLaserFirePayload.TYPE,

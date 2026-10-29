@@ -1,45 +1,69 @@
-# Cline Java Rules
+Exclusion Rules
+NEVER read, glob, list, or search inside build or configuration directories: target/, build/, .gradle/, .m2/, .idea/, or .git/.
 
-## Exclusion Rules
-- NEVER read, glob, list, or search inside build or configuration directories: `target/`, `build/`, `.gradle/`, `.m2/`, `.idea/`, or `.git/`.
-- Only read specific source files explicitly requested or strictly required for the immediate task. Do not read more than 3 source files in a single turn.
-- Do NOT perform recursive, workspace-wide file dumps, open-ended wildcard searches (`**/*`), or search deeper than 2 directory levels from `src/`.
-- **Error-Driven Browsing:** When fixing compiler errors or runtime crashes, read ONLY the specific lines and files named in the stack trace. Do NOT speculate-read sibling files.
+Only read specific source files explicitly requested or strictly required for the immediate task. Do not read more than 3 source files in a single turn.
 
-## Task Isolation & Sequential Execution
-- **Sequential Workflows:** Execute tasks strictly one by one. Do NOT attempt to research, plan, or implement multiple distinct features or fixes simultaneously.
-- **Single-Task Research:** Limit research and file exploration exclusively to the current subtask. Complete full research, implementation, and verification for the active task before moving on to the next.
+Do NOT perform recursive, workspace-wide file dumps, open-ended wildcard searches (**/*), or search deeper than 2 directory levels from src/.
 
-## Codebase Navigation & Indexing
-- Check for a `codeindex` file upon starting. Use it to map out the codebase, package structures, core classes, and public API signatures.
-- If `codeindex` is missing, create a concise `codeindex` file containing package layouts, key entry points, and a manifest mapping file paths to their last-modified timestamps (e.g., `src/main/Foo.java | 2026-09-18 14:00`).
-- **Staleness & Accuracy Verification:** Upon starting a task or browsing files, verify `codeindex` against reality. Immediately force an update to `codeindex` if:
-  1. Recorded file modification timestamps mismatch reality.
-  2. The index points to non-existent, moved, or renamed files.
-  3. You locate files or package structures missing from or inconsistent with `codeindex`.
-- MANDATORY POST-TASK CHECK: Before calling task completion, check if your execution included adding, removing, or moving files/packages. If true, updating `codeindex` and refreshing its timestamp manifest is an absolute prerequisite for marking the task complete.
+Error-Driven Browsing: When fixing compiler errors or runtime crashes, read ONLY the specific lines and files named in the stack trace. Do NOT speculate-read sibling files.
 
-## Active Working Memory (`workingmemory.md`)
-- Maintain `workingmemory.md` at the workspace root to track state and prevent memory loops.
-- Update `workingmemory.md` BEFORE taking any major action:
-  1. **Goal:** Single-sentence task objective.
-  2. **Active Hypothesis:** What you believe the fix/feature requires.
-  3. **Files to Touch:** List the exact 1?3 files you plan to read/edit (no open-ended searching).
-- **Circuit Breaker:** Every 10 reads update the working memory.
+Task Isolation & Sequential Execution
+Sequential Workflows: Execute tasks strictly one by one. Do NOT attempt to research, plan, or implement multiple distinct features or fixes simultaneously.
 
-## Token Optimization & Code Editing
-- **Localized Edits:** Avoid rewriting entire source files when making changes. Supply concise diffs or target specific method blocks to modify to conserve context tokens.
-- **Minimal Commenting:** Do NOT write long explanatory comments, multi-paragraph block descriptions, or verbose Javadocs. Rely on self-documenting code. Use brief single-line comments ONLY for non-obvious hacks or critical edge cases.
-- **Active Cleanup:** When editing existing files, strip out redundant, overly verbose, or unnecessary conversational AI comments while making changes.
+Single-Task Research: Limit research and file exploration exclusively to the current subtask. Complete full research, implementation, and verification for the active task before moving on to the next.
 
-## Task Completion Protocol
-- Perform a build step (`mvn compile`, `./gradlew build`, etc.) to verify no compilation errors exist before concluding. Copy/move the compiled JAR artifact to the project root directory for rapid local testing.
-- Clean up `workingmemory.md` upon successful task completion.
-- Verification Gate: Verify `codeindex` accurately reflects all package structures and file additions/deletions performed during this session before emitting task completion.
+Codebase Navigation & Indexing
+Check for a codeindex file upon starting. Use it to map out the codebase, package structures, core classes, and public API signatures.
 
-## Versioning
-- Current mod version: 0.42.0 (defined in `src/main/resources/META-INF/neoforge.mods.toml`)
-- The output jar file name must NOT be renamed (keep as `fluxite-1.0.0.jar` — it is the testing name)
-- The version shown in the mod info page comes from `neoforge.mods.toml` → `version = "0.42.X"`
-- Every round of edits (when the user asks for changes), increment the patch version by 1 (e.g. 0.42.0 → 0.42.1 → 0.42.2 ...)
-- This helps tracking which build may have broken stuff
+If codeindex is missing, create a concise codeindex file containing package layouts, key entry points, and a manifest mapping file paths to their last-modified timestamps (e.g., src/main/Foo.java | 2026-09-18 14:00).
+
+Staleness & Accuracy Verification: Upon starting a task or browsing files, verify codeindex against reality. Immediately force an update to codeindex if:
+
+Recorded file modification timestamps mismatch reality.
+
+The index points to non-existent, moved, or renamed files.
+
+You locate files or package structures missing from or inconsistent with codeindex.
+
+MANDATORY POST-TASK CHECK: Before calling task completion, check if your execution included adding, removing, or moving files/packages. If true, updating codeindex and refreshing its timestamp manifest is an absolute prerequisite for marking the task complete.
+
+Active Working Memory (workingmemory.md)
+Maintain workingmemory.md at the workspace root to track state and prevent memory loops.
+
+Update workingmemory.md BEFORE taking any major action:
+
+Goal: Single-sentence task objective.
+
+Active Hypothesis: What you believe the fix/feature requires.
+
+Files to Touch: List the exact 1–3 files you plan to read/edit (no open-ended searching).
+
+Circuit Breaker: Every 10 reads update the working memory.
+
+Token Optimization & Code Editing
+Localized Edits: Avoid rewriting entire source files when making changes. Supply concise diffs or target specific method blocks to modify to conserve context tokens.
+
+Minimal Commenting: Do NOT write long explanatory comments, multi-paragraph block descriptions, or verbose Javadocs. Rely on self-documenting code. Use brief single-line comments ONLY for non-obvious hacks or critical edge cases.
+
+Active Cleanup: When editing existing files, strip out redundant, overly verbose, or unnecessary conversational AI comments while making changes.
+
+Git & Commit Restrictions
+No Automatic Commits: NEVER run git commit automatically. Perform all code changes, builds, and artifact copies as requested, but leave all commits entirely up to the user unless they explicitly instruct you to commit.
+
+Task Completion Protocol
+Perform a build step (mvn compile, ./gradlew build, etc.) to verify no compilation errors exist before concluding. Copy/move the compiled JAR artifact to the project root directory for rapid local testing.
+
+Clean up workingmemory.md upon successful task completion.
+
+Verification Gate: Verify codeindex accurately reflects all package structures and file additions/deletions performed during this session before emitting task completion.
+
+Versioning
+Current mod version: 0.42.0 (defined in src/main/resources/META-INF/neoforge.mods.toml)
+
+The output jar file name must NOT be renamed (keep as fluxite-1.0.0.jar — it is the testing name)
+
+The version shown in the mod info page comes from neoforge.mods.toml → version = "0.42.X"
+
+Every round of edits (when the user asks for changes), increment the patch version by 1 (e.g. 0.42.0 → 0.42.1 → 0.42.2 ...)
+
+This helps tracking which build may have broken stuff

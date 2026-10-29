@@ -1,5 +1,5 @@
 {
-	"format_version": "1.12.0",
+	"format_version": "1.21.110",
 	"minecraft:geometry": [
 		{
 			"description": {
@@ -28,7 +28,7 @@
 							}
 						},
 						{
-							"origin": [-7.03029, 0.5, -7],
+							"origin": [-7, 0.5, -7],
 							"size": [14, 12.5, 14],
 							"uv": {
 								"north": {"uv": [49, 21], "uv_size": [14, 15]},
@@ -115,9 +115,9 @@
 					"pivot": [0, 0, -8],
 					"cubes": [
 						{
-							"origin": [-1, 13, -1],
+							"origin": [-1, 10, -1],
 							"size": [1, 1, 15],
-							"pivot": [-1, 13, 7],
+							"pivot": [-1, 10, 7],
 							"rotation": [0, -90, 0],
 							"uv": {
 								"north": {"uv": [52, 35], "uv_size": [2, 1]},

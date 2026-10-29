@@ -3,6 +3,8 @@ package com.fluxite.command;
 import com.fluxite.FluxiteMod;
 import com.fluxite.config.DysonConfig;
 import com.fluxite.data.DysonSphereSavedData;
+import com.fluxite.network.OpenDysonEditPacket;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.FloatArgumentType;
@@ -146,7 +148,7 @@ public final class FluxiteCommands {
     private static int openDysonEdit(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         ServerPlayer player = source.getPlayerOrException();
-        // Use a packet to open client screen or open railgun-like editor - for now, send message
+        PacketDistributor.sendToPlayer(player, new OpenDysonEditPacket());
         source.sendSuccess(() -> Component.literal("Dyson editor opening..."), false);
         return 1;
     }

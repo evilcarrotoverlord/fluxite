@@ -7,6 +7,7 @@ import com.fluxite.client.RailgunFireEffectClientHandler;
 import com.fluxite.client.ReceiverBeamClientHandler;
 import com.fluxite.client.TotemEffectTracker;
 import net.minecraft.client.Minecraft;
+import com.fluxite.menu.DysonEditScreen;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public class ClientPayloadHandler {
@@ -66,6 +67,14 @@ public class ClientPayloadHandler {
         var reason = payload.reason();
         var message = payload.value() > 0 ? reason.message(payload.value()) : reason.message();
         minecraft.player.displayClientMessage(message, true);
+        });
+    }
+
+    public static void handleOpenDysonEdit(OpenDysonEditPacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.player == null) return;
+            minecraft.setScreen(new DysonEditScreen());
         });
     }
 }

@@ -255,6 +255,20 @@ public class ServerPayloadHandler {
         });
     }
 
+    public static void handleDysonEditToggle(DysonEditTogglePacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            if (!player.hasPermissions(2)) return;
+            int face = payload.face();
+            int pixel = payload.pixel();
+            if (face < 0 || face >= 6) return;
+            ServerLevel level = player.serverLevel();
+            DysonSphereSavedData data = DysonSphereSavedData.get(level);
+            if (pixel < 0 || pixel >= data.gridSize * data.gridSize) return;
+            data.togglePixel(face, pixel, player.getUUID());
+        });
+    }
+
     /** Handles a pixel click from the Railgun GUI's cube. This only claims/targets the pixel -
      *  it does NOT shoot: firing happens on the railgun's own tick (RailgunBlockEntity.tick)
      *  while it is charged, loaded and has line of sight.
