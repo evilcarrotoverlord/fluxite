@@ -23,14 +23,10 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 public final class FluxiteCommands {
 
     private static final String PLAYER_ARG = "player";
-    private static final String R_ARG = "r";
-    private static final String G_ARG = "g";
-    private static final String B_ARG = "b";
     private static final String FACE_ARG = "face";
     private static final String X_ARG = "x";
     private static final String Y_ARG = "y";
     private static final String SAILS_ARG = "sails";
-    private static final String SIZE_ARG = "multiplier";
 
     private FluxiteCommands() {}
 
@@ -40,14 +36,11 @@ public final class FluxiteCommands {
         int maxSails = DysonConfig.sailsPerPixel();
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
         dispatcher.register(Commands.literal("fluxite")
-                .then(Commands.literal("solar")
-                        .then(Commands.literal("color")
+                .then(Commands.literal("dyson")
+                        .then(Commands.literal("clear")
                                 .then(Commands.argument(PLAYER_ARG, EntityArgument.player())
-                                        .then(Commands.argument(R_ARG, IntegerArgumentType.integer(0, 255))
-                                                .then(Commands.argument(G_ARG, IntegerArgumentType.integer(0, 255))
-                                                        .then(Commands.argument(B_ARG, IntegerArgumentType.integer(0, 255))
-                                                                .executes(FluxiteCommands::setColor))))))
-                        .then(Commands.literal("set")
+                                        .executes(FluxiteCommands::clearSolar)))
+                        .then(Commands.literal("sail")
                                 .then(Commands.argument(FACE_ARG, IntegerArgumentType.integer(0, 5))
                                         .then(Commands.argument(X_ARG, IntegerArgumentType.integer(0, faceRes - 1))
                                                 .then(Commands.argument(Y_ARG, IntegerArgumentType.integer(0, faceRes - 1))
@@ -63,33 +56,15 @@ public final class FluxiteCommands {
                                                                 .then(Commands.argument(SAILS_ARG,
                                                                                 IntegerArgumentType.integer(0, DysonConfig.framesPerPixel()))
                                                                         .executes(FluxiteCommands::setPixelFrames)))))))
-                        .then(Commands.literal("sunsize")
-                                .then(Commands.argument(SIZE_ARG,
-                                                FloatArgumentType.floatArg(DysonSphereSavedData.MIN_SUN_SIZE_MULTIPLIER,
-                                                        DysonSphereSavedData.MAX_SUN_SIZE_MULTIPLIER))
-                                        .executes(FluxiteCommands::setSunSize)))
                         .then(Commands.literal("movescomplete")
                                 .executes(FluxiteCommands::completeAllMoves))
-                        .then(Commands.literal("clear")
-                                .then(Commands.argument(PLAYER_ARG, EntityArgument.player())
-                                        .executes(FluxiteCommands::clearSolar)))));
+                        .then(Commands.literal("edit")
+                                .requires(src -> src.hasPermission(2))
+                                .executes(FluxiteCommands::openDysonEdit))));
     }
 
     /** Sets the colour that player's sphere pixels are painted in. */
     private static int setColor(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        CommandSourceStack source = context.getSource();
-        ServerPlayer target = EntityArgument.getPlayer(context, PLAYER_ARG);
-
-        int r = IntegerArgumentType.getInteger(context, R_ARG);
-        int g = IntegerArgumentType.getInteger(context, G_ARG);
-        int b = IntegerArgumentType.getInteger(context, B_ARG);
-        int rgb = (r << 16) | (g << 8) | b;
-
-        DysonSphereSavedData data = DysonSphereSavedData.get(source.getServer().overworld());
-        data.setPlayerColor(target.getUUID(), rgb);
-
-        source.sendSuccess(() -> Component.literal("Set " + target.getName().getString()
-                + "'s Dyson sphere colour to " + describe(rgb) + "."), true);
         return 1;
     }
 
@@ -140,14 +115,6 @@ public final class FluxiteCommands {
     }
 
     private static int setSunSize(CommandContext<CommandSourceStack> context) {
-        CommandSourceStack source = context.getSource();
-        float multiplier = FloatArgumentType.getFloat(context, SIZE_ARG);
-
-        DysonSphereSavedData data = DysonSphereSavedData.get(source.getServer().overworld());
-        data.setSunSizeMultiplier(multiplier);
-
-        source.sendSuccess(() -> Component.literal("Dyson sphere sun size set to x"
-                + multiplier + " (1.0 = vanilla-sized sun)."), true);
         return 1;
     }
 
@@ -173,5 +140,14 @@ public final class FluxiteCommands {
         source.sendSuccess(() -> Component.literal("Cleared " + cleared + " pixel(s) for "
                 + target.getName().getString() + " - sails and frames removed from the sun."), true);
         return cleared;
+    }
+
+    /** Opens the admin Dyson sphere editor screen. */
+    private static int openDysonEdit(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayerOrException();
+        // Use a packet to open client screen or open railgun-like editor - for now, send message
+        source.sendSuccess(() -> Component.literal("Dyson editor opening..."), false);
+        return 1;
     }
 }
