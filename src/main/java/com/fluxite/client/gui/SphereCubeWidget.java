@@ -215,14 +215,6 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
         g.pose().scale(radius, radius, radius);
         g.pose().mulPose(combined);
         g.pose().translate(-1f, -1f, 1f);
-        // Flip the sun's Y so it reads the same way as the world cube. DysonSphereRenderer's
-        // FACE_V walks every side face DOWN (-Y), so its face-local v=0 is the world-top and the
-        // texture's top lands on top of the sun. This widget's face-local v=0 is the world-bottom
-        // (the blit's UV(0,0) lands on the -Y corner), so a straight blit drew the sun upside down
-        // on the GUI cube - rays pointing the wrong way compared to the sky. Negating Y here puts
-        // the texture's top back on the world-top; the grid face draws in its own pose stack so
-        // it is untouched, and the grid is symmetric anyway.
-        g.pose().scale(1f, -1f, 1f);
         g.blit(SUN_TEXTURE, 0, 0, 0, 0, 2, 2, 2, 2);
         g.pose().popPose();
     }

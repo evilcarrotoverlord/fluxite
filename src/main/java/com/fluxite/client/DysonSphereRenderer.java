@@ -127,8 +127,8 @@ public final class DysonSphereRenderer {
             new Vector3f(1f, 1f, -1f),    // -Z
             new Vector3f(1f, 1f, 1f),     // +X
             new Vector3f(-1f, 1f, -1f),   // -X
-            new Vector3f(-1f, 1f, -1f),   // +Y: north-west corner, looking down at it
-            new Vector3f(-1f, -1f, 1f),   // -Y: south-west corner, looking up at it
+            new Vector3f(-1f, 1f, 1f),    // +Y: V flipped so the die-net top/bottom switch
+            new Vector3f(-1f, -1f, -1f),  // -Y: V flipped
     };
 
     private static final Vector3f[] FACE_U = {
@@ -145,8 +145,8 @@ public final class DysonSphereRenderer {
             new Vector3f(0f, -2f, 0f),
             new Vector3f(0f, -2f, 0f),
             new Vector3f(0f, -2f, 0f),
-            new Vector3f(0f, 0f, 2f),     // +Y: +Z (south) runs "down", looking down
-            new Vector3f(0f, 0f, -2f),    // -Y: -Z (north) runs "down", looking up
+            new Vector3f(0f, 0f, -2f),    // +Y: V flipped
+            new Vector3f(0f, 0f, 2f),     // -Y: V flipped
     };
 
     private static final Vector3f[] FACE_NORMAL = {
