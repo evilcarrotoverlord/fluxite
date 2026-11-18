@@ -44,28 +44,6 @@ public final class DysonSphereRenderer {
     private static final float SUN_FACE_DOT = 0.1f;
     private static final float MIN_SUN_ELEVATION = -0.15f;
 
-    /** Sun orientation: the cube never turns, so the painted grid stays glued to the same world
-     *  directions day after day and always lines up with the GUI visualizer.  The face layout is a
-     *  die net folded up from the flat sheet below ("-" is empty space, each grid is upright before
-     *  it gets folded):
-     *      -1--    1 = +Y (top)
-     *      2345    2 = -Z (left of the front)
-     *      -6--    3 = +X (front)
-     *              4 = -X (back)
-     *              5 = +Z (right of the front)
-     *              6 = -Y (bottom)
-     *  Kept as an array of the same shape as a per-day table so a future rigid-body turn of the
-     *  whole cube can be added in one place; today every entry is the identity. */
-    private static final Quaternionf[] DAY_ROTATION = buildDayRotations();
-
-    private static Quaternionf[] buildDayRotations() {
-        Quaternionf[] out = new Quaternionf[6];
-        for (int k = 0; k < out.length; k++) {
-            out[k] = new Quaternionf();
-        }
-        return out;
-    }
-
     private static final ResourceLocation SUN_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/gui/sun.png");
     /** The dyson structure's texture - a 4x4 sheet of connection tiles (dyson.png). A fully-built
@@ -115,7 +93,7 @@ public final class DysonSphereRenderer {
     }
 
     /** The cube's six faces in the GUI picker's order (see SphereCubeWidget#FACE_PLACEMENT):
-     *  0 = +Z, 1 = -Z, 2 = +X, 3 = -X, 4 = +Y, 5 = -Y.
+     *  0 = +Z, 1 = -Z, 2 = +X, 3 = -X, 4 = -Y, 5 = +Y (top/bottom swapped on the in-game sun).
      *
      *  Entries are in units of half the cube's edge (so the cube spans -1..+1 per axis): the
      *  (u = 0, v = 0) corner, plus the edge vectors that walk u across the face and v down it as
@@ -127,8 +105,8 @@ public final class DysonSphereRenderer {
             new Vector3f(1f, 1f, -1f),    // -Z
             new Vector3f(1f, 1f, 1f),     // +X
             new Vector3f(-1f, 1f, -1f),   // -X
-            new Vector3f(-1f, 1f, 1f),    // +Y: V flipped so the die-net top/bottom switch
-            new Vector3f(-1f, -1f, -1f),  // -Y: V flipped
+            new Vector3f(-1f, -1f, 1f),   // face 4 = -Y: south-west corner, looking up at it
+            new Vector3f(-1f, 1f, -1f),   // face 5 = +Y: north-west corner, looking down at it
     };
 
     private static final Vector3f[] FACE_U = {
@@ -136,8 +114,8 @@ public final class DysonSphereRenderer {
             new Vector3f(-2f, 0f, 0f),    // -Z: mirrored, so it still runs right seen from outside
             new Vector3f(0f, 0f, -2f),    // +X: -Z runs "right", seen from +X
             new Vector3f(0f, 0f, 2f),     // -X
-            new Vector3f(2f, 0f, 0f),     // +Y: +X runs "right", looking down
-            new Vector3f(2f, 0f, 0f),     // -Y
+            new Vector3f(2f, 0f, 0f),     // face 4 = -Y
+            new Vector3f(2f, 0f, 0f),     // face 5 = +Y: +X runs "right", looking down
     };
 
     private static final Vector3f[] FACE_V = {
@@ -145,8 +123,8 @@ public final class DysonSphereRenderer {
             new Vector3f(0f, -2f, 0f),
             new Vector3f(0f, -2f, 0f),
             new Vector3f(0f, -2f, 0f),
-            new Vector3f(0f, 0f, -2f),    // +Y: V flipped
-            new Vector3f(0f, 0f, 2f),     // -Y: V flipped
+            new Vector3f(0f, 0f, -2f),    // face 4 = -Y: -Z (north) runs "down", looking up
+            new Vector3f(0f, 0f, 2f),     // face 5 = +Y: +Z (south) runs "down", looking down
     };
 
     private static final Vector3f[] FACE_NORMAL = {
@@ -154,8 +132,8 @@ public final class DysonSphereRenderer {
             new Vector3f(0f, 0f, -1f),
             new Vector3f(1f, 0f, 0f),
             new Vector3f(-1f, 0f, 0f),
-            new Vector3f(0f, 1f, 0f),
             new Vector3f(0f, -1f, 0f),
+            new Vector3f(0f, 1f, 0f),
     };
 
     /** The sun cube + dyson cells use the vanilla render types exactly as named - Iris shader packs
@@ -229,7 +207,7 @@ private DysonSphereRenderer() {}
         RenderSystem.setShaderFogStart(Float.MAX_VALUE);
         RenderSystem.setShaderFogEnd(Float.MAX_VALUE);
         renderSunCube(poseStack, minecraft.renderBuffers().bufferSource(), sunDirection, fade,
-                level.getGameTime() + partialTick, dayIndex(level));
+                level.getGameTime() + partialTick);
         RenderSystem.setShaderFogStart(fogStart);
         RenderSystem.setShaderFogEnd(fogEnd);
         RenderSystem.setShaderFogColor(fogColor[0], fogColor[1], fogColor[2], fogColor[3]);
@@ -237,12 +215,6 @@ private DysonSphereRenderer() {}
 
         modelViewStack.popMatrix();
         RenderSystem.applyModelViewMatrix();
-    }
-
-    /** The calendar day as a 0..5 index.  getDayTime() grows by 24000 per day from the world's
-     *  start, so the day count needs no state: day k stands for the k-th complete 24k ticks. */
-    private static int dayIndex(Level level) {
-        return (int) Math.floorMod(Math.floorDiv(level.getDayTime(), 24000L), 6L);
     }
 
     // ─── Sun shader-light pinning ────────────────────────────────────────────
@@ -275,7 +247,7 @@ private DysonSphereRenderer() {}
     }
 
     private static void renderSunCube(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
-                                      Vector3f sunDirection, float fade, float gameTimeT, int dayIndex) {
+                                      Vector3f sunDirection, float fade, float gameTimeT) {
         poseStack.pushPose();
         poseStack.translate(sunDirection.x * SunPosition.SUN_DISTANCE,
                 sunDirection.y * SunPosition.SUN_DISTANCE,
@@ -287,18 +259,12 @@ private DysonSphereRenderer() {}
         float sunScale = SunPosition.SUN_DRAW_SCALE;
         poseStack.scale(sunScale, sunScale, sunScale);
 
-        // Rotate the whole cube-space drawing about its own center.  mulPose appends to the right
-        // of the translation, so T*R applies the turn first and the lift afterwards: the faces,
-        // cell layers and move dots all share this one pose and turn as one rigid body.
-        poseStack.mulPose(DAY_ROTATION[dayIndex]);
-
         Matrix4f pose = poseStack.last().pose();
-        Quaternionf sunRotation = DAY_ROTATION[dayIndex];
 
-        // World-space outward normal of every cube face for this day's orientation.
+        // World-space outward normal of every cube face (no per-day rotation).
         Vector3f[] worldNormals = new Vector3f[6];
         for (int face = 0; face < 6; face++) {
-            worldNormals[face] = new Vector3f(FACE_NORMAL[face]).rotate(sunRotation);
+            worldNormals[face] = new Vector3f(FACE_NORMAL[face]);
         }
 
         // The sun is a solid cube: paint its texture square on every face that genuinely faces the

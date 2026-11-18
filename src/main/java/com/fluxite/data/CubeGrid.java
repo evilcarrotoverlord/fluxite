@@ -36,8 +36,8 @@ public final class CubeGrid {
             new FixedVec(1, 1, -1),   // -Z
             new FixedVec(1, 1, 1),    // +X
             new FixedVec(-1, 1, -1),  // -X
-            new FixedVec(-1, 1, 1),   // +Y: V flipped
-            new FixedVec(-1, -1, -1), // -Y: V flipped
+            new FixedVec(-1, -1, 1),   // face 4 = -Y
+            new FixedVec(-1, 1, -1),  // face 5 = +Y
     };
     private static final FixedVec[] U = {
             new FixedVec(2, 0, 0), new FixedVec(-2, 0, 0), new FixedVec(0, 0, -2),

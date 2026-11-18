@@ -62,8 +62,8 @@ public class SphereCubeWidget {
             new Quaternionf().rotateY((float) Math.toRadians(180)),
             new Quaternionf().rotateY((float) Math.toRadians(90)),
             new Quaternionf().rotateY((float) Math.toRadians(-90)),
-            new Quaternionf().rotateX((float) Math.toRadians(-90)),
             new Quaternionf().rotateX((float) Math.toRadians(90)),
+            new Quaternionf().rotateX((float) Math.toRadians(-90)),
     };
 
     private final Quaternionf orientation = new Quaternionf()
@@ -202,6 +202,11 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
         return normal.z > 0f;
     }
 
+    /** Side faces (0..3) are flipped vertically relative to the world's V direction. */
+    private static boolean isSideFace(int face) {
+        return face < 4;
+    }
+
     /** The cell under the mouse on a camera-facing face, or null. Shared by render()'s hover
      *  highlight and the screen's hover tooltip so they can't disagree about the cursor. */
     public int[] hoveredCell(double mouseX, double mouseY, int centerX, int centerY, int radius) {
@@ -242,7 +247,8 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
         int framesPerPixel = DysonConfig.framesPerPixel();
         for (int row = 0; row < n; row++) {
             for (int col = 0; col < n; col++) {
-                int index = row * n + col;
+                int dataRow = true ? n - 1 - row : row;
+                int index = dataRow * n + col;
                 // A completed frame carried off this pixel renders as the animated move instead.
                 if (DysonSphereClientCache.isBeingStructureMovedFrom(face, index)) continue;
                 SpherePixel pixel = DysonSphereClientCache.pixel(face, index);
@@ -253,10 +259,14 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
 
         int[] src = (moveSource != null && moveSource.length == 2) ? moveSource : null;
         if (src != null && src[0] == face) {
-            fillCell(g, src[1] % n, src[1] / n, cellRes, 0xFF66FF88);
+            int sc = src[1] % n;
+            int sr = true ? n - 1 - (src[1] / n) : (src[1] / n);
+            fillCell(g, sc, sr, cellRes, 0xFF66FF88);
         }
         if (face == myTargetFace && myTargetPixel >= 0) {
-            fillCell(g, myTargetPixel % n, myTargetPixel / n, cellRes, 0xAAFFFFFF);
+            int tc = myTargetPixel % n;
+            int tr = true ? n - 1 - (myTargetPixel / n) : (myTargetPixel / n);
+            fillCell(g, tc, tr, cellRes, 0xAAFFFFFF);
         }
         // Every reachable pixel a slide is allowed to land on: translucent fill so the occupied
         // frames blotted out by the BFS sit in dark contrast inside the reachable region.
@@ -266,11 +276,15 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
                 if (index / (n * n) != face) continue;
                 int i = index % (n * n);
                 boolean hovered = hover != null && hover[0] == face && hover[1] == i;
-                fillCell(g, i % n, i / n, cellRes, hovered ? 0x99AAFF88 : 0x44336622);
+                int rc = i % n;
+                int rr = true ? n - 1 - (i / n) : (i / n);
+                fillCell(g, rc, rr, cellRes, hovered ? 0x99AAFF88 : 0x44336622);
             }
         }
         if (hover != null && hover[0] == face) {
-            fillCell(g, hover[1] % n, hover[1] / n, cellRes, 0x55FFFFFF);
+            int hc = hover[1] % n;
+            int hr = true ? n - 1 - (hover[1] / n) : (hover[1] / n);
+            fillCell(g, hc, hr, cellRes, 0x55FFFFFF);
         }
 
         // In-flight structure frames animate on the GUI cube too: the mask-0 tile bleeding across
@@ -279,8 +293,18 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
         int area = n * n;
         for (int[] m : movingCells) {
             int rgb = m[2];
-            if (m[0] / area == face) blitMovingCell(g, m[0] % area, n, cellRes, rgb, m[3]);
-            if (m[1] / area == face) blitMovingCell(g, m[1] % area, n, cellRes, rgb, m[4]);
+            if (m[0] / area == face) {
+                int idx = m[0] % area;
+                int c = idx % n;
+                int r = true ? n - 1 - (idx / n) : (idx / n);
+                blitMovingCell(g, r * n + c, n, cellRes, rgb, m[3]);
+            }
+            if (m[1] / area == face) {
+                int idx = m[1] % area;
+                int c = idx % n;
+                int r = true ? n - 1 - (idx / n) : (idx / n);
+                blitMovingCell(g, r * n + c, n, cellRes, rgb, m[4]);
+            }
         }
 
         g.pose().popPose();
@@ -366,8 +390,9 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
             if (u >= 0f && u <= 1f && v >= 0f && v <= 1f) {
                 int n = DysonSphereClientCache.gridSize();
                 int col = Mth.clamp((int) (u * n), 0, n - 1);
-                int row = Mth.clamp((int) (v * n), 0, n - 1);
-                return new int[]{face, row * n + col};
+                int screenRow = Mth.clamp((int) (v * n), 0, n - 1);
+                int worldRow = true ? n - 1 - screenRow : screenRow;
+                return new int[]{face, worldRow * n + col};
             }
         }
         return null;
