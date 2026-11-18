@@ -75,6 +75,56 @@ public class BaseCapacitorBlockEntity extends BlockEntity implements IEnergyStor
     public float clientGlow = 0f;
     public float glowLastTime = Float.NaN;
 
+    /** Cached multiblock role bone name + yaw for rendering. */
+    private String cachedRole = "single";
+    private int cachedRoleTick = -1;
+    private int cachedYaw = 0;
+    private boolean cachedMirror = false;
+    private int cachedPitch = 0;
+    private int cachedRoll = 0;
+
+    public String getMultiblockRole() {
+        if (level == null) return "single";
+        int tick = (int) level.getGameTime();
+        if (tick != cachedRoleTick) {
+            cachedRoleTick = tick;
+            cachedRole = CapacitorMultiblock.role(level, worldPosition);
+            cachedYaw = CapacitorMultiblock.yaw(level, worldPosition);
+            cachedMirror = CapacitorMultiblock.mirror(level, worldPosition);
+            cachedPitch = CapacitorMultiblock.pitch(level, worldPosition);
+            cachedRoll = CapacitorMultiblock.roll(level, worldPosition);
+        }
+        return cachedRole;
+    }
+
+    public int getMultiblockYaw() {
+        if (level == null) return 0;
+        int tick = (int) level.getGameTime();
+        if (tick != cachedRoleTick) getMultiblockRole();
+        return cachedYaw;
+    }
+
+    public boolean getMultiblockMirror() {
+        if (level == null) return false;
+        int tick = (int) level.getGameTime();
+        if (tick != cachedRoleTick) getMultiblockRole();
+        return cachedMirror;
+    }
+
+    public int getMultiblockPitch() {
+        if (level == null) return 0;
+        int tick = (int) level.getGameTime();
+        if (tick != cachedRoleTick) getMultiblockRole();
+        return cachedPitch;
+    }
+
+    public int getMultiblockRoll() {
+        if (level == null) return 0;
+        int tick = (int) level.getGameTime();
+        if (tick != cachedRoleTick) getMultiblockRole();
+        return cachedRoll;
+    }
+
     /** Cache for isActive, recomputed at most once per game tick. */
     private boolean cachedActive;
     private int cachedActiveTick = -1;

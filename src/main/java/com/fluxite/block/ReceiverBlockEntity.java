@@ -277,23 +277,53 @@ public class ReceiverBlockEntity extends BlockEntity implements GeoBlockEntity, 
 
     /** Counts every capacitor in the vertical stack directly below the given block -
      *  capacitor chains (capacitor under capacitor under ...) all count. Returns
-     *  { plain, infused, synaptic } counts. */
+     *  { plain, infused, synaptic } counts of VALID (contributing) capacitors. */
     private int[] countCapacitorColumn(BlockPos top) {
         int plain = 0, infused = 0, synaptic = 0;
         BlockPos pos = top.below();
         var state = level.getBlockState(pos);
         while (state.getBlock() instanceof BaseCapacitorBlock) {
-            if (state.getBlock() instanceof SynapticCapacitorBlock) {
-                synaptic++;
-            } else if (state.getBlock() instanceof InfusedCapacitorBlock) {
-                infused++;
-            } else {
-                plain++;
+            com.fluxite.block.CapacitorMultiblock.Info info =
+                    com.fluxite.block.CapacitorMultiblock.analyze(level, pos);
+            if (info.valid) {
+                if (state.getBlock() instanceof SynapticCapacitorBlock) {
+                    synaptic++;
+                } else if (state.getBlock() instanceof InfusedCapacitorBlock) {
+                    infused++;
+                } else {
+                    plain++;
+                }
             }
             pos = pos.below();
             state = level.getBlockState(pos);
         }
         return new int[] { plain, infused, synaptic };
+    }
+
+    /** Weighted (bonus-adjusted) contribution of the capacitor column below the given block.
+     *  Returns { plainWeight, infusedWeight, synapticWeight } where each is the sum of
+     *  bonus multipliers for valid capacitors of that tier in the column. */
+    private double[] weightedCapacitorColumn(BlockPos top) {
+        double plain = 0, infused = 0, synaptic = 0;
+        BlockPos pos = top.below();
+        var state = level.getBlockState(pos);
+        while (state.getBlock() instanceof BaseCapacitorBlock) {
+            com.fluxite.block.CapacitorMultiblock.Info info =
+                    com.fluxite.block.CapacitorMultiblock.analyze(level, pos);
+            if (info.valid) {
+                double mult = com.fluxite.block.CapacitorMultiblock.bonusMultiplier(info.size, info.valid);
+                if (state.getBlock() instanceof SynapticCapacitorBlock) {
+                    synaptic += mult;
+                } else if (state.getBlock() instanceof InfusedCapacitorBlock) {
+                    infused += mult;
+                } else {
+                    plain += mult;
+                }
+            }
+            pos = pos.below();
+            state = level.getBlockState(pos);
+        }
+        return new double[] { plain, infused, synaptic };
     }
 
     /** Computes the structure's total capacity: 100 MRF base, plus +1G/10G/100G per
@@ -308,12 +338,15 @@ public class ReceiverBlockEntity extends BlockEntity implements GeoBlockEntity, 
         int capacitors = 0;
         int infusedCapacitors = 0;
         int synapticCapacitors = 0;
+        double wPlain = 0, wInfused = 0, wSynaptic = 0;
         int transformers = 0;
 
         int[] column = countCapacitorColumn(worldPosition);
         capacitors += column[0];
         infusedCapacitors += column[1];
         synapticCapacitors += column[2];
+        double[] wcol = weightedCapacitorColumn(worldPosition);
+        wPlain += wcol[0]; wInfused += wcol[1]; wSynaptic += wcol[2];
 
         // Check rings incrementally, avoiding recursive re-checks
         boolean[] ringComplete = new boolean[6]; // index 1-5
@@ -328,6 +361,8 @@ public class ReceiverBlockEntity extends BlockEntity implements GeoBlockEntity, 
                     capacitors += col[0];
                     infusedCapacitors += col[1];
                     synapticCapacitors += col[2];
+                    double[] w = weightedCapacitorColumn(worldPosition.offset(dx, 0, dz));
+                    wPlain += w[0]; wInfused += w[1]; wSynaptic += w[2];
                 }
             }
         }
@@ -356,10 +391,10 @@ public class ReceiverBlockEntity extends BlockEntity implements GeoBlockEntity, 
         // Ring multiplier applies to the whole structure total (base + capacitor/transformer
         // bonus summed first), so a fully-built radius-1 ring doubles everything.
         // No rings = x1, one ring = x2, two rings = x4, etc.
-        long capacity = (BASE_CAPACITY
-                + (long) capacitors * 1_000_000_000L
-                + (long) infusedCapacitors * 10_000_000_000L
-                + (long) synapticCapacitors * 100_000_000_000L) << rings;
+        long capacity = (long) ((BASE_CAPACITY
+                + wPlain * 1_000_000_000L
+                + wInfused * 10_000_000_000L
+                + wSynaptic * 100_000_000_000L) * (1L << rings));
         long transferRate = (BASE_TRANSFER_PER_TICK + (long) transformers * TRANSFER_PER_TRANSFORMER) << rings;
 
         if (rings != completedRingCount || capacitors != linkedCapacitorCount

@@ -15,6 +15,8 @@ import software.bernie.geckolib.cache.object.GeoCube;
 import software.bernie.geckolib.cache.object.GeoQuad;
 import software.bernie.geckolib.cache.object.GeoVertex;
 import software.bernie.geckolib.renderer.GeoItemRenderer;
+import software.bernie.geckolib.cache.object.GeoBone;
+import net.minecraft.client.renderer.RenderType;
 import software.bernie.geckolib.util.RenderUtil;
 
 /** Applies the exact vanilla "block/block" display transforms (isometric GUI angle, hand and
@@ -46,6 +48,9 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
             new Vector3f(0f, 45f, 0f), new Vector3f(), new Vector3f(0.4f, 0.4f, 0.4f));
 
     private static final float[] DEFAULT_BOUNDS = {0f, 0f, 0f, 1f, 1f, 1f};
+
+    private static final java.util.Set<String> STATE_BONES = java.util.Set.of(
+            "single", "corner 1", "corner 2", "straight 1", "straight 2", "center", "face");
 
     private final FluxiteGeoBlockItem item;
     private float[] bounds;
@@ -103,6 +108,18 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
         poseStack.popPose();
     }
 
+    @Override
+    public void renderRecursively(PoseStack poseStack, FluxiteGeoBlockItem animatable, GeoBone bone,
+                                  RenderType renderType, MultiBufferSource bufferSource,
+                                  com.mojang.blaze3d.vertex.VertexConsumer buffer, boolean isReRender,
+                                  float partialTick, int packedLight, int packedOverlay, int renderColor) {
+        if (STATE_BONES.contains(bone.getName()) && !bone.getName().equals("single")) {
+            return;
+        }
+        super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer,
+                isReRender, partialTick, packedLight, packedOverlay, renderColor);
+    }
+
     /** min/max of the model's rendered geometry in model space (block units), computed once from the
      *  baked model using the same bone/cube transforms GeckoLib applies when drawing it - unless the
      *  item declares a manual display AABB (see FluxiteGeoBlockItem.getDisplayBounds()). */
@@ -132,6 +149,7 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
                 Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
         PoseStack scratch = new PoseStack();
         for (GeoBone bone : model.topLevelBones()) {
+            if (STATE_BONES.contains(bone.getName()) && !bone.getName().equals("single")) continue;
             this.walkBone(scratch, bone, acc);
         }
         if (acc[0] == Double.POSITIVE_INFINITY) {
