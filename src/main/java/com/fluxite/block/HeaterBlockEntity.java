@@ -44,7 +44,8 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
             for (int dx = -r; dx <= r; dx++) {
                 for (int dz = -r; dz <= r; dz++) {
                     if (dx * dx + dz * dz > r * r) continue;
-                    for (int dy = 0; dy <= 2; dy++) {
+                    // raycast the column top-to-bottom
+                    for (int dy = -r; dy <= r; dy++) {
                         BlockPos target = pos.offset(dx, dy, dz);
                         if (level.getBlockState(target).is(Blocks.SNOW)) {
                             level.setBlock(target, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);

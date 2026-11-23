@@ -53,7 +53,6 @@ public class SolarGeneratorBlockEntity extends BaseGeneratorBlockEntity {
 
     private double computeLightFactor(Level level, BlockPos pos) {
         if (!level.dimensionType().hasSkyLight()) return 0.0;
-        if (!level.isDay()) return 0.0;
         BlockPos above = pos.above();
         if (!level.canSeeSky(above)) return 0.0;
         int rawSky = level.getBrightness(LightLayer.SKY, above);

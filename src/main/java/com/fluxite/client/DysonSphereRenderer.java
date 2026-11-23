@@ -196,25 +196,27 @@ private DysonSphereRenderer() {}
         modelViewStack.pushMatrix().mul(event.getModelViewMatrix());
         RenderSystem.applyModelViewMatrix();
 
-        // The sky is drawn with fog switched off; our cube is 384 blocks away, straight in the
-        // path of the main pass's fog, which would otherwise wash it out to fully transparent
-        // (the vanilla emissive program multiplies by linear_fog_fade() by distance).  Sink the
-        // whole draw into a fog-free window and put the caller's fog back once flushed.
-        float fogStart = RenderSystem.getShaderFogStart();
-        float fogEnd = RenderSystem.getShaderFogEnd();
-        float[] fogColor = RenderSystem.getShaderFogColor();
-        FogShape fogShape = RenderSystem.getShaderFogShape();
-        RenderSystem.setShaderFogStart(Float.MAX_VALUE);
-        RenderSystem.setShaderFogEnd(Float.MAX_VALUE);
-        renderSunCube(poseStack, minecraft.renderBuffers().bufferSource(), sunDirection, fade,
-                level.getGameTime() + partialTick);
-        RenderSystem.setShaderFogStart(fogStart);
-        RenderSystem.setShaderFogEnd(fogEnd);
-        RenderSystem.setShaderFogColor(fogColor[0], fogColor[1], fogColor[2], fogColor[3]);
-        RenderSystem.setShaderFogShape(fogShape);
-
-        modelViewStack.popMatrix();
-        RenderSystem.applyModelViewMatrix();
+        try {
+            // The sky is drawn with fog switched off; our cube is 384 blocks away, straight in the
+            // path of the main pass's fog, which would otherwise wash it out to fully transparent
+            // (the vanilla emissive program multiplies by linear_fog_fade() by distance).  Sink the
+            // whole draw into a fog-free window and put the caller's fog back once flushed.
+            float fogStart = RenderSystem.getShaderFogStart();
+            float fogEnd = RenderSystem.getShaderFogEnd();
+            float[] fogColor = RenderSystem.getShaderFogColor();
+            FogShape fogShape = RenderSystem.getShaderFogShape();
+            RenderSystem.setShaderFogStart(Float.MAX_VALUE);
+            RenderSystem.setShaderFogEnd(Float.MAX_VALUE);
+            renderSunCube(poseStack, minecraft.renderBuffers().bufferSource(), sunDirection, fade,
+                    level.getGameTime() + partialTick);
+            RenderSystem.setShaderFogStart(fogStart);
+            RenderSystem.setShaderFogEnd(fogEnd);
+            RenderSystem.setShaderFogColor(fogColor[0], fogColor[1], fogColor[2], fogColor[3]);
+            RenderSystem.setShaderFogShape(fogShape);
+        } finally {
+            modelViewStack.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+        }
     }
 
     // ─── Sun shader-light pinning ────────────────────────────────────────────
@@ -286,13 +288,16 @@ private DysonSphereRenderer() {}
         // shimmer goes. The shader lights are pinned full-bright around this flush (see above) so
         // the mix_light term saturates the cube to the pure luminous look instead of a shaded slab.
         Vector3f[] previousSunLights = pinSunLights();
-        for (int face = 0; face < 6; face++) {
-            if (worldNormals[face].dot(sunDirection) <= -SUN_FACE_DOT) {
-                emitFace(buffers.getBuffer(SUN_CUBE), pose, face, fade);
+        try {
+            for (int face = 0; face < 6; face++) {
+                if (worldNormals[face].dot(sunDirection) <= -SUN_FACE_DOT) {
+                    emitFace(buffers.getBuffer(SUN_CUBE), pose, face, fade);
+                }
             }
+            buffers.endBatch(SUN_CUBE);
+        } finally {
+            unpinSunLights(previousSunLights);
         }
-        buffers.endBatch(SUN_CUBE);
-        unpinSunLights(previousSunLights);
 
         // The dyson structure stays fully visible on every face that points back at the camera
         // (world normal against the sun direction), so the grid wraps the sun as the days turn it.

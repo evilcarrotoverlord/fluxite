@@ -17,12 +17,12 @@
       "id": "fluxite:dyson_lasercontrolmodule"
     },
     "title": {
-      "text": "Dyson Laser Control Module"
+      "text": "locked and loaded"
     },
     "description": {
       "text": "Obtain Dyson Laser Control Module"
     },
-    "frame": "task",
+    "frame": "challenge",
     "show_toast": true,
     "announce_to_chat": true,
     "hidden": false

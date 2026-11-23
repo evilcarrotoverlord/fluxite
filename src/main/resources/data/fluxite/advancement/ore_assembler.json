@@ -17,12 +17,12 @@
       "id": "fluxite:ore_assembler"
     },
     "title": {
-      "text": "Ore Assembler"
+      "text": "and they call it a mine"
     },
     "description": {
       "text": "Obtain Ore Assembler"
     },
-    "frame": "task",
+    "frame": "challenge",
     "show_toast": true,
     "announce_to_chat": true,
     "hidden": false

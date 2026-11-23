@@ -34,7 +34,7 @@ public class HeaterScreen extends FluxiteScreen<HeaterMenu> {
         int sx = x + SLIDER_X;
         int sy = y + SLIDER_Y;
         graphics.fill(sx, sy, sx + SLIDER_W, sy + 4, 0xFF181818);
-        int knob = sx + (be.radius - 16) * SLIDER_W / (64 - 16);
+        int knob = sx + (be.radius - 16) * SLIDER_W / (32 - 16);
         graphics.fill(knob, sy - 2, knob + 4, sy + 6, 0xFFFFFFFF);
         graphics.drawString(font, "Radius: " + be.radius, sx, sy - 12, 0xFFFFFF, false);
         graphics.drawString(font, "RF/t: " + be.consumptionPerTick(), sx, sy + 10, 0xFFFFFF, false);
@@ -69,8 +69,8 @@ public class HeaterScreen extends FluxiteScreen<HeaterMenu> {
 
     private void updateRadius(double mouseX) {
         int x = leftPos + SLIDER_X;
-        int frac = (int) ((mouseX - x) / SLIDER_W * (64 - 16));
-        int r = 16 + Math.max(0, Math.min(64 - 16, frac));
+        int frac = (int) ((mouseX - x) / SLIDER_W * (32 - 16));
+        int r = 16 + Math.max(0, Math.min(32 - 16, frac));
         menu.blockEntity.radius = r;
         PacketDistributor.sendToServer(new HeaterRadiusPacket(menu.blockEntity.getBlockPos(), r));
     }

@@ -17,12 +17,12 @@
       "id": "fluxite:synaptic_capacitor"
     },
     "title": {
-      "text": "Synaptic Capacitor"
+      "text": "Unreal capacity"
     },
     "description": {
       "text": "Obtain Synaptic Capacitor"
     },
-    "frame": "task",
+    "frame": "challenge",
     "show_toast": true,
     "announce_to_chat": true,
     "hidden": false

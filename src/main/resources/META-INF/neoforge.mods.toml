@@ -6,6 +6,7 @@ license = "MIT"
 modId = "fluxite"
 version = "0.45.40"
 displayName = "Fluxite"
+logoFile = "fluxite.png"
 description = '''
 Carry the Fluxite Core in your inventory to enable FE-powered abilities.
 Shift-right-click it to open the upgrade menu.

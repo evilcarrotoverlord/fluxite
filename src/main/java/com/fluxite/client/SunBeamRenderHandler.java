@@ -113,24 +113,28 @@ public final class SunBeamRenderHandler {
         // draws camera-relative vertices (world - camera) straight through, exactly like entities.
         PoseStack poseStack = new PoseStack();
         Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
+        boolean pushed = false;
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
             modelViewStack.pushMatrix().mul(event.getModelViewMatrix());
             RenderSystem.applyModelViewMatrix();
+            pushed = true;
         }
 
-        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
-        Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
-        Vec3 sunOffset = sunlightContact(sunDirection);
+        try {
+            MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
+            Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
+            Vec3 sunOffset = sunlightContact(sunDirection);
 
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
-            renderRailgunShots(level, poseStack, buffers, sunDirection, sunOffset, camera, partialTick);
-        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
-            renderReceiverBeams(level, poseStack, buffers, sunOffset, camera, partialTick);
-        }
-
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
-            modelViewStack.popMatrix();
-            RenderSystem.applyModelViewMatrix();
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
+                renderRailgunShots(level, poseStack, buffers, sunDirection, sunOffset, camera, partialTick);
+            } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+                renderReceiverBeams(level, poseStack, buffers, sunOffset, camera, partialTick);
+            }
+        } finally {
+            if (pushed) {
+                modelViewStack.popMatrix();
+                RenderSystem.applyModelViewMatrix();
+            }
         }
     }
 
