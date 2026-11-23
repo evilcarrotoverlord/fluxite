@@ -170,6 +170,11 @@ public class BaseCapacitorBlockEntity extends BlockEntity implements IEnergyStor
         return null;
     }
 
+    /** Public accessor for the receiver this capacitor is chained to (if any). */
+    public ReceiverBlockEntity getConnectedReceiver() {
+        return collector();
+    }
+
     /** True on the client when this capacitor is chained to a receiver that is currently
      *  charging (used by the renderer to glow the fins). */
     public boolean isActive() {

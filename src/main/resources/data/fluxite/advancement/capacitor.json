@@ -1,0 +1,37 @@
+{
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "fluxite:capacitor"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "icon": {
+      "count": 1,
+      "id": "fluxite:capacitor"
+    },
+    "title": {
+      "text": "Capacitor"
+    },
+    "description": {
+      "text": "Obtain Capacitor"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true,
+  "parent": "fluxite:fluxite_battery"
+}

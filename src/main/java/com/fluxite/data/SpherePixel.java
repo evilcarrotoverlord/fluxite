@@ -14,7 +14,7 @@ public class SpherePixel {
     /** Laser modules fired into this pixel by a laser-mode railgun. LASERS_PER_PIXEL completes it, and
      *  only a completed one contributes to the owner's max laser energy pool (see
      *  DysonSphereSavedData#laserPoolFor) or lets their Control Module fire at all. */
-    public static final int LASERS_PER_PIXEL = 16;
+    public static final int LASERS_PER_PIXEL = 32;
 
     /** How far through its quota this pixel is, 0..LASERS_PER_PIXEL - shown in the GUI so a half-built one
      *  doesn't look like a broken one. */

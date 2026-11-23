@@ -1,0 +1,37 @@
+{
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "fluxite:dyson_laser"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "icon": {
+      "count": 1,
+      "id": "fluxite:dyson_laser"
+    },
+    "title": {
+      "text": "Dyson Laser"
+    },
+    "description": {
+      "text": "Obtain Dyson Laser"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true,
+  "parent": "fluxite:dyson_frame"
+}

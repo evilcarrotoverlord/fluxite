@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "111",
+    "323",
+    "111"
+  ],
+  "key": {
+    "1": { "item": "fluxite:fluxite_plate" },
+    "2": { "item": "minecraft:copper_block" },
+    "3": { "item": "minecraft:copper_ingot" }
+  },
+  "result": {
+    "id": "fluxite:heater",
+    "count": 1
+  }
+}

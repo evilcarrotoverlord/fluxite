@@ -17,7 +17,9 @@ import com.fluxite.client.renderer.InfusionBridgeBlockEntityRenderer;
 import com.fluxite.client.renderer.RailgunBlockEntityRenderer;
 import com.fluxite.client.renderer.ReceiverBlockEntityRenderer;
 import com.fluxite.client.renderer.TransformerBlockEntityRenderer;
+import com.fluxite.client.renderer.HeaterBlockEntityRenderer;
 import com.fluxite.menu.RailgunScreen;
+import com.fluxite.menu.HeaterScreen;
 import com.fluxite.menu.ReceiverScreen;
 import com.fluxite.registry.ModBlockEntities;
 import com.fluxite.registry.ModEntityTypes;
@@ -47,6 +49,7 @@ public final class ClientSetup {
         // Railgun/Receiver (merged in from the standalone "fluxiterg" addon).
         event.register(ModMenus.RAILGUN_MENU.get(), RailgunScreen::new);
         event.register(ModMenus.RECEIVER_MENU.get(), ReceiverScreen::new);
+        event.register(ModMenus.HEATER_MENU.get(), HeaterScreen::new);
     }
 
     @SubscribeEvent
@@ -57,6 +60,7 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntityTypes.DRONE.get(), DroneRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.HEATER_BE.get(), ctx -> new HeaterBlockEntityRenderer());
         // Required for RailgunBlock's RenderShape.ENTITYBLOCK_ANIMATED; also draws the shot
         // beam/charge effect and widens the render bounding box so the beam isn't culled.
         event.registerBlockEntityRenderer(ModBlockEntities.RAILGUN_BE.get(), context -> new RailgunBlockEntityRenderer());

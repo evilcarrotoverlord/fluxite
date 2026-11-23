@@ -63,9 +63,9 @@ public class OreAssemblerBlockEntity extends BlockEntity implements MenuProvider
 /** 80 ticks of the base draw, so it survives a short power gap without stalling forever.
      *  Scaled with {@link #BASE_ENERGY_PER_TICK} - at 1M FE/tick an 8M buffer would only cover
      *  8 ticks and the machine would stutter constantly without a pipe feeding it. */
-    public static final long BASE_CAPACITY = 80_000_000L;
+    public static final long BASE_CAPACITY = 10_000_000L;
     /** Flat cost of one tick of growth. */
-    public static final long BASE_ENERGY_PER_TICK = 1_000_000L;
+    public static final long BASE_ENERGY_PER_TICK = 125_000L;
 
     public static final Direction[] CONFIGURABLE_SIDES = {
             Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.UP, Direction.DOWN

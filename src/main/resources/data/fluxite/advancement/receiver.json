@@ -1,0 +1,37 @@
+{
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "fluxite:receiver"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "icon": {
+      "count": 1,
+      "id": "fluxite:receiver"
+    },
+    "title": {
+      "text": "Receiver"
+    },
+    "description": {
+      "text": "Obtain Receiver"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true,
+  "parent": "fluxite:railgun"
+}

@@ -219,17 +219,17 @@ if (pixel.sailCount <= 0 || !owner.equals(pixel.owner)) return 0.0;
                 connections = SpherePixel.connectionCount(
                         facePixels, gridSize, index, owner, sailsPerPixel, framesPerPixel);
             }
-            return (double) pixel.sailCount * 2.0 * (1.0 + 0.10 * connections);
+            return (double) pixel.sailCount * 4.0 * (1.0 + 0.10 * connections);
         }
         double frameFill = Math.min(1.0, (double) pixel.frameCount / framesPerPixel);
-        return (double) pixel.sailCount * (1.0 + frameFill);
+        return (double) pixel.sailCount * (1.0 + 3.0 * frameFill);
     }
 
     /** Sails credited to a player after dysonframe boosting: each owned pixel counts
      *  {@code sailCount * (1 + frameFill)} where {@code frameFill} is the pixel's frame count as a
-     *  fraction of frames-per-pixel (0..1). A FULLY-built dyson frame counts double (2x) and then
+     *  fraction of frames-per-pixel (0..1). A FULLY-built dyson frame counts quadruple (4x) and then
      *  gains a further +10% per connected same-owner dyson frame (max +40%). Capacity and
-     *  generation-per-tick are derived from this so a complete cell produces/stores up to ~2.8x. */
+     *  generation-per-tick are derived from this so a complete cell produces/stores up to ~5.6x. */
     public double effectiveSails(UUID owner) {
         if (owner == null) return 0.0;
         Map<UUID, Double> all = effectiveSailsAll();

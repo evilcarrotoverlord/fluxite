@@ -14,6 +14,7 @@ import com.fluxite.block.SynapticCapacitorBlock;
 import com.fluxite.block.RailgunBlock;
 import com.fluxite.block.ReceiverBlock;
 import com.fluxite.block.TransformerBlock;
+import com.fluxite.block.HeaterBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
@@ -154,6 +155,14 @@ public final class ModBlocks {
                     .sound(SoundType.METAL)
                     // Lights up like a lamp; the geo model's 14x14x14 cube is not a full block.
                     .lightLevel(state -> 15)
+                    .noOcclusion()));
+
+    public static final DeferredBlock<HeaterBlock> HEATER =
+            BLOCKS.register("heater", () -> new HeaterBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_RED)
+                    .strength(3.0f, 6.0f)
+                    .requiresCorrectToolForDrops()
+                    .sound(SoundType.METAL)
                     .noOcclusion()));
 
     public static void register(IEventBus modBus) {

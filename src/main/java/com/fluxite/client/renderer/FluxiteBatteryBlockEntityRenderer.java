@@ -24,6 +24,8 @@ import software.bernie.geckolib.renderer.GeoBlockRenderer;
  *  16 (empty) -> 32 (full). All other cubes of those bones render through the normal pass. */
 public class FluxiteBatteryBlockEntityRenderer extends GeoBlockRenderer<FluxiteBatteryBlockEntity> {
 
+    private MultiBufferSource currentBufferSource;
+
     private static final int COLOR_PUSH = 0xA9C3E8;   // muted blue - exports through this face
     private static final int COLOR_PULL = 0xE8B0A9;   // muted red - imports through this face
 
@@ -56,6 +58,7 @@ public class FluxiteBatteryBlockEntityRenderer extends GeoBlockRenderer<FluxiteB
     public void renderRecursively(PoseStack poseStack, FluxiteBatteryBlockEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   boolean isReRender, float partialTick, int packedLight, int packedOverlay, int renderColor) {
+        this.currentBufferSource = bufferSource;
         int tint = tintFor(bone.getName(), animatable);
         if (tint >= 0) {
             // Side plates: drawn OPAQUE (entity_solid - no blending) and full-bright so the plate
@@ -80,11 +83,13 @@ public class FluxiteBatteryBlockEntityRenderer extends GeoBlockRenderer<FluxiteB
                 FluxiteBatteryBlockEntity animatable = (FluxiteBatteryBlockEntity) getAnimatable();
                 float fill = Math.min(1f, Math.max(0f, animatable.getChargeFraction()));
                 int color = animatable.getStorageTier() >= 0 ? tierColorFor(animatable) : BASE_COLOR;
-                VertexConsumer shifted = new UVShiftVertexConsumer(buffer, fill * 0.25f, 0f);
+                VertexConsumer emissiveBuffer = (currentBufferSource != null)
+                        ? currentBufferSource.getBuffer(RenderSupport.EMISSIVE) : buffer;
+                VertexConsumer shifted = new UVShiftVertexConsumer(emissiveBuffer, fill * 0.25f, 0f);
                 for (GeoCube cube : bone.getCubes()) {
                     poseStack.pushPose();
                     if (isBarCube(cube)) {
-                        renderCube(poseStack, cube, shifted, packedLight, packedOverlay, 0xFF000000 | color);
+                        renderCube(poseStack, cube, shifted, RenderSupport.FULL_BRIGHT, packedOverlay, 0xFF000000 | color);
                     } else {
                         renderCube(poseStack, cube, buffer, packedLight, packedOverlay, renderColor);
                     }

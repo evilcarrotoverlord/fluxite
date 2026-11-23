@@ -7,6 +7,7 @@ import com.fluxite.data.DysonSphereSavedData;
 import com.fluxite.data.PlayerNetworkData;
 import com.fluxite.data.RailgunMode;
 import com.fluxite.data.SpherePixel;
+import com.fluxite.client.DysonSphereClientCache;
 import com.fluxite.network.RailgunChargeStartPacket;
 import com.fluxite.network.RailgunFireEffectPacket;
 import com.fluxite.util.SunPosition;
@@ -74,15 +75,45 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     public RailgunMode mode = RailgunMode.AUTO;
 
     /** Resolved mode: LASER is itself, SAIL/FRAME are themselves, and AUTO takes its behaviour
-     *  from what is loaded. Centralised so the GUI, the fire path and the targeting rules can
-     *  never disagree about what the railgun is currently doing. */
+     *  from what the selected pixel still needs (sails first, then frames, then lasers).
+     *  Centralised so the GUI, the fire path and the targeting rules can never disagree. */
     public RailgunMode effectiveMode() {
         if (mode != RailgunMode.AUTO) return mode;
-        ItemStack ammo = itemHandler.getStackInSlot(0);
-        if (ammo.isEmpty()) return RailgunMode.SAIL;
-        if (ammo.getItem() == ModItems.DYSON_LASER.get()) return RailgunMode.LASER;
-        if (ammo.getItem() == ModItems.DYSON_FRAME.get()) return RailgunMode.FRAME;
+        SpherePixel pixel = targetPixel();
+        if (pixel != null) {
+            int sailsPerPixel = DysonConfig.sailsPerPixel();
+            int framesPerPixel = Math.max(1, DysonConfig.framesPerPixel());
+            if (pixel.sailCount < sailsPerPixel) return RailgunMode.SAIL;
+            if (pixel.frameCount < framesPerPixel) return RailgunMode.FRAME;
+            if (canTakeLaserModule(pixel)) return RailgunMode.LASER;
+        }
         return RailgunMode.SAIL;
+    }
+
+    /** The slot index backing a mode: 0 sail, 1 frame, 2 laser. */
+    public static int slotFor(RailgunMode mode) {
+        return switch (mode) {
+            case FRAME -> 1;
+            case LASER -> 2;
+            default -> 0;
+        };
+    }
+
+    private SpherePixel targetPixel() {
+        if (!hasTarget()) return null;
+        if (level == null) return null;
+        if (level.isClientSide()) {
+            try { return DysonSphereClientCache.pixel(targetFace, targetPixel); }
+            catch (Exception ignored) { return null; }
+        }
+        if (level instanceof ServerLevel sl) {
+            DysonSphereSavedData data = DysonSphereSavedData.get(sl);
+            if (targetFace >= 0 && targetFace < 6 && targetPixel >= 0
+                    && targetPixel < data.grid[targetFace].length) {
+                return data.grid[targetFace][targetPixel];
+            }
+        }
+        return null;
     }
 
     /** The item this mode launches. Public so the mode-toggle handler and the GUI agree with
@@ -129,19 +160,15 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     public float aimPitch = 0.0F;
     public long lastAimUpdateTick = Long.MIN_VALUE;
 
-    public final ItemStackHandler itemHandler = new ItemStackHandler(1) {
+    public final ItemStackHandler itemHandler = new com.fluxite.inventory.FixedSizeStackHandler(3) {
         @Override
         public boolean isItemValid(int slot, ItemStack stack) {
-            // AUTO takes anything that is a valid projectile, so a single piped railgun can be
-            // fed sails, frames or lasers and follow whatever arrives. The pinned modes accept
-            // only their own ammunition, so hoppers/pipes (which honour isItemValid) can only
-            // feed the right thing and the GUI slot refuses the wrong kind outright.
-            if (mode == RailgunMode.AUTO) {
-                return stack.is(ModItems.SOLAR_SAIL.get())
-                        || stack.is(ModItems.DYSON_FRAME.get())
-                        || stack.is(ModItems.DYSON_LASER.get());
-            }
-            return stack.is(expectedAmmo(mode));
+            return switch (slot) {
+                case 0 -> stack.is(ModItems.SOLAR_SAIL.get());
+                case 1 -> stack.is(ModItems.DYSON_FRAME.get());
+                case 2 -> stack.is(ModItems.DYSON_LASER.get());
+                default -> false;
+            };
         }
 
         @Override
@@ -159,15 +186,17 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         // topped up even though the ENERGY for a laser shot comes from the orbital network -
         // the item is the expensive part, the power only has to cover the railgun's own
         // capacitors charging.
-        ItemStack ammo = itemHandler.getStackInSlot(0);
+        RailgunMode em = effectiveMode();
+        ItemStack ammo = itemHandler.getStackInSlot(slotFor(em));
         if (storedEnergy < costPerShot || ammo.isEmpty()) return false;
-        return ammo.is(expectedAmmo(effectiveMode()));
+        return ammo.is(expectedAmmo(em));
     }
 
     public void shoot() {
         if (canShoot()) {
+            RailgunMode em = effectiveMode();
             storedEnergy -= costPerShot;
-            itemHandler.getStackInSlot(0).shrink(1);
+            itemHandler.getStackInSlot(slotFor(em)).shrink(1);
             setChanged();
         }
     }

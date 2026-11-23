@@ -8,6 +8,7 @@ import com.fluxite.menu.GeneratorMenu;
 import com.fluxite.menu.SolarGeneratorMenu;
 import com.fluxite.menu.RailgunMenu;
 import com.fluxite.menu.ReceiverMenu;
+import com.fluxite.menu.HeaterMenu;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.bus.api.IEventBus;
@@ -45,6 +46,9 @@ public final class ModMenus {
 
     public static final DeferredHolder<MenuType<?>, MenuType<ReceiverMenu>> RECEIVER_MENU =
             MENU_TYPES.register("receiver", () -> IMenuTypeExtension.create(ReceiverMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<HeaterMenu>> HEATER_MENU =
+            MENU_TYPES.register("heater", () -> IMenuTypeExtension.create(HeaterMenu::new));
 
     public static void register(IEventBus modBus) {
         MENU_TYPES.register(modBus);

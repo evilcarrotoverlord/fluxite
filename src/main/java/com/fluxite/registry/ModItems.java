@@ -175,6 +175,10 @@ public final class ModItems {
             ITEMS.register("fluxite_lamp", () -> new FluxiteGeoBlockItem(ModBlocks.FLUXITE_LAMP.get(),
                     new Item.Properties(), geo("fluxite_lamp.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxite_lamp")));
 
+    public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> HEATER_ITEM =
+            ITEMS.register("heater", () -> new FluxiteGeoBlockItem(ModBlocks.HEATER.get(),
+                    new Item.Properties(), geo("heater.geo.json"), blockTexture("fluxiteblock"), itemAnimation("heater")));
+
     private static ResourceLocation geo(String file) {
         return ResourceLocation.fromNamespaceAndPath(com.fluxite.FluxiteMod.MODID, "geo/" + file);
     }

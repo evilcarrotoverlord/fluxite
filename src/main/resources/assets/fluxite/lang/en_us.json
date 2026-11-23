@@ -37,6 +37,7 @@
   "container.fluxite.ore_assembler": "Fluxite Ore Assembler",
   "container.fluxite.solar_generator": "Fluxite Solar Panel",
   "container.fluxite.generator": "Fluxite Generator",
+  "container.fluxite.heater": "Fluxite Heater",
   "container.fluxite.battery": "Fluxite Battery",
   "key.categories.fluxite": "Fluxite",
   "key.fluxite.ability_slot_1": "Ability Slot 1",

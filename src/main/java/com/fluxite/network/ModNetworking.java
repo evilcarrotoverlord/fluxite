@@ -14,6 +14,7 @@ import com.fluxite.network.StartSailMovePacket;
 import com.fluxite.network.SyncDysonSpherePacket;
 import com.fluxite.network.SyncPlayerEnergyPacket;
 import com.fluxite.network.ToggleRailgunModePacket;
+import com.fluxite.network.HeaterRadiusPacket;
 import com.fluxite.network.OpenDysonEditPacket;
 import com.fluxite.network.DysonEditTogglePacket;
 import com.fluxite.network.UpdatePlayerColorPacket;
@@ -97,6 +98,11 @@ java.util.function.Supplier<IPayloadHandler<T>> handler) {
                 ToggleRailgunModePacket.TYPE,
                 ToggleRailgunModePacket.STREAM_CODEC,
                 ServerPayloadHandler::handleToggleRailgunMode
+        );
+        registrar.playToServer(
+                HeaterRadiusPacket.TYPE,
+                HeaterRadiusPacket.STREAM_CODEC,
+                ServerPayloadHandler::handleHeaterRadius
         );
         registrar.playToServer(
                 SetMainReceiverPacket.TYPE,

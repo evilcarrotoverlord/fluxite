@@ -38,7 +38,7 @@ public final class DysonConfig {
     public static final ModConfigSpec.IntValue SAILS_PER_PIXEL = BUILDER
             .comment("Sails needed for one sphere pixel to complete.",
                     "Range: " + MIN_SAILS_PER_PIXEL + " - " + MAX_SAILS_PER_PIXEL)
-            .defineInRange("sailsPerPixel", 32_768, MIN_SAILS_PER_PIXEL, MAX_SAILS_PER_PIXEL);
+            .defineInRange("sailsPerPixel", 20_000, MIN_SAILS_PER_PIXEL, MAX_SAILS_PER_PIXEL);
 
     /** Dysonframes needed to finish-fill one pixel after its sails reach 100%. Until this fills
      *  the pixel keeps the sail texture; once full, a frame-dyed cell renders with the dyson
@@ -48,7 +48,7 @@ public final class DysonConfig {
                     "The pixel uses the sail texture until frames are full, then the dyson frame texture.",
                     "Frames boost the pixel's power output/storage by up to 2x with the fill fraction.",
                     "Range: " + MIN_FRAMES_PER_PIXEL + " - " + MAX_FRAMES_PER_PIXEL)
-            .defineInRange("framesPerPixel", 4096, MIN_FRAMES_PER_PIXEL, MAX_FRAMES_PER_PIXEL);
+            .defineInRange("framesPerPixel", 10_000, MIN_FRAMES_PER_PIXEL, MAX_FRAMES_PER_PIXEL);
 
     /** FE of network storage granted per sail. */
     public static final ModConfigSpec.LongValue CAPACITY_PER_SAIL = BUILDER

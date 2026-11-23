@@ -66,12 +66,19 @@ public class RailgunBlockEntityRenderer extends GeoBlockRenderer<RailgunBlockEnt
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   boolean isReRender, float partialTick, int packedLight, int packedOverlay,
                                   int renderColor) {
+        String name = bone.getName();
+        if (name.equals("glass")) {
+            RenderType translucent = RenderType.entityTranslucent(RenderSupport.ATLAS);
+            super.renderRecursively(poseStack, animatable, bone, translucent, bufferSource,
+                    bufferSource.getBuffer(translucent), isReRender, partialTick, packedLight, packedOverlay, renderColor);
+            return;
+        }
+
         super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer,
                 isReRender, partialTick, packedLight, packedOverlay, renderColor);
 
         // Glow pass: redraw the fins/radiators full-bright with alpha = finHeat. The normal pass
         // above still draws them, so positive heat reads as a glow layered over the base texture.
-        String name = bone.getName();
         if (name.equals(FINS_BONE) || name.equals(RADIATOR_BONE) || name.equals(RADIATOR2_BONE)) {
             float heat = animatable.finHeat;
             if (heat > 0.005F) {

@@ -11,6 +11,7 @@ import com.fluxite.compat.curios.FluxiteCuriosCompat;
 import com.fluxite.compat.computercraft.ComputerCraftCompat;
 import com.fluxite.compat.draconicevolution.DraconicEvolutionCompat;
 import com.fluxite.block.TransformerBlock;
+import com.fluxite.block.HeaterBlockEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -68,6 +69,11 @@ private static boolean isAssemblerFaceAccepting(FluxiteAssemblerBlockEntity be, 
                 Capabilities.EnergyStorage.BLOCK,
                 ModBlockEntities.ORE_ASSEMBLER.get(),
                 (be, side) -> be.getEnergyStorage()
+        );
+        event.registerBlockEntity(
+                Capabilities.EnergyStorage.BLOCK,
+                ModBlockEntities.HEATER_BE.get(),
+                (be, side) -> be
         );
         event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,

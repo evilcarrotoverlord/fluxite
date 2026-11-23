@@ -14,6 +14,7 @@ import com.fluxite.block.SynapticCapacitorBlockEntity;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.block.ReceiverBlockEntity;
 import com.fluxite.block.TransformerBlockEntity;
+import com.fluxite.block.HeaterBlockEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
@@ -78,6 +79,10 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TransformerBlockEntity>> TRANSFORMER_BE =
             BLOCK_ENTITY_TYPES.register("transformer", () -> BlockEntityType.Builder.of(
                     TransformerBlockEntity::new, ModBlocks.TRANSFORMER.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HeaterBlockEntity>> HEATER_BE =
+            BLOCK_ENTITY_TYPES.register("heater", () -> BlockEntityType.Builder.of(
+                    HeaterBlockEntity::new, ModBlocks.HEATER.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FluxiteLampBlockEntity>> FLUXITE_LAMP_BE =
             BLOCK_ENTITY_TYPES.register("fluxite_lamp", () -> BlockEntityType.Builder.of(

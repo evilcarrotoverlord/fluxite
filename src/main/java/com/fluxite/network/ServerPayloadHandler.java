@@ -12,6 +12,7 @@ import com.fluxite.ability.OrbitalLaserFailure;
 import com.fluxite.ability.OrbitalLaserServerShots;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.block.ReceiverBlockEntity;
+import com.fluxite.block.HeaterBlockEntity;
 import com.fluxite.config.DysonConfig;
 import com.fluxite.data.AbilityCoreData;
 import com.fluxite.data.AbilityCoreData;
@@ -495,6 +496,19 @@ railgun.mode = railgun.mode.next();
             long generationPerTick = (long) (eff * DysonConfig.generationPerSailPerTick());
             PacketDistributor.sendToPlayer(player, new SyncPlayerEnergyPacket(storedEnergy, capacity, generationPerTick));
         }
+    }
+
+    public static void handleHeaterRadius(HeaterRadiusPacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            ServerLevel level = player.serverLevel();
+            BlockEntity be = level.getBlockEntity(payload.pos());
+            if (!(be instanceof HeaterBlockEntity heater)) return;
+            if (payload.pos().distSqr(player.blockPosition()) > 64) return;
+            int r = Math.max(16, Math.min(64, payload.radius()));
+            heater.radius = r;
+            heater.setChanged();
+        });
     }
 
     /** Sends a player their own network's stored energy, capacity and generation rate. A player who

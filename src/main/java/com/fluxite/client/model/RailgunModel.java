@@ -56,7 +56,7 @@ public class RailgunModel extends FluxiteBlockGeoModel<RailgunBlockEntity> {
         boolean tracking = animatable.isValidLocation() && sunDir.y > 0;
 
         float horizontal = (float) Math.sqrt(sunDir.x * sunDir.x + sunDir.z * sunDir.z);
-        float targetYaw = tracking ? -(float) Math.atan2(sunDir.x, -sunDir.z) : 0f;
+        float targetYaw = tracking ? -(float) Math.atan2(sunDir.x, -sunDir.z) : (float) (-Math.PI / 2);
         float targetPitch = tracking ? (float) Math.atan2(sunDir.y, horizontal) : 0f;
 
         long now = level.getGameTime();

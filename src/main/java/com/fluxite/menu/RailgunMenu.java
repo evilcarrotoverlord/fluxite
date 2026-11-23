@@ -30,9 +30,11 @@ public class RailgunMenu extends AbstractContainerMenu {
         }
         this.access = ContainerLevelAccess.create(blockEntity.getLevel(), blockEntity.getBlockPos());
 
-        // Sail feed slot - to the right of the RGB sliders, dropped down onto the slider rows
-        // (was at y=230, level with the hex header; now beside the R/G/B value labels).
-        this.addSlot(new SlotItemHandler(blockEntity.itemHandler, 0, 200, 254));
+        // Three ammo feed slots: sails, frames, lasers. Each accepts only its own item; automation
+        // can insert into any of them (type-filtered).
+        this.addSlot(new SlotItemHandler(blockEntity.itemHandler, 0, 184, 254));   // sails
+        this.addSlot(new SlotItemHandler(blockEntity.itemHandler, 1, 202, 254));   // frames
+        this.addSlot(new SlotItemHandler(blockEntity.itemHandler, 2, 220, 254));   // lasers
 
         // Add Player Inventory (centered under the cube: 9*18=162px wide)
         for (int i = 0; i < 3; ++i) {
@@ -54,11 +56,11 @@ public class RailgunMenu extends AbstractContainerMenu {
         if (slot != null && slot.hasItem()) {
             ItemStack stack = slot.getItem();
             itemstack = stack.copy();
-            if (index == 0) {
-                if (!this.moveItemStackTo(stack, 1, 37, true)) {
+            if (index < 3) {
+                if (!this.moveItemStackTo(stack, 3, 39, true)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (!this.moveItemStackTo(stack, 0, 1, false)) {
+            } else if (!this.moveItemStackTo(stack, 0, 3, false)) {
                 return ItemStack.EMPTY;
             }
 

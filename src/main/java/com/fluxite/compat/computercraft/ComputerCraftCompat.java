@@ -30,5 +30,20 @@ public final class ComputerCraftCompat {
                 ModBlockEntities.RECEIVER_BE.get(),
                 (be, side) -> new ReceiverPeripheral((com.fluxite.block.ReceiverBlockEntity) be)
         );
+        event.registerBlockEntity(
+                PeripheralCapability.get(),
+                ModBlockEntities.CAPACITOR_BE.get(),
+                (be, side) -> new CapacitorPeripheral((com.fluxite.block.BaseCapacitorBlockEntity) be)
+        );
+        event.registerBlockEntity(
+                PeripheralCapability.get(),
+                ModBlockEntities.INFUSED_CAPACITOR_BE.get(),
+                (be, side) -> new CapacitorPeripheral((com.fluxite.block.BaseCapacitorBlockEntity) be)
+        );
+        event.registerBlockEntity(
+                PeripheralCapability.get(),
+                ModBlockEntities.SYNAPTIC_CAPACITOR_BE.get(),
+                (be, side) -> new CapacitorPeripheral((com.fluxite.block.BaseCapacitorBlockEntity) be)
+        );
     }
 }

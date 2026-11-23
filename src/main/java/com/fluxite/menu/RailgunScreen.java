@@ -19,6 +19,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -112,6 +113,20 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
 
         for (Slot slot : menu.slots) {
             AdvancedModularMachineScreen.drawSlot(graphics, x + slot.x - 1, y + slot.y - 1);
+        }
+        // Empty feed slots show their ammo type as a ghost icon.
+        int[][] feedIcons = { {102, 27, 14, 14}, {112, 40, 16, 12}, {116, 25, 12, 15} };
+        for (int i = 0; i < 3; i++) {
+            Slot feedSlot = menu.slots.get(i);
+            if (!feedSlot.hasItem()) {
+                AdvancedModularMachineScreen.drawSlotIcon(graphics, x + feedSlot.x - 1, y + feedSlot.y - 1,
+                        feedIcons[i][0], feedIcons[i][1], feedIcons[i][2], feedIcons[i][3]);
+            }
+        }
+        ResourceLocation frameTex = ResourceLocation.fromNamespaceAndPath("fluxite", "textures/gui/frame.png");
+        for (int i = 0; i < 3; i++) {
+            Slot feedSlot = menu.slots.get(i);
+            graphics.blit(frameTex, x + feedSlot.x - 1, y + feedSlot.y - 1, 0, 0, 18, 18, 18, 18);
         }
 
         RailgunBlockEntity be = menu.blockEntity;
@@ -218,7 +233,7 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
         int statusColor;
         // Laser mode consumes a fluxite laser per shot like the other two, so it has a load
         // requirement too - it just also draws its energy from the orbital network.
-        boolean hasLoad = be.itemHandler.getStackInSlot(0)
+        boolean hasLoad = be.itemHandler.getStackInSlot(RailgunBlockEntity.slotFor(effective))
                 .is(RailgunBlockEntity.expectedAmmo(effective));
         if (!be.isValidLocation()) {
             statusText = "Invalid location";
@@ -462,22 +477,17 @@ public class RailgunScreen extends FluxiteScreen<RailgunMenu> {
             return;
         }
 
-        // Empty-sail-slot hint; a loaded sail already shows its own item tooltip.
-        Slot sailSlot = menu.slots.get(0);
-        if (AdvancedModularMachineScreen.inRect(mouseX, mouseY, x + sailSlot.x - 1, y + sailSlot.y - 1, 18, 18)
-                && !sailSlot.hasItem()) {
-            RailgunBlockEntity be = menu.blockEntity;
-            if (be.effectiveMode() == RailgunMode.LASER) {
+        // Empty feed-slot hints; a loaded slot already shows its own item tooltip.
+        String[] feedNames = {"solar sails", "dyson frames", "fluxite lasers"};
+        for (int i = 0; i < 3; i++) {
+            Slot feedSlot = menu.slots.get(i);
+            if (AdvancedModularMachineScreen.inRect(mouseX, mouseY, x + feedSlot.x - 1, y + feedSlot.y - 1, 18, 18)
+                    && !feedSlot.hasItem()) {
                 renderTooltipLines(graphics, mouseX, mouseY,
-                        Component.literal("Load fluxite lasers"),
-                        Component.literal("Each shot consumes one laser"));
-            } else {
-                boolean frames = be.effectiveMode() == RailgunMode.FRAME;
-                renderTooltipLines(graphics, mouseX, mouseY,
-                        Component.literal(frames ? "Load dyson frames" : "Load solar sails"),
-                        Component.literal("Each shot consumes one " + (frames ? "frame" : "sail")));
+                        Component.literal("Load " + feedNames[i]),
+                        Component.literal("Each shot consumes one " + feedNames[i]));
+                return;
             }
-            return;
         }
 
         if (AdvancedModularMachineScreen.inRect(mouseX, mouseY, x + ENERGY_BAR_X, y + ENERGY_BAR_Y,

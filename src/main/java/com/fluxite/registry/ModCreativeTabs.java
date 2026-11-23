@@ -63,6 +63,7 @@ output.accept(ModItems.GENERATOR.get());
                         }
                         output.accept(ModItems.TRANSFORMER_ITEM.get());
                         output.accept(ModItems.FLUXITE_LAMP_ITEM.get());
+                        output.accept(ModItems.HEATER_ITEM.get());
                         output.accept(ModItems.SOLAR_SAIL.get());
                         output.accept(ModItems.DYSON_FRAME.get());
                         output.accept(ModItems.DYSON_LASER.get());

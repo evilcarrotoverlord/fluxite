@@ -82,49 +82,64 @@ public final class CapacitorMultiblock {
             return new Info(1, 1, 1, 1, false);
         }
         Set<BlockPos> comp = component(level, pos);
-        // bounding box
-        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
-        int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
-        for (BlockPos p : comp) {
-            minX = Math.min(minX, p.getX()); maxX = Math.max(maxX, p.getX());
-            minY = Math.min(minY, p.getY()); maxY = Math.max(maxY, p.getY());
-            minZ = Math.min(minZ, p.getZ()); maxZ = Math.max(maxZ, p.getZ());
-        }
-        int w = maxX - minX + 1;
-        int h = maxY - minY + 1;
-        int l = maxZ - minZ + 1;
-        int volume = w * h * l;
-        boolean solid = comp.size() == volume;
+        ReceiverBlockEntity receiver = findReceiver(level, pos);
 
-        boolean valid;
-        if (comp.size() == 1) {
-            valid = true;
-        } else {
-            valid = solid && w == l && (w % 2 == 1) && w >= 3 && w <= 9
-                    && h >= 1 && h <= 8;
-            if (valid) {
-                // Limit by rings: every block must sit within the completed-ring footprint
-                // of the same connected receiver; otherwise the multiblock is invalid.
-                ReceiverBlockEntity receiver = findReceiver(level, pos);
-                if (receiver == null) {
-                    valid = false;
-                } else {
-                    if (valid) {
-                        int rings = receiver.completedRingCount;
-                        int maxW = Math.min(2 * rings + 1, 9);
-                        if (maxW < w) valid = false;
-                        // every block must be within the ring footprint (Chebyshev distance <= rings)
-                        for (BlockPos p : comp) {
-                            int dx = Math.abs(p.getX() - receiver.getBlockPos().getX());
-                            int dz = Math.abs(p.getZ() - receiver.getBlockPos().getZ());
-                            if (Math.max(dx, dz) > rings) { valid = false; break; }
+        int rings = (receiver != null) ? receiver.completedRingCount : 0;
+        int maxW = (receiver != null) ? Math.min(2 * rings + 1, 9) : 1;
+
+        // Try to find the largest solid odd square cuboid within the connected component that
+        // contains pos. This way an extra capacitor placed to the side does not invalidate the
+        // original multiblock.
+        int bestSize = 1;
+        int bestHeight = 1;
+        boolean bestValid = true; // single is always valid
+
+        int[] sizes = {9, 7, 5, 3, 1};
+        for (int size : sizes) {
+            if (size > 1 && size > maxW) continue; // ring limit
+            if (size % 2 == 0) continue;
+            for (int height = 8; height >= 1; height--) {
+                // origins so that pos is inside the box
+                for (int ox = pos.getX() - size + 1; ox <= pos.getX(); ox++) {
+                    for (int oz = pos.getZ() - size + 1; oz <= pos.getZ(); oz++) {
+                        for (int oy = pos.getY() - height + 1; oy <= pos.getY(); oy++) {
+                            // check all cells present
+                            boolean ok = true;
+                            for (int dx = 0; dx < size && ok; dx++) {
+                                for (int dz = 0; dz < size && ok; dz++) {
+                                    for (int dy = 0; dy < height && ok; dy++) {
+                                        BlockPos cell = new BlockPos(ox + dx, oy + dy, oz + dz);
+                                        if (!comp.contains(cell)) { ok = false; break; }
+                                        if (size > 1 && receiver != null) {
+                                            int rdx = Math.abs(cell.getX() - receiver.getBlockPos().getX());
+                                            int rdz = Math.abs(cell.getZ() - receiver.getBlockPos().getZ());
+                                            if (Math.max(rdx, rdz) > rings) { ok = false; break; }
+                                        }
+                                    }
+                                }
+                            }
+                            if (ok) {
+                                // ring validity for multi requires receiver
+                                if (size > 1 && receiver == null) { ok = false; }
+                            }
+                            if (ok) {
+                                bestSize = size;
+                                bestHeight = height;
+                                bestValid = true;
+                                // return immediately: largest size first, then height
+                                return new Info(bestSize, bestSize, bestHeight, bestSize * bestSize * bestHeight, true);
+                            }
                         }
                     }
                 }
             }
         }
-        return new Info(w, l, h, comp.size(), valid);
+
+        // fallback single
+        if (bestSize == 1) {
+            return new Info(1, 1, 1, 1, true);
+        }
+        return new Info(bestSize, bestSize, bestHeight, bestSize * bestSize * bestHeight, bestValid);
     }
 
     /** Bonus multiplier for a capacitor that is part of a valid multiblock of given size.
