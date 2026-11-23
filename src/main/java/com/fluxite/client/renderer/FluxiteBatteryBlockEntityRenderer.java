@@ -55,23 +55,6 @@ public class FluxiteBatteryBlockEntityRenderer extends GeoBlockRenderer<FluxiteB
     }
 
     @Override
-    public void render(FluxiteBatteryBlockEntity animatable, float partialTick, PoseStack poseStack,
-                       MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
-        super.render(animatable, partialTick, poseStack, bufferSource, packedLight, packedOverlay);
-        // Subtle whole-battery glow pass.
-        try {
-            software.bernie.geckolib.cache.object.BakedGeoModel model =
-                    getGeoModel().getBakedModel(getGeoModel().getModelResource(animatable, this));
-            for (software.bernie.geckolib.cache.object.GeoBone bone : model.topLevelBones()) {
-                super.renderRecursively(poseStack, animatable, bone, RenderSupport.EMISSIVE, bufferSource,
-                        bufferSource.getBuffer(RenderSupport.EMISSIVE), false, partialTick,
-                        RenderSupport.FULL_BRIGHT, packedOverlay, 0x30FFFFFF);
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    @Override
     public void renderRecursively(PoseStack poseStack, FluxiteBatteryBlockEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   boolean isReRender, float partialTick, int packedLight, int packedOverlay, int renderColor) {
