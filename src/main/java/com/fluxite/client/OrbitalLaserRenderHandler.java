@@ -208,6 +208,7 @@ public final class OrbitalLaserRenderHandler {
         RenderSystem.setShaderFogStart(1_000_000f);
         RenderSystem.setShaderFogEnd(2_000_000f);
 
+        try {
         VertexConsumer core = buffers.getBuffer(ORBITAL_CORE);
         VertexConsumer glow = buffers.getBuffer(ORBITAL_GLOW);
 
@@ -275,9 +276,10 @@ public final class OrbitalLaserRenderHandler {
 
         buffers.endBatch(ORBITAL_GLOW);
         buffers.endBatch(ORBITAL_CORE);
-
-        RenderSystem.setShaderFogStart(fogStart);
-        RenderSystem.setShaderFogEnd(fogEnd);
+        } finally {
+            RenderSystem.setShaderFogStart(fogStart);
+            RenderSystem.setShaderFogEnd(fogEnd);
+        }
     }
 
     /** Phase one: three of the collector beam's columns, evenly spaced around the target,
