@@ -25,7 +25,7 @@ import software.bernie.geckolib.renderer.GeoBlockRenderer;
 public class FluxiteBatteryBlockEntityRenderer extends GeoBlockRenderer<FluxiteBatteryBlockEntity> {
 
     private MultiBufferSource currentBufferSource;
-
+    private RenderType currentRenderType;
     private static final int COLOR_PUSH = 0xA9C3E8;   // muted blue - exports through this face
     private static final int COLOR_PULL = 0xE8B0A9;   // muted red - imports through this face
 
@@ -59,13 +59,16 @@ public class FluxiteBatteryBlockEntityRenderer extends GeoBlockRenderer<FluxiteB
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   boolean isReRender, float partialTick, int packedLight, int packedOverlay, int renderColor) {
         this.currentBufferSource = bufferSource;
+        this.currentRenderType = renderType;
         int tint = tintFor(bone.getName(), animatable);
         if (tint >= 0) {
             // Side plates: drawn OPAQUE (entity_solid - no blending) and full-bright so the plate
             // never looks see-through, tinted by its face mode and keeping its authored UVs. Only
             // the 1.6-size glass corners (above) stay translucent.
+            VertexConsumer solidBuffer = bufferSource.getBuffer(SOLID);
+            solidBuffer = this.checkAndRefreshBuffer(false, solidBuffer, bufferSource, SOLID);
             super.renderRecursively(poseStack, animatable, bone, SOLID, bufferSource,
-                    bufferSource.getBuffer(SOLID), isReRender, partialTick, RenderSupport.FULL_BRIGHT, packedOverlay,
+                    solidBuffer, isReRender, partialTick, RenderSupport.FULL_BRIGHT, packedOverlay,
                     0xFF000000 | tint);
             return;
         }
@@ -83,15 +86,24 @@ public class FluxiteBatteryBlockEntityRenderer extends GeoBlockRenderer<FluxiteB
                 FluxiteBatteryBlockEntity animatable = (FluxiteBatteryBlockEntity) getAnimatable();
                 float fill = Math.min(1f, Math.max(0f, animatable.getChargeFraction()));
                 int color = animatable.getStorageTier() >= 0 ? tierColorFor(animatable) : BASE_COLOR;
-                VertexConsumer emissiveBuffer = (currentBufferSource != null)
-                        ? currentBufferSource.getBuffer(RenderSupport.EMISSIVE) : buffer;
-                VertexConsumer shifted = new UVShiftVertexConsumer(emissiveBuffer, fill * 0.25f, 0f);
                 for (GeoCube cube : bone.getCubes()) {
                     poseStack.pushPose();
                     if (isBarCube(cube)) {
+                        VertexConsumer emissiveBuffer = (currentBufferSource != null)
+                                ? currentBufferSource.getBuffer(RenderSupport.EMISSIVE) : buffer;
+                        if (currentBufferSource != null) {
+                            emissiveBuffer = this.checkAndRefreshBuffer(false, emissiveBuffer,
+                                    currentBufferSource, RenderSupport.EMISSIVE);
+                        }
+                        VertexConsumer shifted = new UVShiftVertexConsumer(emissiveBuffer, fill * 0.25f, 0f);
                         renderCube(poseStack, cube, shifted, RenderSupport.FULL_BRIGHT, packedOverlay, 0xFF000000 | color);
                     } else {
-                        renderCube(poseStack, cube, buffer, packedLight, packedOverlay, renderColor);
+                        VertexConsumer baseBuffer = buffer;
+                        if (currentBufferSource != null && currentRenderType != null) {
+                            baseBuffer = this.checkAndRefreshBuffer(false, buffer,
+                                    currentBufferSource, currentRenderType);
+                        }
+                        renderCube(poseStack, cube, baseBuffer, packedLight, packedOverlay, renderColor);
                     }
                     poseStack.popPose();
                 }
