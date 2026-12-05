@@ -3,14 +3,14 @@
   "pattern": [
     " i ",
     "gfg",
-    "prp"
+    "pCp"
   ],
   "key": {
     "i": { "item": "fluxite:fluxite_plate_infused" },
     "f": { "item": "fluxite:fluxite_circuit" },
     "p": { "item": "fluxite:fluxite_plate" },
     "g": { "item": "minecraft:glass" },
-    "r": { "item": "minecraft:copper_block" }
+    "C": { "item": "minecraft:copper_block" }
   },
   "result": {
     "id": "fluxite:transformer",

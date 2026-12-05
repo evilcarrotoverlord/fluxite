@@ -2,13 +2,13 @@
   "type": "minecraft:crafting_shaped",
   "pattern": [
     "pcp",
-    "ese",
+    "tst",
     "ppp"
   ],
   "key": {
     "p": { "item": "fluxite:fluxite_plate" },
     "c": { "item": "fluxite:fluxite_circuit" },
-    "e": { "item": "minecraft:echo_shard" },
+    "t": { "item": "minecraft:redstone_torch" },
     "s": { "item": "minecraft:sea_lantern" }
   },
   "result": {

@@ -3,11 +3,11 @@
   "ingredients": [
     { "item": "minecraft:amethyst_shard" },
     { "item": "minecraft:sculk" },
-    { "item": "minecraft:ender_pearl" },
+    { "item": "fluxite:fluxite_shard" },
     { "item": "minecraft:sculk" },
     { "item": "minecraft:amethyst_shard" },
     { "item": "minecraft:sculk" },
-    { "item": "minecraft:ender_pearl" },
+    { "item": "fluxite:fluxite_shard" },
     { "item": "minecraft:sculk" }
   ],
   "result": {

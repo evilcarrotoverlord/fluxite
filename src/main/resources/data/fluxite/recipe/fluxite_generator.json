@@ -9,7 +9,7 @@
     "i": { "item": "minecraft:iron_ingot" },
     "p": { "item": "fluxite:fluxite_plate" },
     "m": { "item": "fluxite:fluxite_circuit" },
-    "b": { "item": "minecraft:redstone" }
+    "r": { "item": "minecraft:redstone" }
   },
   "result": {
     "id": "fluxite:fluxite_generator",

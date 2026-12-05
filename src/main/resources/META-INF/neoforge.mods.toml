@@ -4,7 +4,7 @@ license = "MIT"
 
 [[mods]]
 modId = "fluxite"
-version = "0.45.56"
+version = "0.45.57"
 displayName = "Fluxite"
 logoFile = "fluxite.png"
 description = '''

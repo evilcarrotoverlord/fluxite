@@ -2,11 +2,11 @@
   "type": "fluxite:assembling",
   "ingredients": [
     { "item": "fluxite:fluxite_plate" },
-    { "item": "fluxite:fluxite_plate" },
     { "item": "fluxite:power_upgrade_t1" },
     { "item": "fluxite:fluxite_plate" },
-    { "item": "fluxite:fluxite_plate" },
     { "item": "fluxite:fluxite_circuit" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "fluxite:fluxite_plate" },
     { "item": "fluxite:fluxite_circuit" },
     { "item": "fluxite:power_upgrade_t1" }
   ],

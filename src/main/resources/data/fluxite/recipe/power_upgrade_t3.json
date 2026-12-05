@@ -2,13 +2,13 @@
   "type": "fluxite:assembling",
   "ingredients": [
     { "item": "minecraft:nether_star" },
-    { "item": "minecraft:redstone_torch" },
+    { "item": "minecraft:echo_shard" },
     { "item": "fluxite:power_upgrade_t2" },
     { "item": "fluxite:fluxite_plate_infused" },
     { "item": "fluxite:fluxite_neural_processor" },
     { "item": "fluxite:fluxite_plate_infused" },
     { "item": "fluxite:power_upgrade_t2" },
-    { "item": "minecraft:redstone_torch" }
+    { "item": "minecraft:echo_shard" }
   ],
   "result": {
     "id": "fluxite:power_upgrade_t3",

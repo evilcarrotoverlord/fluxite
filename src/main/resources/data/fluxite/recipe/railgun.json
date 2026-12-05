@@ -3,10 +3,11 @@
   "pattern": [
     "il ",
     " h ",
-    "ici"
+    "pcp"
   ],
   "key": {
     "i": { "item": "fluxite:fluxite_plate_infused" },
+    "p": { "item": "fluxite:fluxite_plate" },
     "l": { "item": "fluxite:fluxite_logic_array" },
     "h": { "item": "fluxite:fluxite_cable" },
     "c": { "item": "fluxite:capacitor" }

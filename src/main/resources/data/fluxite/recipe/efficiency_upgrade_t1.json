@@ -6,7 +6,7 @@
     "rpr"
   ],
   "key": {
-    "g": { "item": "minecraft:gold_block" },
+    "g": { "item": "minecraft:gold_ingot" },
     "p": { "item": "fluxite:fluxite_plate" },
     "c": { "item": "fluxite:fluxite_circuit" },
     "r": { "item": "minecraft:repeater" }
