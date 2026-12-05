@@ -109,5 +109,9 @@
   "fluxite.orbital_laser.mode.damage": "Damage only",
   "fluxite.orbital_laser.mode.locked": "Destruction (locked by server)",
   "subtitle.fluxite.orbital_laser_charge": "Orbital laser charges",
-  "subtitle.fluxite.orbital_laser_strike": "Orbital laser strikes"
+  "subtitle.fluxite.orbital_laser_strike": "Orbital laser strikes",
+  "item.fluxite.fluxite_shard": "Fluxite Shard",
+  "block.fluxite.fluxite_ore": "Fluxite Ore",
+  "block.fluxite.deepslate_fluxite_ore": "Deepslate Fluxite Ore",
+  "block.fluxite.fluxite_block": "Block of Fluxite"
 }

@@ -2,7 +2,8 @@
 	"format_version": "1.21.11",
 	"credit": "Made with Blockbench",
 	"textures": {
-		"1": "fluxite:block/fluxiteblock"
+		"1": "fluxite:block/fluxiteblock",
+		"particle": "fluxite:block/fluxite_break"
 	},
 	"elements": [
 		{
@@ -535,5 +536,5 @@
 			]
 		}
 	],
-	"parent": "block/block"
+	"parent": "minecraft:block/block"
 }

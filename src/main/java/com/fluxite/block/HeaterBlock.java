@@ -27,7 +27,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 public class HeaterBlock extends BaseEntityBlock {
-    private static final VoxelShape SHAPE = Block.box(4, 0, 4, 12, 16, 12);
+    private static final VoxelShape SHAPE = Block.box(0, 0, 0, 16, 15, 16);
     public static final BooleanProperty LIT = BlockStateProperties.LIT;
     public static final MapCodec<HeaterBlock> CODEC = simpleCodec(HeaterBlock::new);
 

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PP",
+    "PP"
+  ],
+  "key": {
+    "P": { "item": "fluxite:fluxite_plate" }
+  },
+  "result": {
+    "id": "fluxite:fluxite_plate_block",
+    "count": 1
+  }
+}

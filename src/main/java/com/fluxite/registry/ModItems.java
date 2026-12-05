@@ -79,6 +79,18 @@ public final class ModItems {
             ITEMS.register("fluxite_logic_array", () -> new Item(new Item.Properties()));
     public static final DeferredHolder<Item, Item> FLUXITE_NEURAL_PROCESSOR =
             ITEMS.register("fluxite_neural_processor", () -> new Item(new Item.Properties()));
+
+    public static final DeferredHolder<Item, Item> FLUXITE_SHARD =
+            ITEMS.register("fluxite_shard", () -> new Item(new Item.Properties()));
+
+    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> FLUXITE_ORE =
+            ITEMS.registerSimpleBlockItem("fluxite_ore", ModBlocks.FLUXITE_ORE);
+    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> DEEPSLATE_FLUXITE_ORE =
+            ITEMS.registerSimpleBlockItem("deepslate_fluxite_ore", ModBlocks.DEEPSLATE_FLUXITE_ORE);
+    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> FLUXITE_BLOCK =
+            ITEMS.registerSimpleBlockItem("fluxite_block", ModBlocks.FLUXITE_BLOCK);
+    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> FLUXITE_PLATE_BLOCK =
+            ITEMS.registerSimpleBlockItem("fluxite_plate_block", ModBlocks.FLUXITE_PLATE_BLOCK);
     public static final DeferredHolder<Item, Item> FLUXITE_PLATE_INFUSED =
             ITEMS.register("fluxite_plate_infused", () -> new Item(new Item.Properties()));
 

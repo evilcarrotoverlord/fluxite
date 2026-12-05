@@ -15,6 +15,9 @@ import com.fluxite.block.RailgunBlock;
 import com.fluxite.block.ReceiverBlock;
 import com.fluxite.block.TransformerBlock;
 import com.fluxite.block.HeaterBlock;
+import net.minecraft.util.valueproviders.UniformInt;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DropExperienceBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
@@ -164,6 +167,41 @@ public final class ModBlocks {
                     .requiresCorrectToolForDrops()
                     .sound(SoundType.METAL)
                     .noOcclusion()));
+
+    public static final DeferredBlock<DropExperienceBlock> FLUXITE_ORE =
+            BLOCKS.register("fluxite_ore", () -> new DropExperienceBlock(UniformInt.of(1, 3),
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.STONE)
+                            .strength(4.0f, 3.0f)
+                            .requiresCorrectToolForDrops()
+                            .lightLevel(state -> 5)
+                            .sound(SoundType.STONE)));
+
+    public static final DeferredBlock<DropExperienceBlock> DEEPSLATE_FLUXITE_ORE =
+            BLOCKS.register("deepslate_fluxite_ore", () -> new DropExperienceBlock(UniformInt.of(1, 3),
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.DEEPSLATE)
+                            .strength(4.0f, 3.0f)
+                            .requiresCorrectToolForDrops()
+                            .lightLevel(state -> 5)
+                            .sound(SoundType.DEEPSLATE)));
+
+    public static final DeferredBlock<Block> FLUXITE_BLOCK =
+            BLOCKS.register("fluxite_block", () -> new Block(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_CYAN)
+                            .strength(4.0f, 6.0f)
+                            .requiresCorrectToolForDrops()
+                            .lightLevel(state -> 8)
+                            .sound(SoundType.METAL)));
+
+    public static final DeferredBlock<Block> FLUXITE_PLATE_BLOCK =
+            BLOCKS.register("fluxite_plate_block", () -> new Block(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_CYAN)
+                            .strength(4.0f, 6.0f)
+                            .requiresCorrectToolForDrops()
+                            .sound(SoundType.METAL)));
 
     public static void register(IEventBus modBus) {
         BLOCKS.register(modBus);

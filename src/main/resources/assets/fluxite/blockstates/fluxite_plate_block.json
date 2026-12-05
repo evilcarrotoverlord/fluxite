@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "fluxite:block/fluxite_plate_block" }
+  }
+}

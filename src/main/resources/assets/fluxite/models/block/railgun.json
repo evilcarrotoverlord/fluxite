@@ -6,7 +6,8 @@
 		64
 	],
 	"textures": {
-		"0": "fluxite:block/fluxiteblock"
+		"0": "fluxite:block/fluxiteblock",
+		"particle": "fluxite:block/fluxite_break"
 	},
 	"elements": [
 		{
@@ -1494,5 +1495,5 @@
 			]
 		}
 	],
-	"parent": "block/block"
+	"parent": "minecraft:block/block"
 }

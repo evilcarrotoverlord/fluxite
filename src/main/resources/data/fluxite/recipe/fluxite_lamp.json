@@ -1,13 +1,13 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    " p ",
-    "pgp",
-    " p "
+    " P ",
+    "PBP",
+    " P "
   ],
   "key": {
-    "p": { "item": "fluxite:fluxite_plate" },
-    "g": { "item": "minecraft:glowstone" }
+    "P": { "item": "fluxite:fluxite_plate" },
+    "B": { "item": "fluxite:fluxite_block" }
   },
   "result": {
     "id": "fluxite:fluxite_lamp",

@@ -15,6 +15,9 @@
     "fluxite:collector_extender",
     "fluxite:transformer",
     "fluxite:fluxite_lamp",
-    "fluxite:infusion_bridge"
+    "fluxite:infusion_bridge",
+    "fluxite:fluxite_ore",
+    "fluxite:deepslate_fluxite_ore",
+    "fluxite:fluxite_block"
   ]
 }
