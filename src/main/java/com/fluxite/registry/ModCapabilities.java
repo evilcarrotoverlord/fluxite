@@ -153,6 +153,14 @@ private static boolean isAssemblerFaceAccepting(FluxiteAssemblerBlockEntity be, 
                 (be, side) -> be.getTransportStorage()
         );
 
+        // The meter is a pure pass-through, so its energy capability is per side: only faces
+        // configured as INPUT or OUTPUT answer (north/monitor and disabled faces return null).
+        event.registerBlockEntity(
+                Capabilities.EnergyStorage.BLOCK,
+                ModBlockEntities.FLUXMETER_BE.get(),
+                (be, side) -> be.getStorage(side)
+        );
+
         // Only touches Curios API classes when Curios is loaded.
         if (ModList.get().isLoaded("curios")) {
             FluxiteCuriosCompat.registerCapability(event);

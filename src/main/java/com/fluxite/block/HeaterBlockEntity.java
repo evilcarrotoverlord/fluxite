@@ -24,6 +24,22 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
     public static final long CAPACITY = 1_000_000L;
     public static final long BASE_CONSUMPTION = 1000L;
 
+    // Snow melt is spread across ticks so the cost per tick stays bounded instead of
+    // scanning the whole cylinder (up to ~209k blocks at radius 32) every tick.
+    private static final int SCAN_COLUMNS_PER_TICK = 64;
+    // Per-column surface Y is cached so the scan can skip the empty sky above each column.
+    // Rebuilt about once a minute, spread across normal passes so no tick does the full work.
+    private static final long TOP_CACHE_REFRESH_TICKS = 1200L;
+    private static final int NO_SURFACE = Integer.MIN_VALUE;
+    private static final BlockState AIR = Blocks.AIR.defaultBlockState();
+    private final BlockPos.MutableBlockPos scanPos = new BlockPos.MutableBlockPos();
+    private int scanDx;
+    private int scanDz;
+    private int scanRadius = -1;
+    private int[] columnTop;
+    private boolean refreshingTopCache = true;
+    private long lastTopRefreshTick = Long.MIN_VALUE;
+
     public HeaterBlockEntity(BlockPos pos, BlockState state) {
         super(com.fluxite.registry.ModBlockEntities.HEATER_BE.get(), pos, state);
     }
@@ -38,27 +54,96 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
         if (level.isClientSide()) return;
         long cost = be.consumptionPerTick();
         boolean powered = be.storedEnergy >= cost;
+        boolean changed = false;
         if (powered) {
             be.storedEnergy -= cost;
-            int r = be.radius;
-            for (int dx = -r; dx <= r; dx++) {
-                for (int dz = -r; dz <= r; dz++) {
-                    if (dx * dx + dz * dz > r * r) continue;
-                    // raycast the column top-to-bottom
-                    for (int dy = -r; dy <= r; dy++) {
-                        BlockPos target = pos.offset(dx, dy, dz);
-                        if (level.getBlockState(target).is(Blocks.SNOW)) {
-                            level.setBlock(target, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-                        }
-                    }
-                }
-            }
+            be.meltSnow(level, pos);
+            changed = true;
         }
         boolean lit = powered;
         if (state.getValue(HeaterBlock.LIT) != lit) {
             level.setBlock(pos, state.setValue(HeaterBlock.LIT, lit), Block.UPDATE_ALL);
+            changed = true;
         }
-        be.setChanged();
+        if (changed) {
+            be.setChanged();
+        }
+    }
+
+    // Processes a fixed number of disc columns per call. Each column is scanned from its
+    // cached surface down to the cylinder floor, skipping the empty sky above it. Any snow
+    // sits at or below the topmost non-air block, so this is behavior-preserving. The cache
+    // is rebuilt about once a minute, spread across normal passes.
+    private void meltSnow(Level level, BlockPos origin) {
+        int r = this.radius;
+        if (r != this.scanRadius) {
+            this.scanRadius = r;
+            int size = r * 2 + 1;
+            this.columnTop = new int[size * size];
+            java.util.Arrays.fill(this.columnTop, NO_SURFACE);
+            this.scanDx = -r;
+            this.scanDz = -r;
+            this.refreshingTopCache = true;
+            this.lastTopRefreshTick = Long.MIN_VALUE;
+        }
+        long now = level.getGameTime();
+        if (!this.refreshingTopCache && now - this.lastTopRefreshTick >= TOP_CACHE_REFRESH_TICKS) {
+            this.refreshingTopCache = true;
+        }
+        int size = r * 2 + 1;
+        int rSq = r * r;
+        int minY = origin.getY() - r;
+        int maxY = origin.getY() + r;
+        int processed = 0;
+        while (processed < SCAN_COLUMNS_PER_TICK) {
+            if (this.scanDz > r) {
+                this.scanDx = -r;
+                this.scanDz = -r;
+                if (this.refreshingTopCache) {
+                    this.refreshingTopCache = false;
+                    this.lastTopRefreshTick = now;
+                }
+                return;
+            }
+            int dx = this.scanDx;
+            int dz = this.scanDz;
+            if (++this.scanDx > r) {
+                this.scanDx = -r;
+                this.scanDz++;
+            }
+            if (dx * dx + dz * dz > rSq) continue;
+            int x = origin.getX() + dx;
+            int z = origin.getZ() + dz;
+            int idx = (dx + r) * size + (dz + r);
+            int top;
+            if (this.refreshingTopCache) {
+                top = this.computeTop(level, x, z, minY, maxY);
+                this.columnTop[idx] = top;
+            } else {
+                top = this.columnTop[idx];
+            }
+            processed++;
+            if (top == NO_SURFACE) continue;
+            // +1 catches snow that fell after the cache was built; scanning through `top`
+            // still melts snow under an overhang or canopy, since those are non-air too.
+            int from = Math.min(maxY, top + 1);
+            for (int y = from; y >= minY; y--) {
+                this.scanPos.set(x, y, z);
+                if (level.getBlockState(this.scanPos).getBlock() == Blocks.SNOW) {
+                    level.setBlock(this.scanPos, AIR, Block.UPDATE_ALL);
+                }
+            }
+        }
+    }
+
+    private int computeTop(Level level, int x, int z, int minY, int maxY) {
+        for (int y = maxY; y >= minY; y--) {
+            this.scanPos.set(x, y, z);
+            if (!level.getBlockState(this.scanPos).isAir()) {
+                return y;
+            }
+        }
+        return NO_SURFACE;
     }
 
     @Override

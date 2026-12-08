@@ -5,6 +5,7 @@ import com.fluxite.block.OreAssemblerBlockEntity;
 import com.fluxite.block.FluxiteBatteryBlockEntity;
 import com.fluxite.block.FluxiteCableBlockEntity;
 import com.fluxite.block.FluxiteLampBlockEntity;
+import com.fluxite.block.FluxmeterBlockEntity;
 import com.fluxite.block.GeneratorBlockEntity;
 import com.fluxite.block.SolarGeneratorBlockEntity;
 import com.fluxite.block.BaseCapacitorBlockEntity;
@@ -87,6 +88,10 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FluxiteLampBlockEntity>> FLUXITE_LAMP_BE =
             BLOCK_ENTITY_TYPES.register("fluxite_lamp", () -> BlockEntityType.Builder.of(
                     FluxiteLampBlockEntity::new, ModBlocks.FLUXITE_LAMP.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FluxmeterBlockEntity>> FLUXMETER_BE =
+            BLOCK_ENTITY_TYPES.register("fluxmeter", () -> BlockEntityType.Builder.of(
+                    FluxmeterBlockEntity::new, ModBlocks.FLUXMETER.get()).build(null));
 
     public static void register(IEventBus modBus) {
         BLOCK_ENTITY_TYPES.register(modBus);

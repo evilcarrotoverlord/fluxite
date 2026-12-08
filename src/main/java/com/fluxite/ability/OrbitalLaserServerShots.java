@@ -24,8 +24,9 @@ import java.util.UUID;
  *  <p>A shot pulses every 0.5s for as long as its beam is up, dealing
  *  {@code power modules x module tier x 0.5} to everything inside - see
  *  {@link OrbitalLaserAbility#powerTierTotal} and {@link OrbitalLaserAbility#damagePerPulse}.
- *  Gated entirely on {@link DysonConfig#laserDamage()}; block destruction is not implemented yet
- *  and will sit behind the same switch when it lands.
+ *  Entity damage is gated on {@link DysonConfig#laserDamage()} and applies in BOTH fire modes;
+ *  the destruction toggle only decides whether the beam also digs through blocks, which is
+ *  additionally gated on {@link DysonConfig#laserDestruction()}.
  *
  *  <p>The beam is the same cylinder the renderer draws: a column from the target block running
  *  along the sun's line, {@code maxWidth / 2} blocks across. Anything within that radius of the
@@ -52,9 +53,6 @@ public final class OrbitalLaserServerShots {
          *  ANDed with the server's. Held on the shot rather than read from config per tick so a
          *  config change mid-flight cannot switch a beam's behaviour on halfway down a crater. */
         public final boolean destruction;
-        /** Renamed from the constructor parameter of the same idea; the field cannot share the name
-         *  because {@link #damage} above is already the per-pulse amount. */
-        public final boolean damageMode;
         /** Whether this shot came from a conjured sky portal rather than the sun, so it lights the
          *  world once the beam lands. Null until then, and null again after it is handed back. */
         public PortalBeamLight light;
@@ -67,7 +65,7 @@ public final class OrbitalLaserServerShots {
         public final boolean portal;
 
         ActiveShot(ServerLevel level, BlockPos pos, UUID owner, long startTick,
-                   float maxWidth, int holdTicks, float damage, boolean destruction, boolean damageMode,
+                   float maxWidth, int holdTicks, float damage, boolean destruction,
                    boolean portal) {
             this.level = level;
             this.pos = pos.immutable();
@@ -77,7 +75,6 @@ public final class OrbitalLaserServerShots {
             this.holdTicks = holdTicks;
             this.damage = damage;
             this.destruction = destruction;
-            this.damageMode = damageMode;
             this.portal = portal;
             this.lit = !portal;
             // First pulse one full interval in, so it lands with the grown beam rather than the
@@ -119,11 +116,11 @@ public final class OrbitalLaserServerShots {
      *  replaced shot has to be retired first, or its light column and crack overlay stay in the
      *  world forever with nothing left running to clean them up. */
     public static void add(ServerLevel level, BlockPos pos, UUID owner, float maxWidth,
-                            int holdTicks, float damage, boolean destruction, boolean damageMode,
+                            int holdTicks, float damage, boolean destruction,
                             boolean portal) {
         BlockPos key = pos.immutable();
         ActiveShot previous = ACTIVE.put(key, new ActiveShot(level, key, owner,
-                level.getGameTime(), maxWidth, holdTicks, damage, destruction, damageMode, portal));
+                level.getGameTime(), maxWidth, holdTicks, damage, destruction, portal));
         if (previous != null) retire(previous);
     }
 
@@ -194,7 +191,7 @@ public final class OrbitalLaserServerShots {
             if (gameTime < shot.nextPulseTick) continue;
 
             shot.nextPulseTick = gameTime + OrbitalLaserAbility.DAMAGE_INTERVAL_TICKS;
-            if (shot.damageMode) applyDamage(shot, elapsed);
+            if (DysonConfig.laserDamage()) applyDamage(shot, elapsed);
         }
     }
 

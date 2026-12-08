@@ -15,6 +15,8 @@
     "fluxite:collector_extender",
     "fluxite:transformer",
     "fluxite:fluxite_lamp",
+    "fluxite:heater",
+    "fluxite:fluxmeter",
     "fluxite:infusion_bridge",
     "fluxite:fluxite_ore",
     "fluxite:deepslate_fluxite_ore",

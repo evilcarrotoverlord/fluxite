@@ -32,6 +32,11 @@ public final class ComputerCraftCompat {
         );
         event.registerBlockEntity(
                 PeripheralCapability.get(),
+                ModBlockEntities.FLUXITE_BATTERY.get(),
+                (be, side) -> new BatteryPeripheral((com.fluxite.block.FluxiteBatteryBlockEntity) be)
+        );
+        event.registerBlockEntity(
+                PeripheralCapability.get(),
                 ModBlockEntities.CAPACITOR_BE.get(),
                 (be, side) -> new CapacitorPeripheral((com.fluxite.block.BaseCapacitorBlockEntity) be)
         );
@@ -44,6 +49,11 @@ public final class ComputerCraftCompat {
                 PeripheralCapability.get(),
                 ModBlockEntities.SYNAPTIC_CAPACITOR_BE.get(),
                 (be, side) -> new CapacitorPeripheral((com.fluxite.block.BaseCapacitorBlockEntity) be)
+        );
+        event.registerBlockEntity(
+                PeripheralCapability.get(),
+                ModBlockEntities.FLUXMETER_BE.get(),
+                (be, side) -> new FluxmeterPeripheral((com.fluxite.block.FluxmeterBlockEntity) be)
         );
     }
 }

@@ -18,6 +18,7 @@ import com.fluxite.client.renderer.RailgunBlockEntityRenderer;
 import com.fluxite.client.renderer.ReceiverBlockEntityRenderer;
 import com.fluxite.client.renderer.TransformerBlockEntityRenderer;
 import com.fluxite.client.renderer.HeaterBlockEntityRenderer;
+import com.fluxite.client.renderer.FluxmeterBlockEntityRenderer;
 import com.fluxite.menu.RailgunScreen;
 import com.fluxite.menu.HeaterScreen;
 import com.fluxite.menu.ReceiverScreen;
@@ -50,6 +51,7 @@ public final class ClientSetup {
         event.register(ModMenus.RAILGUN_MENU.get(), RailgunScreen::new);
         event.register(ModMenus.RECEIVER_MENU.get(), ReceiverScreen::new);
         event.register(ModMenus.HEATER_MENU.get(), HeaterScreen::new);
+        event.register(ModMenus.FLUXMETER_MENU.get(), FluxmeterScreen::new);
     }
 
     @SubscribeEvent
@@ -91,6 +93,8 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_BATTERY.get(), FluxiteBatteryBlockEntityRenderer::new);
         // Lamp: static geo model; the 14x14x14 cube re-drawn emissive full-bright.
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_LAMP_BE.get(), FluxiteLampBlockEntityRenderer::new);
+        // Fluxmeter: static geo model + two-line throughput text on the north monitor face.
+        event.registerBlockEntityRenderer(ModBlockEntities.FLUXMETER_BE.get(), FluxmeterBlockEntityRenderer::new);
 
         // Infusion Bridge (reactor refueling) - only touches its classes with DE installed.
         if (net.neoforged.fml.ModList.get().isLoaded("draconicevolution")) {

@@ -13,6 +13,7 @@ import com.fluxite.ability.OrbitalLaserServerShots;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.block.ReceiverBlockEntity;
 import com.fluxite.block.HeaterBlockEntity;
+import com.fluxite.block.FluxmeterBlockEntity;
 import com.fluxite.config.DysonConfig;
 import com.fluxite.data.AbilityCoreData;
 import com.fluxite.data.AbilityCoreData;
@@ -166,18 +167,17 @@ public class ServerPayloadHandler {
             // client-only and has no place here).
             int color = network.color;
 
-// Destruction needs BOTH the module's own stored mode AND the server's permission; anything else
-            // is damage. Both halves are read server-side: the module flag off the real held core,
-            // never from the client. Trusting a client-sent flag drifted - the button paints
-            // optimistically on click, so the client could read "damage only" while the module the
-            // server held still said destruction, and the shot dug through terrain the player had
-            // switched off. Reading it here also means a tampered client cannot ask for destruction
-            // on a server that forbids it.
+// Destruction needs BOTH the module's own stored mode AND the server's permission; otherwise
+            // the beam only damages entities. Both halves are read server-side: the module flag off
+            // the real held core, never from the client. Trusting a client-sent flag drifted - the
+            // button paints optimistically on click, so the client could read "damage only" while
+            // the module the server held still said destruction, and the shot dug through terrain
+            // the player had switched off. Reading it here also means a tampered client cannot ask
+            // for destruction on a server that forbids it.
             boolean moduleWantsDestruction = AbilitySlotResolver.moduleStack(player, abilityIndex)
                     .map(AbilityModuleItem::destructionMode)
                     .orElse(false);
             boolean destruction = moduleWantsDestruction && DysonConfig.laserDestruction();
-            boolean damage = !destruction;
 
             // Record it server-side so the beam actually hurts what stands in it, and only now that every
             // gate has passed and both draws have been taken.
@@ -186,7 +186,7 @@ public class ServerPayloadHandler {
                     OrbitalLaserAbility.holdTicks(powerUpgrades),
                     OrbitalLaserAbility.damagePerPulse(
                             OrbitalLaserAbility.powerTierTotal(player, module.get().context().abilitySlotIndex())),
-                    destruction, damage, portalShot);
+                    destruction, portalShot);
 
             // Same broadcast the railgun fire effect uses: everyone already viewing the target's
             // chunk sees the shot, without the block itself needing a block entity.
@@ -508,6 +508,19 @@ railgun.mode = railgun.mode.next();
             int r = Math.max(16, Math.min(32, payload.radius()));
             heater.radius = r;
             heater.setChanged();
+        });
+    }
+
+    /** Sets the fluxmeter's per-tick cap. The GUI only sends when the value changed; the block
+     *  entity clamps to its own range, so a hostile packet can only pick a legal limit. */
+    public static void handleFluxmeterLimit(FluxmeterLimitPacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            ServerLevel level = player.serverLevel();
+            BlockEntity be = level.getBlockEntity(payload.pos());
+            if (!(be instanceof FluxmeterBlockEntity meter)) return;
+            if (payload.pos().distSqr(player.blockPosition()) > 64) return;
+            meter.setLimitValue(payload.limit());
         });
     }
 

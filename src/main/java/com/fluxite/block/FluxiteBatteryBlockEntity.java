@@ -190,19 +190,34 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
             return new long[]{total, totalCapacity};
         }
         // Fallback: compute fresh if cache is stale (should be rare)
+        long total = 0;
+        long totalCapacity = 0;
+        for (FluxiteBatteryBlockEntity battery : scanCluster()) {
+            long capacity = battery.getMaxEnergyStoredLong();
+            total += Math.min(battery.getEnergyStoredLong(), capacity);
+            totalCapacity += capacity;
+        }
+        return new long[]{total, totalCapacity};
+    }
+
+    /** CC/Jade helper: number of batteries in this NEUTRAL-chained cluster (1 when alone or client-side). */
+    public int getClusterSize() {
+        if (level == null || level.isClientSide) return 1;
+        if (level.getGameTime() == cachedClusterTick && !cachedCluster.isEmpty()) return cachedCluster.size();
+        return scanCluster().size();
+    }
+
+    /** Fresh NEUTRAL-face flood fill from this battery, including this one. */
+    private List<FluxiteBatteryBlockEntity> scanCluster() {
+        List<FluxiteBatteryBlockEntity> cluster = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
         Deque<BlockPos> frontier = new ArrayDeque<>();
         frontier.push(getBlockPos());
         visited.add(getBlockPos());
-        long total = 0;
-        long totalCapacity = 0;
         while (!frontier.isEmpty()) {
             BlockPos current = frontier.pop();
-            BlockEntity be = level.getBlockEntity(current);
-            if (!(be instanceof FluxiteBatteryBlockEntity battery)) continue;
-            long capacity = battery.getMaxEnergyStoredLong();
-            total += Math.min(battery.getEnergyStoredLong(), capacity);
-            totalCapacity += capacity;
+            if (!(level.getBlockEntity(current) instanceof FluxiteBatteryBlockEntity battery)) continue;
+            cluster.add(battery);
             for (Direction direction : Direction.values()) {
                 if (battery.getFace(direction) != BatteryFaceMode.NEUTRAL) continue;
                 BlockPos neighborPos = current.relative(direction);
@@ -214,7 +229,7 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
                 }
             }
         }
-        return new long[]{total, totalCapacity};
+        return cluster;
     }
 
     // ---------------------------------------------------------------
@@ -264,29 +279,8 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         if (++shareTimer < SHARE_INTERVAL) return;
         shareTimer = 0;
 
-        List<FluxiteBatteryBlockEntity> cluster = new ArrayList<>();
-        Set<BlockPos> visited = new HashSet<>();
-        Deque<BlockPos> frontier = new ArrayDeque<>();
-        frontier.push(getBlockPos());
-        visited.add(getBlockPos());
-
-        while (!frontier.isEmpty()) {
-            BlockPos current = frontier.pop();
-            BlockEntity be = level.getBlockEntity(current);
-            if (!(be instanceof FluxiteBatteryBlockEntity battery)) continue;
-            cluster.add(battery);
-            for (Direction direction : Direction.values()) {
-                if (battery.getFace(direction) != BatteryFaceMode.NEUTRAL) continue;
-                BlockPos neighborPos = current.relative(direction);
-                if (!visited.add(neighborPos)) continue;
-                BlockEntity other = level.getBlockEntity(neighborPos);
-                if (other instanceof FluxiteBatteryBlockEntity otherBattery
-                        && otherBattery.getFace(direction.getOpposite()) == BatteryFaceMode.NEUTRAL) {
-                    frontier.push(neighborPos);
-                }
-            }
-        }
-        // Cache the cluster for getClusterEnergyStats (Jade overlays)
+        List<FluxiteBatteryBlockEntity> cluster = scanCluster();
+        // Cache the cluster for getClusterEnergyStats (Jade/CC overlays)
         cachedCluster = cluster;
         cachedClusterTick = level.getGameTime();
 

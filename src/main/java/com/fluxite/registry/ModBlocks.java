@@ -5,6 +5,7 @@ import com.fluxite.block.OreAssemblerBlock;
 import com.fluxite.block.FluxiteBatteryBlock;
 import com.fluxite.block.FluxiteCableBlock;
 import com.fluxite.block.FluxiteLampBlock;
+import com.fluxite.block.FluxmeterBlock;
 import com.fluxite.block.GeneratorBlock;
 import com.fluxite.block.SolarGeneratorBlock;
 import com.fluxite.block.BaseCapacitorBlock;
@@ -89,6 +90,16 @@ public final class ModBlocks {
                             .requiresCorrectToolForDrops()
                             .sound(SoundType.METAL)
                             // battery.geo.json is a frame + six thin plates, not a full cube.
+                            .noOcclusion()));
+
+    public static final DeferredBlock<FluxmeterBlock> FLUXMETER =
+            BLOCKS.register("fluxmeter", () -> new FluxmeterBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_CYAN)
+                            .strength(3.0f, 6.0f)
+                            .requiresCorrectToolForDrops()
+                            .sound(SoundType.METAL)
+                            // fluxmeter.geo.json is a frame + thin side plates, not a full cube.
                             .noOcclusion()));
 
     // ─── Railgun (merged in from the standalone "fluxiterg" addon) ─────────────
