@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " i ",
+    "gfg",
+    "pCp"
+  ],
+  "key": {
+    "i": { "item": "fluxite:fluxite_plate_infused" },
+    "f": { "item": "fluxite:fluxite_circuit" },
+    "p": { "item": "fluxite:fluxite_plate" },
+    "g": { "item": "minecraft:glass" },
+    "C": { "item": "minecraft:copper_block" }
+  },
+  "result": {
+    "id": "fluxite:transformer",
+    "count": 1
+  }
+}

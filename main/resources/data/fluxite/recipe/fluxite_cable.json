@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "prp"
+  ],
+  "key": {
+    "p": { "item": "fluxite:fluxite_plate" },
+    "r": { "item": "minecraft:redstone" }
+  },
+  "result": {
+    "id": "fluxite:fluxite_cable",
+    "count": 8
+  }
+}

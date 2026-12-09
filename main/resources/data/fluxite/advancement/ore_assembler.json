@@ -1,0 +1,37 @@
+{
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "fluxite:ore_assembler"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "icon": {
+      "count": 1,
+      "id": "fluxite:ore_assembler"
+    },
+    "title": {
+      "text": "and they call it a mine"
+    },
+    "description": {
+      "text": "Obtain Ore Assembler"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true,
+  "parent": "fluxite:assembler"
+}

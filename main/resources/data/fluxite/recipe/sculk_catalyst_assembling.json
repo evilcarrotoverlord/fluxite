@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "fluxite:fluxite_shard" },
+    { "item": "minecraft:sculk" },
+    { "item": "minecraft:sculk" },
+    { "item": "minecraft:end_stone" },
+    { "item": "minecraft:end_stone" },
+    { "item": "minecraft:end_stone" },
+    { "item": "minecraft:sculk" },
+    { "item": "minecraft:sculk" }
+  ],
+  "result": {
+    "id": "minecraft:sculk_catalyst",
+    "count": 4
+  }
+}

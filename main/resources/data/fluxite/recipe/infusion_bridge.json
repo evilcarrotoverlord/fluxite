@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "s s",
+    "pcp",
+    " s "
+  ],
+  "key": {
+    "s": { "item": "draconicevolution:reactor_prt_stab_frame" },
+    "p": { "item": "fluxite:fluxite_plate_infused" },
+    "c": { "item": "draconicevolution:chaotic_core" }
+  },
+  "result": {
+    "id": "fluxite:infusion_bridge",
+    "count": 1
+  }
+}

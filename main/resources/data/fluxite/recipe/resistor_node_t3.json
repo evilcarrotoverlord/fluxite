@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "fluxite:resistor_node_t2" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "fluxite:fluxite_circuit" },
+    { "item": "fluxite:power_upgrade_t3" },
+    { "item": "fluxite:fluxite_neural_processor" },
+    { "item": "fluxite:power_upgrade_t3" }
+  ],
+  "result": {
+    "id": "fluxite:resistor_node_t3",
+    "count": 1
+  }
+}

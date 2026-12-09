@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "psp",
+    "sls",
+    "psp"
+  ],
+  "key": {
+    "p": { "item": "fluxite:fluxite_plate" },
+    "s": { "item": "fluxite:fluxite_shard" },
+    "l": { "item": "fluxite:fluxite_logic_array" }
+  },
+  "result": {
+    "id": "fluxite:fluxmeter",
+    "count": 1
+  }
+}

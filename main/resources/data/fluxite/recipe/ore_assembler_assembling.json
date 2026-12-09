@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "fluxite:dyson_laser" },
+    { "item": "fluxite:fluxite_neural_processor" },
+    { "item": "fluxite:dyson_laser" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "fluxite:dyson_laser" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "fluxite:dyson_laser" },
+    { "item": "fluxite:fluxite_neural_processor" }
+  ],
+  "result": {
+    "id": "fluxite:ore_assembler",
+    "count": 1
+  }
+}

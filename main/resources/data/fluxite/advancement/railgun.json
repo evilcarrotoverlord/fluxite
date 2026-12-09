@@ -1,0 +1,37 @@
+{
+  "criteria": {
+    "has_item": {
+      "conditions": {
+        "items": [
+          {
+            "items": "fluxite:railgun"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "icon": {
+      "count": 1,
+      "id": "fluxite:railgun"
+    },
+    "title": {
+      "text": "pew pew"
+    },
+    "description": {
+      "text": "Obtain Railgun"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "has_item"
+    ]
+  ],
+  "sends_telemetry_event": true,
+  "parent": "fluxite:assembler"
+}

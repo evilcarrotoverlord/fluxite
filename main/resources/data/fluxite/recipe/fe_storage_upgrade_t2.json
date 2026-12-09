@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "minecraft:diamond_block" },
+    { "item": "fluxite:fe_storage_upgrade_t1" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "fluxite:fe_storage_upgrade_t1" },
+    { "item": "fluxite:fluxite_block" },
+    { "item": "fluxite:fe_storage_upgrade_t1" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "fluxite:fe_storage_upgrade_t1" }
+  ],
+  "result": {
+    "id": "fluxite:fe_storage_upgrade_t2",
+    "count": 1
+  }
+}

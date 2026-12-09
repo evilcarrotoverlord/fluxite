@@ -1,0 +1,76 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "fluxite"
+version = "0.45.63"
+displayName = "Fluxite"
+logoFile = "fluxite.png"
+description = '''
+Carry the Fluxite Core in your inventory to enable FE-powered abilities.
+Shift-right-click it to open the upgrade menu.
+'''
+credits = '''
+Beam sound effect
+  Version used: https://freesound.org/people/firestorm185/sounds/423221/
+  Original by: https://freesound.org/people/Mikes-MultiMedia/
+
+Railgun shot sound
+  Version used: https://pixabay.com/sound-effects/film-special-effects-rail1a-73510/
+
+Code was mostly done with opencode big pickle.
+
+Models and textures
+  Handmade! (i guess i can do something after all)
+'''
+
+[[dependencies.fluxite]]
+    modId = "neoforge"
+    type = "required"
+    versionRange = "[21.1.0,)"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies.fluxite]]
+    modId = "minecraft"
+    type = "required"
+    versionRange = "[1.21.1,1.21.2)"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies.fluxite]]
+    modId = "jei"
+    type = "optional"
+    versionRange = "[19.21.0.247,)"
+    ordering = "AFTER"
+    side = "BOTH"
+
+[[dependencies.fluxite]]
+    modId = "curios"
+    type = "optional"
+    versionRange = "[9.5.1,)"
+    ordering = "AFTER"
+    side = "BOTH"
+
+[[dependencies.fluxite]]
+    modId = "geckolib"
+    type = "required"
+    versionRange = "[4.8.4,)"
+    ordering = "AFTER"
+    side = "BOTH"
+
+[[dependencies.fluxite]]
+    modId = "jade"
+    type = "optional"
+    versionRange = "[15.7.0,)"
+    ordering = "AFTER"
+    side = "BOTH"
+
+[[dependencies.fluxite]]
+    modId = "computercraft"
+    type = "optional"
+    versionRange = "[1.120.0,)"
+    ordering = "AFTER"
+    side = "BOTH"
+

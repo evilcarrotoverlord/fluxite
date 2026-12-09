@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "fluxite:infused_capacitor" },
+    { "item": "fluxite:fluxite_neural_processor" },
+    { "item": "fluxite:infused_capacitor" },
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "fluxite:infused_capacitor" },
+    { "item": "fluxite:fluxite_neural_processor" },
+    { "item": "fluxite:infused_capacitor" }
+  ],
+  "result": {
+    "id": "fluxite:synaptic_capacitor",
+    "count": 1
+  }
+}

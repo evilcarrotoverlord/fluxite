@@ -1,0 +1,79 @@
+{
+    "format_version":  "1.9.0",
+    "credit":  "Made with Blockbench",
+    "parent": "minecraft:block/block",
+    "textures":  {
+                     "0":  "fluxite:block/fluxiteblock",
+                     "particle":  "fluxite:block/fluxite_break"
+                 },
+    "elements":  [
+                     {
+                         "from":  [
+                                      0,
+                                      0,
+                                      0
+                                  ],
+                         "to":  [
+                                    16,
+                                    16,
+                                    16
+                                ],
+                         "faces":  {
+                                       "north":  {
+                                                     "uv":  [
+                                                                12,
+                                                                5,
+                                                                16,
+                                                                9
+                                                            ],
+                                                     "texture":  "#0"
+                                                 },
+                                       "east":  {
+                                                    "uv":  [
+                                                               12,
+                                                               5,
+                                                               16,
+                                                               9
+                                                           ],
+                                                    "texture":  "#0"
+                                                },
+                                       "south":  {
+                                                     "uv":  [
+                                                                12,
+                                                                5,
+                                                                16,
+                                                                9
+                                                            ],
+                                                     "texture":  "#0"
+                                                 },
+                                       "west":  {
+                                                    "uv":  [
+                                                               12,
+                                                               5,
+                                                               16,
+                                                               9
+                                                           ],
+                                                    "texture":  "#0"
+                                                },
+                                       "up":  {
+                                                  "uv":  [
+                                                             12,
+                                                             5,
+                                                             16,
+                                                             9
+                                                         ],
+                                                  "texture":  "#0"
+                                              },
+                                       "down":  {
+                                                    "uv":  [
+                                                               12,
+                                                               5,
+                                                               16,
+                                                               9
+                                                           ],
+                                                    "texture":  "#0"
+                                                }
+                                   }
+                     }
+                 ]
+}

@@ -1,0 +1,14 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "minecraft:diamond" },
+    { "item": "fluxite:speed_upgrade_t1" },
+    { "item": "fluxite:fluxite_logic_array" },
+    { "item": "fluxite:speed_upgrade_t1" },
+    { "item": "minecraft:diamond" }
+  ],
+  "result": {
+    "id": "fluxite:speed_upgrade_t2",
+    "count": 1
+  }
+}

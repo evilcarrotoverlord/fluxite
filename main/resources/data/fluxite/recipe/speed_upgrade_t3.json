@@ -1,0 +1,14 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "fluxite:fluxite_plate_infused" },
+    { "item": "fluxite:speed_upgrade_t2" },
+    { "item": "fluxite:fluxite_neural_processor" },
+    { "item": "fluxite:speed_upgrade_t2" },
+    { "item": "fluxite:fluxite_plate_infused" }
+  ],
+  "result": {
+    "id": "fluxite:speed_upgrade_t3",
+    "count": 1
+  }
+}

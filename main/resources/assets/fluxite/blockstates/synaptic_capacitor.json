@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "fluxite:block/synaptic_capacitor" }
+  }
+}

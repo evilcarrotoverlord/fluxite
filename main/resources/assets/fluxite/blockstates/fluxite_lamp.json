@@ -1,0 +1,76 @@
+{
+  "variants": {
+    "facing=down,spin=0": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=down,spin=1": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=down,spin=2": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=down,spin=3": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=east,spin=0": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=east,spin=1": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=east,spin=2": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=east,spin=3": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=north,spin=0": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=north,spin=1": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=north,spin=2": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=north,spin=3": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=south,spin=0": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=south,spin=1": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=south,spin=2": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=south,spin=3": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=up,spin=0": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=up,spin=1": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=up,spin=2": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=up,spin=3": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=west,spin=0": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=west,spin=1": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=west,spin=2": {
+      "model": "fluxite:block/fluxite_lamp"
+    },
+    "facing=west,spin=3": {
+      "model": "fluxite:block/fluxite_lamp"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "minecraft:amethyst_shard" },
+    { "item": "minecraft:sculk" },
+    { "item": "fluxite:fluxite_shard" },
+    { "item": "minecraft:sculk" },
+    { "item": "minecraft:amethyst_shard" },
+    { "item": "minecraft:sculk" },
+    { "item": "fluxite:fluxite_shard" },
+    { "item": "minecraft:sculk" }
+  ],
+  "result": {
+    "id": "minecraft:echo_shard",
+    "count": 2
+  }
+}

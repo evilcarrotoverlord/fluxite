@@ -1,0 +1,17 @@
+{
+  "type": "fluxite:assembling",
+  "ingredients": [
+    { "item": "minecraft:netherite_ingot" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "fluxite:fluxite_shard" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "minecraft:netherite_ingot" },
+    { "item": "fluxite:fluxite_plate" },
+    { "item": "fluxite:fluxite_shard" },
+    { "item": "fluxite:fluxite_plate" }
+  ],
+  "result": {
+    "id": "fluxite:fluxite_plate_infused",
+    "count": 3
+  }
+}

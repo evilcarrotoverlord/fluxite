@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "il ",
+    " h ",
+    "pcp"
+  ],
+  "key": {
+    "i": { "item": "fluxite:fluxite_plate_infused" },
+    "p": { "item": "fluxite:fluxite_plate" },
+    "l": { "item": "fluxite:fluxite_logic_array" },
+    "h": { "item": "fluxite:fluxite_cable" },
+    "c": { "item": "fluxite:capacitor" }
+  },
+  "result": {
+    "id": "fluxite:railgun",
+    "count": 1
+  }
+}

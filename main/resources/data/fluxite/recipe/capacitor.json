@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "psp",
+    "sbs",
+    "psp"
+  ],
+  "key": {
+    "p": { "item": "fluxite:fluxite_plate" },
+    "s": { "item": "fluxite:fe_storage_upgrade_t1" },
+    "b": { "item": "fluxite:fluxite_battery" }
+  },
+  "result": {
+    "id": "fluxite:capacitor",
+    "count": 1
+  }
+}

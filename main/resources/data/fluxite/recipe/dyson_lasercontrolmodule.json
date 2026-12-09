@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "plp",
+    "pcp",
+    "ppp"
+  ],
+  "key": {
+    "p": { "item": "fluxite:fluxite_plate" },
+    "l": { "item": "fluxite:dyson_laser" },
+    "c": { "item": "fluxite:fluxite_neural_processor" }
+  },
+  "result": {
+    "id": "fluxite:dyson_lasercontrolmodule",
+    "count": 1
+  }
+}

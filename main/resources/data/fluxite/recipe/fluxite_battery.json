@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "fpf",
+    "pcp",
+    "fpf"
+  ],
+  "key": {
+    "f": { "item": "fluxite:fe_storage_upgrade_t1" },
+    "p": { "item": "fluxite:fluxite_plate" },
+    "c": { "item": "fluxite:fluxite_circuit" }
+  },
+  "result": {
+    "id": "fluxite:fluxite_battery",
+    "count": 1
+  }
+}
