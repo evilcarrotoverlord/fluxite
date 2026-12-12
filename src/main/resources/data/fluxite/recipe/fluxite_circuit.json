@@ -1,14 +1,23 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "rdr",
-    "ppp",
-    "rdr"
+    "ABA",
+    "CDC",
+    "ABA"
   ],
   "key": {
-    "r": { "item": "minecraft:redstone" },
-    "d": { "item": "minecraft:diamond" },
-    "p": { "item": "fluxite:fluxite_plate" }
+    "A": {
+      "item": "minecraft:copper_ingot"
+    },
+    "B": {
+      "item": "fluxite:fluxite_plate"
+    },
+    "C": {
+      "item": "minecraft:redstone"
+    },
+    "D": {
+      "item": "minecraft:diamond"
+    }
   },
   "result": {
     "id": "fluxite:fluxite_circuit",

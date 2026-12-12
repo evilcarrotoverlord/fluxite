@@ -3,6 +3,7 @@ package com.fluxite.registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -67,7 +68,9 @@ output.accept(ModItems.GENERATOR.get());
                             output.accept(DraconicEvolutionCompat.INFUSION_BRIDGE_ITEM.get());
                         }
                         output.accept(ModItems.TRANSFORMER_ITEM.get());
-                        output.accept(ModItems.FLUXITE_LAMP_ITEM.get());
+                        for (DyeColor color : DyeColor.values()) {
+                            output.accept(ModItems.lampItem(color).get());
+                        }
                         output.accept(ModItems.HEATER_ITEM.get());
                         output.accept(ModItems.FLUXMETER_ITEM.get());
                         output.accept(ModItems.SOLAR_SAIL.get());

@@ -9,8 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** CC:Tweaked peripheral for the fluxite battery. Read-only: the battery's own stored/capacity
- *  plus the totals of the NEUTRAL-face battery cluster it belongs to. Cluster values come from the
- *  block entity's shared cache (refreshed every 10 ticks), so reading them never forces a scan. */
+ *  plus the totals of the connected battery multiblock it belongs to. Cluster values come from the
+ *  block entity's synced whole-structure totals, so reading them never forces a scan. */
 public class BatteryPeripheral implements IPeripheral {
 
 	private final FluxiteBatteryBlockEntity battery;
@@ -53,7 +53,7 @@ public class BatteryPeripheral implements IPeripheral {
 		return new ObjectLuaTable(t);
 	}
 
-	/** Every battery linked through NEUTRAL faces: combined stored/capacity and the member count. */
+	/** Every battery in the connected multiblock: combined stored/capacity and the member count. */
 	@LuaFunction(mainThread = true)
 	public final Object getNetwork() {
 		long[] cluster = battery.getClusterEnergyStats();

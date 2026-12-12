@@ -5,6 +5,7 @@ import com.fluxite.block.OreAssemblerBlockEntity;
 import com.fluxite.block.FluxiteBatteryBlockEntity;
 import com.fluxite.block.FluxiteCableBlockEntity;
 import com.fluxite.block.FluxiteLampBlockEntity;
+import com.fluxite.block.FluxiteOreBlockEntity;
 import com.fluxite.block.FluxmeterBlockEntity;
 import com.fluxite.block.GeneratorBlockEntity;
 import com.fluxite.block.SolarGeneratorBlockEntity;
@@ -34,6 +35,10 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FluxiteAssemblerBlockEntity>> FLUXITE_ASSEMBLER =
             BLOCK_ENTITY_TYPES.register("fluxite_assembler", () -> BlockEntityType.Builder.of(
                     FluxiteAssemblerBlockEntity::new, ModBlocks.FLUXITE_ASSEMBLER.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FluxiteOreBlockEntity>> FLUXITE_ORE_BE =
+            BLOCK_ENTITY_TYPES.register("fluxite_ore", () -> BlockEntityType.Builder.of(
+                    FluxiteOreBlockEntity::new, ModBlocks.FLUXITE_ORE.get(), ModBlocks.DEEPSLATE_FLUXITE_ORE.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SolarGeneratorBlockEntity>> SOLAR_GENERATOR =
             BLOCK_ENTITY_TYPES.register("fluxite_solar_generator", () -> BlockEntityType.Builder.of(
@@ -87,7 +92,10 @@ public final class ModBlockEntities {
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FluxiteLampBlockEntity>> FLUXITE_LAMP_BE =
             BLOCK_ENTITY_TYPES.register("fluxite_lamp", () -> BlockEntityType.Builder.of(
-                    FluxiteLampBlockEntity::new, ModBlocks.FLUXITE_LAMP.get()).build(null));
+                    FluxiteLampBlockEntity::new,
+                    ModBlocks.lamps().stream()
+                            .map(net.neoforged.neoforge.registries.DeferredBlock::get)
+                            .toArray(net.minecraft.world.level.block.Block[]::new)).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FluxmeterBlockEntity>> FLUXMETER_BE =
             BLOCK_ENTITY_TYPES.register("fluxmeter", () -> BlockEntityType.Builder.of(

@@ -43,12 +43,14 @@ import java.util.List;
 import java.util.Set;
 
 /** GE storage battery. Holds BASE_CAPACITY (10M) FE plus whatever the storage-cell slot adds
- *  (see getMaxEnergyStoredLong). Each face is a port whose mode decides how energy moves
- *  (BatteryFaceMode): DISABLED = off, NEUTRAL = both pulls in and pushes out to whatever touches
- *  it, PUSH = exports only, PULL = imports only. Every enabled face moves at most 0.1% of current
- *  capacity per game tick, in either direction. Things placed in the charge slot get topped up
- *  first, remaining energy then goes to neighbour faces. Breaking the block pops one item that
- *  keeps energy + contents but resets the face config to NEUTRAL (see toData). */
+ *  (see getMaxEnergyStoredLong). Every touching battery forms one multiblock: its faces are
+ *  internal, its energy is pooled, and every member reports the structure-wide fill. Each external
+ *  face is a port whose mode decides how energy moves (BatteryFaceMode): DISABLED = off, NEUTRAL =
+ *  pulls in and pushes out to whatever touches it, PUSH = exports only, PULL = imports only. Every
+ *  enabled face moves at most 1% of current capacity per game tick, in either direction. Things
+ *  placed in the charge slot get topped up first, remaining energy then goes to neighbour faces.
+ *  Breaking the block pops one item that keeps energy + contents but resets the face config to
+ *  NEUTRAL (see toData). */
 public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergyStorageLong, MenuProvider, GeoBlockEntity {
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
@@ -59,8 +61,8 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
 
     /** Built-in storage; the storage-cell slot adds upgrade capacity on top. */
     public static final long BASE_CAPACITY = 10_000_000L;
-    /** Fraction of capacity each enabled face may move per game tick (0.1%). */
-    public static final double TRANSFER_FRACTION = 0.001;
+    /** Fraction of capacity each enabled face may move per game tick (1%). */
+    public static final double TRANSFER_FRACTION = 0.01;
 
     private final EnumMap<Direction, BatteryFaceMode> faces = new EnumMap<>(Direction.class);
 
@@ -68,6 +70,12 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
     private final BatteryEnergyStorage energyStorage = new BatteryEnergyStorage(this);
 
     private long storedEnergy = 0L;
+
+	/** Cached frame mask resolved from the six face neighbours; -1 until the first resolve. */
+	private int frameEdges = -1;
+	private int frameCorners = -1;
+	/** False until the server resolves the frame once after load/placement; transient, not saved. */
+	private boolean frameResolved;
 
     /** Net FE that moved during the completed tick (+receive, -send); drives the GUI's transfer
      *  readout. Synced to clients through the regular energy block-update packets. */
@@ -77,9 +85,15 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
     private int shareTimer = 0;
     private boolean tickDirty = false;
 
-    /** Cached cluster membership - rebuilt by shareWithNeighbors every SHARE_INTERVAL ticks. */
+    /** Cached cluster membership - rebuilt when a neighbour changes or the share interval elapses. */
     private List<FluxiteBatteryBlockEntity> cachedCluster = List.of();
     private long cachedClusterTick = -1L;
+    private boolean clusterDirty = true;
+
+    /** Whole-multiblock totals, synced to clients so the bar, Jade and CC read one structure value. */
+    private long clusterStored = 0L;
+    private long clusterCapacity = 0L;
+    private int clusterSize = 1;
 
     public FluxiteBatteryBlockEntity(BlockPos pos, BlockState blockState) {
         super(ModBlockEntities.FLUXITE_BATTERY.get(), pos, blockState);
@@ -96,12 +110,19 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         return faces.get(direction);
     }
 
+    /** True when a battery sits on that side: the two are one multiblock, so the face is internal
+     *  (always pooled, never user-configured or pushed/pulled on). */
+    public boolean isInternalFace(Direction direction) {
+        return level != null
+                && level.getBlockEntity(worldPosition.relative(direction)) instanceof FluxiteBatteryBlockEntity;
+    }
+
     /** Menu click: advance (or reverse, when right-clicked) the face's mode and sync it to
-     *  tracking clients so the model/renderer react immediately. */
+     *  tracking clients so the model/renderer react immediately. Internal battery faces are locked. */
     public void cycleFace(Direction direction, boolean reverse) {
+        if (isInternalFace(direction)) return;
         faces.put(direction, reverse ? getFace(direction).previous() : getFace(direction).next());
-        cachedCluster = List.of();
-        cachedClusterTick = -1L;
+        clusterDirty = true;
         setChangedAndSync();
     }
 
@@ -139,7 +160,7 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         }
     }
 
-    /** 0.1% of current capacity per tick, clamped to at least 1. */
+    /** 1% of current capacity per tick, clamped to at least 1. */
     public long getTransferRatePerTick() {
         return transferRateFor(getMaxEnergyStoredLong());
     }
@@ -148,12 +169,34 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         return Math.max(1L, Math.round(max * TRANSFER_FRACTION));
     }
 
-    /** 0.0 - 1.0 fill fraction for the GUI charge bar and the in-world charge bar bone. */
+    /** 0.0 - 1.0 fill of the whole connected multiblock, so every member's bar reads the same. */
     public float getChargeFraction() {
-        long max = getMaxEnergyStoredLong();
+        long max = clusterCapacity > 0 ? clusterCapacity : getMaxEnergyStoredLong();
         if (max <= 0) return 0.0f;
-        return (float) Math.max(0.0, Math.min(1.0, (double) getEnergyStoredLong() / (double) max));
+        long stored = clusterCapacity > 0 ? clusterStored : getEnergyStoredLong();
+        return (float) Math.max(0.0, Math.min(1.0, (double) stored / (double) max));
     }
+
+	/** Visible edge/corner bits resolved by {@link BatteryFrameResolver}. */
+	public int getFrameEdges() {
+		return frameEdges < 0 ? BatteryFrameResolver.ALL_EDGES : frameEdges;
+	}
+
+	public int getFrameCorners() {
+		return frameCorners < 0 ? BatteryFrameResolver.ALL_CORNERS : frameCorners;
+	}
+
+	/** Re-resolves the frame and syncs only when a bone's visibility actually changed. */
+	public void refreshFrame() {
+		if (level == null || level.isClientSide) return;
+		clusterDirty = true;
+		frameResolved = true;
+		BatteryFrameResolver.Frame frame = BatteryFrameResolver.resolve(level, worldPosition);
+		if (frame.edges() == frameEdges && frame.corners() == frameCorners) return;
+		frameEdges = frame.edges();
+		frameCorners = frame.corners();
+		syncToClients();
+	}
 
     public int getStorageTier() {
         ItemStack stack = itemHandler.getStackInSlot(STORAGE_UPGRADE_SLOT);
@@ -169,45 +212,26 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         return energyStorage;
     }
 
-    /** Jade helper: total stored + total capacity of the whole NEUTRAL-chained cluster this battery
-     *  belongs to (the same grouping {@link #shareWithNeighbors} rebalances). A lone battery (or a
-     *  client-side call) just returns its own numbers. */
+    /** Jade/CC helper: stored + capacity of the whole connected battery multiblock. Clients read
+     *  the synced totals; the server rescans lazily so the value is always current. */
     public long[] getClusterEnergyStats() {
         if (level == null || level.isClientSide) {
-            long own = getMaxEnergyStoredLong();
-            return new long[]{Math.min(storedEnergy, own), own};
+            long capacity = clusterCapacity > 0 ? clusterCapacity : getMaxEnergyStoredLong();
+            long stored = clusterCapacity > 0 ? Math.min(clusterStored, capacity) : Math.min(storedEnergy, capacity);
+            return new long[]{stored, capacity};
         }
-        // Use cached cluster from shareWithNeighbors (updated every 10 ticks)
-        long tick = level.getGameTime();
-        if (tick == cachedClusterTick && !cachedCluster.isEmpty()) {
-            long total = 0;
-            long totalCapacity = 0;
-            for (FluxiteBatteryBlockEntity battery : cachedCluster) {
-                long capacity = battery.getMaxEnergyStoredLong();
-                total += Math.min(battery.getEnergyStoredLong(), capacity);
-                totalCapacity += capacity;
-            }
-            return new long[]{total, totalCapacity};
-        }
-        // Fallback: compute fresh if cache is stale (should be rare)
-        long total = 0;
-        long totalCapacity = 0;
-        for (FluxiteBatteryBlockEntity battery : scanCluster()) {
-            long capacity = battery.getMaxEnergyStoredLong();
-            total += Math.min(battery.getEnergyStoredLong(), capacity);
-            totalCapacity += capacity;
-        }
-        return new long[]{total, totalCapacity};
+        if (clusterDirty || clusterCapacity <= 0) refreshClusterStats();
+        return new long[]{clusterStored, clusterCapacity};
     }
 
-    /** CC/Jade helper: number of batteries in this NEUTRAL-chained cluster (1 when alone or client-side). */
+    /** CC/Jade helper: number of batteries in the connected multiblock (1 when alone). */
     public int getClusterSize() {
-        if (level == null || level.isClientSide) return 1;
-        if (level.getGameTime() == cachedClusterTick && !cachedCluster.isEmpty()) return cachedCluster.size();
-        return scanCluster().size();
+        if (level == null || level.isClientSide) return Math.max(1, clusterSize);
+        if (clusterDirty || clusterCapacity <= 0) refreshClusterStats();
+        return Math.max(1, clusterSize);
     }
 
-    /** Fresh NEUTRAL-face flood fill from this battery, including this one. */
+    /** Fresh flood fill over every touching battery (any face), including this one. */
     private List<FluxiteBatteryBlockEntity> scanCluster() {
         List<FluxiteBatteryBlockEntity> cluster = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
@@ -219,17 +243,37 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
             if (!(level.getBlockEntity(current) instanceof FluxiteBatteryBlockEntity battery)) continue;
             cluster.add(battery);
             for (Direction direction : Direction.values()) {
-                if (battery.getFace(direction) != BatteryFaceMode.NEUTRAL) continue;
                 BlockPos neighborPos = current.relative(direction);
                 if (!visited.add(neighborPos)) continue;
-                BlockEntity other = level.getBlockEntity(neighborPos);
-                if (other instanceof FluxiteBatteryBlockEntity otherBattery
-                        && otherBattery.getFace(direction.getOpposite()) == BatteryFaceMode.NEUTRAL) {
+                if (level.getBlockEntity(neighborPos) instanceof FluxiteBatteryBlockEntity) {
                     frontier.push(neighborPos);
                 }
             }
         }
         return cluster;
+    }
+
+    /** Rescans membership when dirty, then rewrites the synced whole-structure totals. */
+    private void refreshClusterStats() {
+        if (clusterDirty || cachedCluster.isEmpty()) {
+            cachedCluster = scanCluster();
+            cachedClusterTick = level.getGameTime();
+            clusterDirty = false;
+        }
+        long stored = 0L;
+        long capacity = 0L;
+        for (FluxiteBatteryBlockEntity battery : cachedCluster) {
+            long own = battery.getMaxEnergyStoredLong();
+            capacity += own;
+            stored += Math.min(battery.storedEnergy, own);
+        }
+        int size = Math.max(1, cachedCluster.size());
+        if (stored != clusterStored || capacity != clusterCapacity || size != clusterSize) {
+            clusterStored = stored;
+            clusterCapacity = capacity;
+            clusterSize = size;
+            markTickDirty();
+        }
     }
 
     // ---------------------------------------------------------------
@@ -241,14 +285,22 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
     }
 
     private void tick(Level level, BlockPos pos) {
-        long before = storedEnergy;
+		if (!frameResolved) {
+			// Force a fresh resolve once per load so saved masks never outlive a changed neighbour chunk.
+			frameEdges = -1;
+			frameCorners = -1;
+			refreshFrame();
+		}
         tickDirty = false;
         shareWithNeighbors();
+        // Measure flow after the internal redistribution so pooling never reads as a transfer spike.
+        long before = storedEnergy;
         long max = getMaxEnergyStoredLong();
         long rate = transferRateFor(max);
         chargeHeldItem(rate);
 
         for (Direction direction : Direction.values()) {
+            if (isInternalFace(direction)) continue;
             BatteryFaceMode mode = getFace(direction);
             if (mode == BatteryFaceMode.DISABLED) continue;
             if (mode == BatteryFaceMode.PULL || mode == BatteryFaceMode.NEUTRAL) {
@@ -260,29 +312,33 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         }
 
         lastTickFlow = storedEnergy - before;
+        refreshClusterStats();
         if (tickDirty) {
             level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
             tickDirty = false;
         }
     }
 
-    /** How often (in ticks) neutral-linked battery clusters re-equalize. */
+    /** How often (in ticks) a connected battery multiblock re-equalizes. */
     private static final int SHARE_INTERVAL = 10;
 
-    /** Batteries linked by NEUTRAL faces behave like one shared storage cell: every few ticks the
-     *  cluster's total energy is redistributed proportionally to each member's own capacity, so
-     *  charging any member spreads through the whole group. Each battery still only contributes
-     *  its own base capacity x upgrade multiplier (getMaxEnergyStoredLong). Runs before the face
-     *  ports, so inbound energy balances across the cluster before it is pushed out the PUSH faces. */
+    /** Every touching battery is one shared storage cell: every few ticks the multiblock's total
+     *  energy is redistributed proportionally to each member's own capacity, so charging any member
+     *  spreads through the whole group. Each battery still only contributes its own base capacity x
+     *  upgrade multiplier (getMaxEnergyStoredLong). The synced totals drive the bar/Jade/CC fill so
+     *  the display never twitches between redistributions. Runs before the face ports, so inbound
+     *  energy balances across the group before it is pushed out the external PUSH faces. */
     private void shareWithNeighbors() {
         if (level == null || level.isClientSide) return;
-        if (++shareTimer < SHARE_INTERVAL) return;
+        shareTimer++;
+        boolean due = shareTimer >= SHARE_INTERVAL;
+        if (!clusterDirty && !due) return;
         shareTimer = 0;
 
         List<FluxiteBatteryBlockEntity> cluster = scanCluster();
-        // Cache the cluster for getClusterEnergyStats (Jade/CC overlays)
         cachedCluster = cluster;
         cachedClusterTick = level.getGameTime();
+        clusterDirty = false;
 
         if (cluster.size() < 2) return;
 
@@ -290,7 +346,7 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         long totalCapacity = 0;
         for (FluxiteBatteryBlockEntity battery : cluster) {
             long capacity = battery.getMaxEnergyStoredLong();
-            total += Math.min(battery.getEnergyStoredLong(), capacity);
+            total += Math.min(battery.storedEnergy, capacity);
             totalCapacity += capacity;
         }
         if (totalCapacity <= 0) return;
@@ -299,9 +355,10 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         for (int i = 0; i < cluster.size() - 1; i++) {
             FluxiteBatteryBlockEntity member = cluster.get(i);
             long capacity = member.getMaxEnergyStoredLong();
-            long allocation = Math.max(0L, capacity * total / totalCapacity);
+            long allocation = (long) ((double) capacity * (double) total / (double) totalCapacity);
+            allocation = Math.max(0L, Math.min(allocation, capacity));
             if (allocation != member.storedEnergy) {
-                member.storedEnergy = Math.min(allocation, capacity);
+                member.storedEnergy = allocation;
                 if (member == this) markTickDirty();
                 else member.setChanged();
             }
@@ -309,8 +366,7 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         }
         FluxiteBatteryBlockEntity last = cluster.get(cluster.size() - 1);
         long remainder = Math.max(0L, total - assigned);
-        long lastCapacity = last.getMaxEnergyStoredLong();
-        long lastEnergy = Math.min(remainder, lastCapacity);
+        long lastEnergy = Math.min(remainder, last.getMaxEnergyStoredLong());
         if (lastEnergy != last.storedEnergy) {
             last.storedEnergy = lastEnergy;
             if (last == this) markTickDirty();
@@ -435,6 +491,11 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
             modes[direction.get3DDataValue()] = getFace(direction).ordinal();
         }
         tag.putIntArray("Faces", modes);
+		tag.putInt("FrameEdges", frameEdges);
+		tag.putInt("FrameCorners", frameCorners);
+		tag.putLong("ClusterStored", clusterStored);
+		tag.putLong("ClusterCapacity", clusterCapacity);
+		tag.putInt("ClusterSize", clusterSize);
     }
 
     @Override
@@ -443,6 +504,9 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         if (tag.contains("Items")) itemHandler.deserializeNBT(registries, tag.getCompound("Items"));
         storedEnergy = tag.getLong("Energy");
         lastTickFlow = tag.getLong("Flow");
+		frameEdges = tag.contains("FrameEdges") ? tag.getInt("FrameEdges") : -1;
+		frameCorners = tag.contains("FrameCorners") ? tag.getInt("FrameCorners") : -1;
+		frameResolved = false;
         int[] modes = tag.getIntArray("Faces");
         if (modes.length == 6) {
             for (Direction direction : Direction.values()) {
@@ -454,6 +518,10 @@ public class FluxiteBatteryBlockEntity extends BlockEntity implements IEnergySto
         }
         cachedCluster = List.of();
         cachedClusterTick = -1L;
+        clusterDirty = true;
+        clusterStored = tag.contains("ClusterStored") ? tag.getLong("ClusterStored") : 0L;
+        clusterCapacity = tag.contains("ClusterCapacity") ? tag.getLong("ClusterCapacity") : 0L;
+        clusterSize = tag.contains("ClusterSize") ? Math.max(1, tag.getInt("ClusterSize")) : 1;
     }
 
     @Override

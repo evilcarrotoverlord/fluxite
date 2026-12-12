@@ -39,6 +39,8 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 	public static final int BUTTON_TOGGLE_LIMIT = 200;
 	public static final long DEFAULT_LIMIT = 1_000_000L;
 	public static final long MAX_LIMIT = 1_000_000_000_000_000L;
+	/** Longest user label the monitor will accept; the renderer trims it further to fit. */
+	public static final int MAX_LABEL_LENGTH = 9;
 
 	private static final String[] SUFFIXES = {"", "K", "M", "G", "T", "P"};
 
@@ -48,6 +50,7 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 
 	private long limit = DEFAULT_LIMIT;
 	private boolean limitEnabled = false;
+	private String label = "";
 	private long movedThisTick = 0L;
 	private long displayThroughput = 0L;
 	private long budgetTick = -1L;
@@ -102,9 +105,13 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 		Level level = this.level;
 		if (level == null || level.isClientSide) return;
 		BlockState state = getBlockState();
+		// A face mode decides whether that side exposes an energy capability at all. Modded
+		// cables (Mekanism et al.) cache the neighbour's capability per side, so they must be
+		// told the capability changed or an existing cable keeps its old connection until it is
+		// replaced. Newly placed cables query fresh, which is why only old ones looked stuck.
+		level.invalidateCapabilities(worldPosition);
 		level.updateNeighborsAt(worldPosition, state.getBlock());
-		// Cables/machines check the capability on the neighbor side; nudging each adjacent
-		// block makes them re-evaluate their connection without forcing a block update.
+		// Also nudge each adjacent block so vanilla/other mods re-evaluate without a block update.
 		for (Direction dir : Direction.values()) {
 			BlockPos neighbor = worldPosition.relative(dir);
 			BlockState ns = level.getBlockState(neighbor);
@@ -138,6 +145,22 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 
 	public void toggleLimit() {
 		setLimitEnabled(!limitEnabled);
+	}
+
+	/** Optional custom caption shown on the monitor below the throughput readout. */
+	public String getLabel() {
+		return label;
+	}
+
+	/** Stores the caption, trimmed and capped; the renderer fits the final width to the monitor. */
+	public void setLabel(String value) {
+		String cleaned = value == null ? "" : value.strip();
+		if (cleaned.length() > MAX_LABEL_LENGTH) {
+			cleaned = cleaned.substring(0, MAX_LABEL_LENGTH);
+		}
+		if (cleaned.equals(label)) return;
+		label = cleaned;
+		setChangedAndSync();
 	}
 
 	/** FE that crossed the output boundary during the previous tick. */
@@ -425,6 +448,7 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 		tag.putLong("Limit", limit);
 		tag.putBoolean("LimitEnabled", limitEnabled);
 		tag.putLong("Throughput", displayThroughput);
+		tag.putString("Label", label);
 	}
 
 	@Override
@@ -446,6 +470,10 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 		if (limit == 0L && !tag.contains("Limit")) limit = DEFAULT_LIMIT;
 		limitEnabled = tag.getBoolean("LimitEnabled");
 		displayThroughput = Math.max(0L, tag.getLong("Throughput"));
+		label = tag.getString("Label");
+		if (label.length() > MAX_LABEL_LENGTH) {
+			label = label.substring(0, MAX_LABEL_LENGTH);
+		}
 	}
 
 	@Override

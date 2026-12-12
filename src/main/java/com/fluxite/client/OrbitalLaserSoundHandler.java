@@ -14,41 +14,41 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
-/** Looping audio for the orbital laser, both loops plain vanilla sounds:
+/** Start/loop/end audio for the orbital laser. Each fired shot gets its own set:
  *  <ul>
- *   <li>{@code ambient.basalt_deltas.loop} runs from the moment the shot is actually fired until
- *       it is completely over. Deliberately NOT started by arming the target - the silence while
- *       aiming is what makes the confirm press feel like it did something. Kept deliberately
- *       quiet and low-pitched so it sits under the strike rather than competing with it.</li>
- *   <li>{@code entity.bee.loop} starts when the thick beam takes over from the three spin-in
- *       beams and runs until the beam disappears. This is the loud, present one - it is the
- *       impact, so it should be the sound that carries.</li>
+ *   <li>{@code orbital_laser_start} plays once when the beam's lifetime begins (portal shots wait
+ *       for the portal to finish opening).</li>
+ *   <li>{@code orbital_laser_loop} takes over when the 2.65 s start sample runs out and keeps
+ *       looping until the shot is gone. The hand-off is a tick count because a sound instance
+ *       cannot tell us when a non-looping sample finishes.</li>
+ *   <li>{@code orbital_laser_end} plays once at the position the beam died. A shot that is dropped
+ *       because the client changed dimension is stopped silently instead.</li>
  *  </ul>
  *
- *  <p><b>Both loops are clamped by the engine, which is what actually decides the mix.</b>
+ *  <p>The shipped loop sample is pre-crossfaded (60 ms of its tail folded into its head), so it
+ *  repeats without a click. The start sample's leading silence is trimmed and it fades out over
+ *  its last 25 ms so the hand-off does not snap the speaker.
+ *
+ *  <p>Volumes are clamped by the engine, which is what actually decides the mix.
  *  {@code SoundEngine.calculateVolume} clamps to {@code [0, 1]} and
  *  {@code SoundEngine.calculatePitch} clamps to {@code [0.5, 2.0]}, so any volume above 1 or any
- *  pitch below 0.5 is silently discarded - passing 4.0 volume or 0.4 pitch does nothing at all.
- *  The usable volume window is therefore 0..1 (below 1 genuinely ducks a loop) and the usable
- *  pitch window is 0.5..2.0.
- *
- *  <p>Both are positional at the block being acted on, so they move with the target rather than
- *  sticking to the player. A loop that needs to relocate (a different shot became the newest, or
- *  it ended) is stopped and restarted at the new position rather than teleported, since a sound
- *  instance's x/y/z are fixed at construction. */
+ *  pitch below 0.5 is silently discarded. All three are positional at the shot's target, so they
+ *  move with the beam rather than sticking to the player. */
 @EventBusSubscriber(modid = FluxiteMod.MODID, value = Dist.CLIENT)
 public final class OrbitalLaserSoundHandler {
 
-    private OrbitalLaserSoundHandler() {}
+    /** Length of orbital_laser_start.ogg after its leading silence is trimmed: 2.65 s = 53 ticks. */
+    private static final long START_TICKS = 53L;
 
-    /** The spin-in and strike hum. */
-    private static SoundInstance charge;
-    private static BlockPos chargePos;
-    /** The thick beam alone. */
-    private static SoundInstance strike;
-    private static BlockPos strikePos;
+    /** One audio set per live shot, so two beams do not steal each other's sound. */
+    private static final Map<OrbitalLaserClientState.Shot, BeamAudio> ACTIVE = new IdentityHashMap<>();
+
+    private OrbitalLaserSoundHandler() {}
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
@@ -58,93 +58,75 @@ public final class OrbitalLaserSoundHandler {
             return;
         }
         long gameTime = minecraft.level.getGameTime();
-
-        setCharge(chargePosition());
-        setStrike(strikePosition(gameTime));
-    }
-
-    /** Where the charge loop belongs: the block of the newest shot still on screen. Armed
-     *  targeting alone never counts - the loop starts on the fire. */
-    private static BlockPos chargePosition() {
         List<OrbitalLaserClientState.Shot> shots = OrbitalLaserClientState.shots();
-        return shots.isEmpty() ? null : shots.get(shots.size() - 1).pos;
-    }
 
-    /** Where the strike loop belongs: the newest shot that has actually reached phase two. */
-    private static BlockPos strikePosition(long gameTime) {
-        List<OrbitalLaserClientState.Shot> shots = OrbitalLaserClientState.shots();
-        for (int i = shots.size() - 1; i >= 0; i--) {
-            OrbitalLaserClientState.Shot shot = shots.get(i);
-            if (gameTime - shot.startTime >= OrbitalLaserRenderHandler.SPIN_TICKS) {
-                return shot.pos;
+        // A shot that vanished has finished its lifetime (or belongs to another dimension, in
+        // which case the tail would play in the wrong world and is skipped).
+        for (Iterator<Map.Entry<OrbitalLaserClientState.Shot, BeamAudio>> it = ACTIVE.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<OrbitalLaserClientState.Shot, BeamAudio> entry = it.next();
+            if (shots.contains(entry.getKey())) continue;
+            OrbitalLaserClientState.Shot shot = entry.getKey();
+            stop(entry.getValue());
+            it.remove();
+            if (shot.dimension.equals(minecraft.level.dimension())) {
+                play(ModSounds.ORBITAL_LASER_END.get().getLocation(), shot.pos, false);
             }
         }
-        return null;
-    }
 
-    private static void setCharge(BlockPos pos) {
-        if (pos == null) {
-            stopCharge();
-            return;
+        for (OrbitalLaserClientState.Shot shot : shots) {
+            long elapsed = gameTime - shot.startTime;
+            if (elapsed < 0) continue; // portal shot still waiting on the portal
+            BeamAudio audio = ACTIVE.computeIfAbsent(shot, s -> new BeamAudio());
+            if (audio.start == null && audio.loop == null) {
+                audio.start = play(ModSounds.ORBITAL_LASER_START.get().getLocation(), shot.pos, false);
+            }
+            if (audio.loop == null && elapsed >= START_TICKS) {
+                stop(audio.start);
+                audio.start = null;
+                audio.loop = play(ModSounds.ORBITAL_LASER_LOOP.get().getLocation(), shot.pos, true);
+            }
         }
-        // Restart on a move: the instance holds a fixed position and cannot be dragged.
-        if (charge != null && pos.equals(chargePos)) return;
-stopCharge();
-// These used to be the vanilla basalt-delta and bee loops. Both are variable-range
-        // events, and SoundEvent.getRange returns a fixed 16.0 for them while ignoring volume
-        // entirely, so both died past 16 blocks from the target no matter how they were played -
-        // and because the engine clamps playback volume to [0,1] and pitch to [0.5,2.0], the
-        // old 4.0/4.5 volumes were worth nothing and the bee's 0.4 pitch was silently raised to
-        // the 0.5 floor. They now use our own beam samples via ModSounds, where the range is a
-        // real fixed value rather than a 16-block ceiling.
-        charge = new Loop(ModSounds.ORBITAL_LASER_CHARGE.get().getLocation(), pos, 1.0F, 1.0F);
-        chargePos = pos;
-        Minecraft.getInstance().getSoundManager().play(charge);
     }
 
-    private static void setStrike(BlockPos pos) {
-        if (pos == null) {
-            stopStrike();
-            return;
-        }
-        if (strike != null && pos.equals(strikePos)) return;
-        stopStrike();
-        // The impact. Carries 64 blocks against the charge's 24, so the moment the thick beam
-        // lands is the loud, far-reaching one - the reverse of how the vanilla loops behaved.
-        strike = new Loop(ModSounds.ORBITAL_LASER_STRIKE.get().getLocation(), pos, 1.0F, 1.0F);
-        strikePos = pos;
-        Minecraft.getInstance().getSoundManager().play(strike);
+    private static SoundInstance play(ResourceLocation event, BlockPos pos, boolean looping) {
+        PinnedSound sound = new PinnedSound(event, pos, looping);
+        Minecraft.getInstance().getSoundManager().play(sound);
+        return sound;
     }
 
-    private static void stopCharge() {
-        if (charge != null) Minecraft.getInstance().getSoundManager().stop(charge);
-        charge = null;
-        chargePos = null;
+    private static void stop(SoundInstance sound) {
+        if (sound != null) Minecraft.getInstance().getSoundManager().stop(sound);
     }
 
-    private static void stopStrike() {
-        if (strike != null) Minecraft.getInstance().getSoundManager().stop(strike);
-        strike = null;
-        strikePos = null;
+    private static void stop(BeamAudio audio) {
+        stop(audio.start);
+        stop(audio.loop);
+        audio.start = null;
+        audio.loop = null;
     }
 
     private static void stopAll() {
-        stopCharge();
-        stopStrike();
+        for (BeamAudio audio : ACTIVE.values()) stop(audio);
+        ACTIVE.clear();
     }
 
-/** A positional looping sound pinned to a block's centre. */
-    private static final class Loop extends AbstractSoundInstance {
+    private static final class BeamAudio {
+        SoundInstance start;
+        SoundInstance loop;
+    }
 
-        Loop(ResourceLocation event, BlockPos pos, float volume, float pitch) {
+    /** A positional sound pinned to a block's centre. */
+    private static final class PinnedSound extends AbstractSoundInstance {
+
+        PinnedSound(ResourceLocation event, BlockPos pos, boolean looping) {
             super(event, SoundSource.BLOCKS, RandomSource.create());
-            this.looping = true;
+            this.looping = looping;
             this.attenuation = Attenuation.LINEAR;
             this.x = pos.getX() + 0.5;
             this.y = pos.getY() + 0.5;
             this.z = pos.getZ() + 0.5;
-            this.volume = volume;
-            this.pitch = pitch;
+            this.volume = 1.0F;
+            this.pitch = 1.0F;
         }
     }
 }

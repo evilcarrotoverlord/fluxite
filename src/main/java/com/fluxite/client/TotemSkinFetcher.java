@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Client-side skin supply for the Fluxite-totem effect. The reveal phase wears the bundled
  *  regen skin (map-ordered, instantly available); the victim's Mojang skin (pulled by UUID off-
@@ -53,8 +55,23 @@ public final class TotemSkinFetcher {
     /** Steps to a fully shown skin (256 / 12 rounded up). */
     public static final int REVEAL_STEPS = 22;
 
+    /** Skin downloads run on their own daemon threads. A half-open request to Mojang must never
+     *  be able to hold the JVM open once the game has been told to stop: the previous version
+     *  freed the client from a JVM shutdown hook, and {@link HttpClient#close()} waits for every
+     *  in-flight exchange - so quitting the game hung at "Stopping!" with nothing in the log.
+     *  There is deliberately no shutdown hook here any more, and nothing GL is touched at exit:
+     *  the process is already going away, so the textures do not need releasing. */
+    private static final ExecutorService DOWNLOAD_EXECUTOR =
+            Executors.newCachedThreadPool(runnable -> {
+                Thread thread = new Thread(runnable, "fluxite-totem-skin");
+                thread.setDaemon(true);
+                return thread;
+            });
+
     private static final HttpClient HTTP = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10)).build();
+            .connectTimeout(Duration.ofSeconds(10))
+            .executor(DOWNLOAD_EXECUTOR)
+            .build();
 
     private static final int MAX_CACHED_SKINS = 256;
 
@@ -64,13 +81,6 @@ public final class TotemSkinFetcher {
     private static final Map<UUID, NativeImage> IMAGES = new ConcurrentHashMap<>();
     private static final Map<UUID, DynamicTexture> TEXTURES = new ConcurrentHashMap<>();
     private static final Map<UUID, Boolean> SLIM_FLAGS = new ConcurrentHashMap<>();
-
-    static {
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            HTTP.close();
-            TEXTURES.values().forEach(DynamicTexture::close);
-        }));
-    }
 
     private static void evictIfNeeded() {
         if (ENTRIES.size() > MAX_CACHED_SKINS) {
@@ -99,7 +109,7 @@ public final class TotemSkinFetcher {
         ResourceLocation texId = ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID,
                 "totem/" + uuid.toString().replace("-", ""));
         ENTRIES.put(uuid, new SkinEntry(uuid, texId, slimFallback));
-        CompletableFuture.supplyAsync(() -> downloadSkin(uuid))
+        CompletableFuture.supplyAsync(() -> downloadSkin(uuid), DOWNLOAD_EXECUTOR)
                 .thenAccept(image -> {
                     if (image != null) IMAGES.put(uuid, image);
                 });

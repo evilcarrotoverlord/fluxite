@@ -7,11 +7,13 @@ import com.fluxite.menu.AdvancedModularMachineScreen;
 import com.fluxite.menu.FluxiteScreen;
 import com.fluxite.menu.FluxmeterMenu;
 import com.fluxite.network.FluxmeterLimitPacket;
+import com.fluxite.network.FluxmeterLabelPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
@@ -21,17 +23,24 @@ import org.lwjgl.glfw.GLFW;
 public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {
 
     private static final int TOGGLE_BUTTON_X = 150;
-    private static final int TOGGLE_BUTTON_Y = 18;
+    private static final int TOGGLE_BUTTON_Y = 46;
     private static final int TOGGLE_BUTTON_SIZE = 18;
 
+    private static final int LABEL_LABEL_X = 8;
+    private static final int LABEL_LABEL_Y = 28;
+    private static final int LABEL_BOX_X = 42;
+    private static final int LABEL_BOX_Y = 24;
+    private static final int LABEL_BOX_WIDTH = 126;
+    private static final int LABEL_BOX_HEIGHT = 16;
+
     private static final int LIMIT_LABEL_X = 8;
-    private static final int LIMIT_LABEL_Y = 52;
+    private static final int LIMIT_LABEL_Y = 87;
     private static final int LIMIT_BOX_X = 46;
-    private static final int LIMIT_BOX_Y = 47;
+    private static final int LIMIT_BOX_Y = 82;
     private static final int LIMIT_BOX_WIDTH = 78;
     private static final int LIMIT_BOX_HEIGHT = 16;
     private static final int LIMIT_TOGGLE_X = 130;
-    private static final int LIMIT_TOGGLE_Y = 47;
+    private static final int LIMIT_TOGGLE_Y = 82;
     private static final int LIMIT_TOGGLE_WIDTH = 38;
     private static final int LIMIT_TOGGLE_HEIGHT = 16;
 
@@ -44,15 +53,16 @@ public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {
 
     private boolean popupOpen = false;
     private EditBox limitBox;
+    private EditBox labelBox;
 
     public FluxmeterScreen(FluxmeterMenu menu, Inventory playerInv, Component title) {
         super(menu, playerInv, title);
         this.imageWidth = 176;
-        this.imageHeight = 166;
+        this.imageHeight = 204;
         this.titleLabelX = 8;
-        this.titleLabelY = 6;
+        this.titleLabelY = 9;
         this.inventoryLabelX = 8;
-        this.inventoryLabelY = imageHeight - 94;
+        this.inventoryLabelY = 104;
     }
 
     @Override
@@ -65,6 +75,12 @@ public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {
         limitBox.setValue(Long.toString(menu.blockEntity.getLimit()));
         limitBox.setFilter(text -> text.isEmpty() || text.matches("[0-9]*"));
         addRenderableWidget(limitBox);
+
+        labelBox = new EditBox(font, leftPos + LABEL_BOX_X, topPos + LABEL_BOX_Y,
+                LABEL_BOX_WIDTH, LABEL_BOX_HEIGHT, Component.translatable("fluxite.fluxmeter.label"));
+        labelBox.setMaxLength(FluxmeterBlockEntity.MAX_LABEL_LENGTH);
+        labelBox.setValue(menu.blockEntity.getLabel());
+        addRenderableWidget(labelBox);
     }
 
     @Override
@@ -74,6 +90,13 @@ public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {
             limitBox.setY(topPos + LIMIT_BOX_Y);
             if (!limitBox.isFocused()) {
                 limitBox.setValue(Long.toString(menu.blockEntity.getLimit()));
+            }
+        }
+        if (labelBox != null) {
+            labelBox.setX(leftPos + LABEL_BOX_X);
+            labelBox.setY(topPos + LABEL_BOX_Y);
+            if (!labelBox.isFocused()) {
+                labelBox.setValue(menu.blockEntity.getLabel());
             }
         }
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -110,6 +133,11 @@ public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {
                 topPos + LIMIT_BOX_Y, LIMIT_BOX_WIDTH, LIMIT_BOX_HEIGHT)) {
             commitLimit();
         }
+        if (labelBox != null && labelBox.isFocused()
+                && !AdvancedModularMachineScreen.inRect(mouseX, mouseY, leftPos + LABEL_BOX_X,
+                topPos + LABEL_BOX_Y, LABEL_BOX_WIDTH, LABEL_BOX_HEIGHT)) {
+            commitLabel();
+        }
         if (button == 0 && !popupOpen && AdvancedModularMachineScreen.inTitleBar(mouseX, mouseY, leftPos, topPos, imageWidth)) {
             beginTitleBarDrag(mouseX, mouseY);
             return true;
@@ -119,16 +147,22 @@ public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (limitBox != null && limitBox.isFocused()
-                && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+        boolean enter = keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER;
+        if (enter && limitBox != null && limitBox.isFocused()) {
             commitLimit();
             limitBox.setFocused(false);
             setFocused(null);
             return true;
         }
-        if (limitBox != null && limitBox.isFocused()
-                && (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_TAB)) {
-            commitLimit();
+        if (enter && labelBox != null && labelBox.isFocused()) {
+            commitLabel();
+            labelBox.setFocused(false);
+            setFocused(null);
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_TAB) {
+            if (limitBox != null && limitBox.isFocused()) commitLimit();
+            if (labelBox != null && labelBox.isFocused()) commitLabel();
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
@@ -136,6 +170,7 @@ public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {
     @Override
     public void onClose() {
         commitLimit();
+        commitLabel();
         super.onClose();
     }
 
@@ -152,6 +187,15 @@ public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {
         }
         if (value != menu.blockEntity.getLimit()) {
             PacketDistributor.sendToServer(new FluxmeterLimitPacket(menu.pos(), value));
+        }
+    }
+
+    /** Sends the caption if it changed; the block entity trims and length-caps it. */
+    private void commitLabel() {
+        if (labelBox == null) return;
+        String text = labelBox.getValue().strip();
+        if (!text.equals(menu.blockEntity.getLabel())) {
+            PacketDistributor.sendToServer(new FluxmeterLabelPacket(menu.pos(), text));
         }
     }
 
@@ -230,20 +274,27 @@ public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {
         AdvancedModularMachineScreen.drawNineSlice(graphics, x, y, imageWidth, imageHeight);
         AdvancedModularMachineScreen.drawTitleBar(graphics, x, y, imageWidth);
 
+        // The meter's own menu has only the player inventory; draw the backing cells so the
+        // slots are visible (they were invisible but still clickable).
+        for (Slot slot : menu.slots) {
+            AdvancedModularMachineScreen.drawSlot(graphics, x + slot.x - 1, y + slot.y - 1);
+        }
+
         renderThroughput(graphics, x, y);
         renderToggleButton(graphics, x, y, mouseX, mouseY);
         renderLimitToggle(graphics, x, y, mouseX, mouseY);
 
         graphics.drawString(font, Component.translatable("fluxite.fluxmeter.limit"), x + LIMIT_LABEL_X, y + LIMIT_LABEL_Y, 0xAAAAAA, false);
+        graphics.drawString(font, Component.translatable("fluxite.fluxmeter.label"), x + LABEL_LABEL_X, y + LABEL_LABEL_Y, 0xAAAAAA, false);
     }
 
     private void renderThroughput(GuiGraphics graphics, int x, int y) {
         long throughput = menu.blockEntity.getThroughput();
         String[] lines = FluxmeterBlockEntity.throughputLines(throughput);
         String value = FeFormat.format(throughput) + " RF/t";
-        graphics.drawString(font, Component.translatable("fluxite.fluxmeter.throughput"), x + 8, y + 20, 0xAAAAAA, false);
-        graphics.drawString(font, value, x + 8, y + 31, 0x66E0FF, true);
-        graphics.drawString(font, lines[0] + " " + lines[1], x + 8, y + 42, 0x888888, false);
+        graphics.drawString(font, Component.translatable("fluxite.fluxmeter.throughput"), x + 8, y + 46, 0xAAAAAA, false);
+        graphics.drawString(font, value, x + 8, y + 57, 0x66E0FF, true);
+        graphics.drawString(font, lines[0] + " " + lines[1], x + 8, y + 68, 0x888888, false);
     }
 
     private void renderToggleButton(GuiGraphics graphics, int x, int y, int mouseX, int mouseY) {
@@ -284,6 +335,10 @@ public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {
         if (AdvancedModularMachineScreen.inRect(mouseX, mouseY,
                 leftPos + LIMIT_TOGGLE_X, topPos + LIMIT_TOGGLE_Y, LIMIT_TOGGLE_WIDTH, LIMIT_TOGGLE_HEIGHT)) {
             graphics.renderTooltip(font, Component.translatable("fluxite.fluxmeter.limit.tooltip"), mouseX, mouseY);
+        }
+        if (AdvancedModularMachineScreen.inRect(mouseX, mouseY,
+                leftPos + LABEL_BOX_X, topPos + LABEL_BOX_Y, LABEL_BOX_WIDTH, LABEL_BOX_HEIGHT)) {
+            graphics.renderTooltip(font, Component.translatable("fluxite.fluxmeter.label.tooltip"), mouseX, mouseY);
         }
     }
 }

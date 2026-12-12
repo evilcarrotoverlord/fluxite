@@ -7,6 +7,7 @@ import com.fluxite.client.renderer.OreAssemblerBlockEntityRenderer;
 import com.fluxite.client.renderer.FluxiteBatteryBlockEntityRenderer;
 import com.fluxite.client.renderer.FluxiteCableBlockEntityRenderer;
 import com.fluxite.client.renderer.FluxiteLampBlockEntityRenderer;
+import com.fluxite.client.renderer.FluxiteOreBlockEntityRenderer;
 import com.fluxite.menu.AdvancedModularMachineScreen;
 import com.fluxite.menu.GeneratorScreen;
 import com.fluxite.client.renderer.BaseCapacitorBlockEntityRenderer;
@@ -89,12 +90,14 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.GENERATOR.get(), context -> new GeoBlockRenderer<>(new GeneratorModel()));
         // Cable: static geo model + emissive red/blue collar tint by face mode.
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_CABLE.get(), FluxiteCableBlockEntityRenderer::new);
-        // Battery: static geo model + emissive face plates + UV-shifting charge bar.
+        // Battery: static modular frame + emissive charge bar with a rebuilt fill strip.
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_BATTERY.get(), FluxiteBatteryBlockEntityRenderer::new);
         // Lamp: static geo model; the 14x14x14 cube re-drawn emissive full-bright.
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_LAMP_BE.get(), FluxiteLampBlockEntityRenderer::new);
         // Fluxmeter: static geo model + two-line throughput text on the north monitor face.
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXMETER_BE.get(), FluxmeterBlockEntityRenderer::new);
+        // Ores: static stone-shell model + a full-bright redraw of the inner ore cube.
+        event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_ORE_BE.get(), FluxiteOreBlockEntityRenderer::new);
 
         // Infusion Bridge (reactor refueling) - only touches its classes with DE installed.
         if (net.neoforged.fml.ModList.get().isLoaded("draconicevolution")) {

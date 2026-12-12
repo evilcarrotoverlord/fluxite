@@ -103,21 +103,12 @@ public class ServerPayloadHandler {
 
             Ability.AbilityContext abilityContext = module.get().context();
             int powerUpgrades = abilityContext.powerItemCount();
-            // Two separate draws. The core pays a FLAT cost however many power upgrades are
-            // slotted - consumeEnergy is used directly rather than context.tryActivate so the
-            // slot's power-cost multiplier cannot inflate it. The advanced module's flat cost
-            // jumps to 102 MFE for a portal shot, because the portal is what that surcharge buys.
-            long coreCost = portalShot
-                    ? OrbitalLaserAbility.CORE_COST + AdvancedDysonModuleItem.PORTAL_EXTRA_CORE_COST
-                    : OrbitalLaserAbility.CORE_COST;
-            if (abilityContext.energy().getEnergyStoredLong() < coreCost) {
-                fail(player, OrbitalLaserFailure.NOT_ENOUGH_ENERGY);
-                return;
-            }
-            // The network pays the scaled one: 8 MFE x 1.23 per power upgrade.
-            long cost = OrbitalLaserAbility.laserCost(powerUpgrades);
+            // One draw, out of the laser-pixel focus bank: 8 MFE x 1.23 per power upgrade, plus
+            // the portal surcharge when the sun cannot be used. The Fluxite Core pays nothing.
+            long cost = OrbitalLaserAbility.laserCost(powerUpgrades)
+                    + (portalShot ? AdvancedDysonModuleItem.PORTAL_EXTRA_FOCUS_COST : 0L);
 
-// The module needs a completed focus to draw from at all, a max laser energy pool big
+            // The module needs a completed focus to draw from at all, a max laser energy pool big
             // enough for what this many upgrades has scaled the shot to, and the focus itself
             // banked with enough charge to pay it.
             DysonSphereSavedData data = DysonSphereSavedData.get(level);
@@ -156,8 +147,7 @@ public class ServerPayloadHandler {
                 fail(player, OrbitalLaserFailure.NOT_ENOUGH_ENERGY);
                 return;
             }
-            // Both draws confirmed; now actually take them. Core first, then the focuses.
-            abilityContext.energy().consumeEnergy(coreCost);
+            // Focus draw confirmed; take it and start the cooldown.
             data.drawFocus(player.getUUID(), cost);
             data.markLaserFired(player.getUUID(), now);
             data.setDirty();
@@ -167,7 +157,7 @@ public class ServerPayloadHandler {
             // client-only and has no place here).
             int color = network.color;
 
-// Destruction needs BOTH the module's own stored mode AND the server's permission; otherwise
+            // Destruction needs BOTH the module's own stored mode AND the server's permission; otherwise
             // the beam only damages entities. Both halves are read server-side: the module flag off
             // the real held core, never from the client. Trusting a client-sent flag drifted - the
             // button paints optimistically on click, so the client could read "damage only" while
@@ -521,6 +511,19 @@ railgun.mode = railgun.mode.next();
             if (!(be instanceof FluxmeterBlockEntity meter)) return;
             if (payload.pos().distSqr(player.blockPosition()) > 64) return;
             meter.setLimitValue(payload.limit());
+        });
+    }
+
+    /** Sets the fluxmeter's monitor caption. Like the limit, the block entity sanitises the text
+     *  and caps its length, so a hostile packet can only choose a bounded label. */
+    public static void handleFluxmeterLabel(FluxmeterLabelPacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            ServerLevel level = player.serverLevel();
+            BlockEntity be = level.getBlockEntity(payload.pos());
+            if (!(be instanceof FluxmeterBlockEntity meter)) return;
+            if (payload.pos().distSqr(player.blockPosition()) > 64) return;
+            meter.setLabel(payload.label());
         });
     }
 

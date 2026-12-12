@@ -16,10 +16,14 @@ import com.fluxite.item.StorageUpgradeItem;
 import com.fluxite.item.SolarSailItem;
 import com.fluxite.registry.ModBlocks;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.EnumMap;
+import java.util.Map;
 
 public final class ModItems {
 
@@ -83,10 +87,12 @@ public final class ModItems {
     public static final DeferredHolder<Item, Item> FLUXITE_SHARD =
             ITEMS.register("fluxite_shard", () -> new Item(new Item.Properties()));
 
-    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> FLUXITE_ORE =
-            ITEMS.registerSimpleBlockItem("fluxite_ore", ModBlocks.FLUXITE_ORE);
-    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> DEEPSLATE_FLUXITE_ORE =
-            ITEMS.registerSimpleBlockItem("deepslate_fluxite_ore", ModBlocks.DEEPSLATE_FLUXITE_ORE);
+    public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> FLUXITE_ORE =
+            ITEMS.register("fluxite_ore", () -> new FluxiteGeoBlockItem(ModBlocks.FLUXITE_ORE.get(),
+                    new Item.Properties(), geo("fluxite_ore.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxite_ore")));
+    public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> DEEPSLATE_FLUXITE_ORE =
+            ITEMS.register("deepslate_fluxite_ore", () -> new FluxiteGeoBlockItem(ModBlocks.DEEPSLATE_FLUXITE_ORE.get(),
+                    new Item.Properties(), geo("fluxite_ore.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxite_ore")));
     public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> FLUXITE_BLOCK =
             ITEMS.registerSimpleBlockItem("fluxite_block", ModBlocks.FLUXITE_BLOCK);
     public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> FLUXITE_PLATE_BLOCK =
@@ -148,9 +154,8 @@ public final class ModItems {
      *
      *  <p>Behaves exactly like the basic module whenever the real sun is usable. When it is not -
      *  wrong dimension, below the horizon, or no line of sight - the module punches a portal into
-     *  the sky instead of firing from the sun, and the core draw jumps from
-     *  {@link com.fluxite.ability.OrbitalLaserAbility#CORE_COST} to
-     *  {@link AdvancedDysonModuleItem#PORTAL_EXTRA_CORE_COST} on top of it. */
+     *  the sky instead of firing from the sun, adding
+     *  {@link AdvancedDysonModuleItem#PORTAL_EXTRA_FOCUS_COST} to the shot's laser-focus draw. */
     public static final DeferredHolder<Item, Item> ADVANCED_DYSON_LASER_CONTROL_MODULE =
             ITEMS.register("advanced_dyson_lasercontrolmodule",
                     () -> new AdvancedDysonModuleItem(new Item.Properties()));
@@ -183,9 +188,37 @@ public final class ModItems {
             ITEMS.register("transformer", () -> new FluxiteGeoBlockItem(ModBlocks.TRANSFORMER.get(),
                     new Item.Properties(), geo("transformer.geo.json"), blockTexture("fluxiteblock"), itemAnimation("transformer")));
 
+    public static final Map<DyeColor, net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem>> LAMP_ITEMS =
+            new EnumMap<>(DyeColor.class);
+
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> FLUXITE_LAMP_ITEM =
-            ITEMS.register("fluxite_lamp", () -> new FluxiteGeoBlockItem(ModBlocks.FLUXITE_LAMP.get(),
-                    new Item.Properties(), geo("fluxite_lamp.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxite_lamp")));
+            registerLampItem(DyeColor.CYAN);
+
+    static {
+        for (DyeColor color : DyeColor.values()) {
+            if (color != DyeColor.CYAN) {
+                registerLampItem(color);
+            }
+        }
+    }
+
+    private static net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> registerLampItem(DyeColor color) {
+        String name = color == DyeColor.CYAN ? "fluxite_lamp" : color.getName() + "_fluxite_lamp";
+        net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> item =
+                ITEMS.register(name, () -> new FluxiteGeoBlockItem(ModBlocks.lamp(color).get(),
+                        new Item.Properties(), geo("fluxite_lamp.geo.json"), blockTexture("fluxite_lamp"),
+                        itemAnimation("fluxite_lamp")));
+        LAMP_ITEMS.put(color, item);
+        return item;
+    }
+
+    public static net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> lampItem(DyeColor color) {
+        net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> item = LAMP_ITEMS.get(color);
+        if (item == null) {
+            throw new IllegalStateException("No fluxite lamp item registered for " + color);
+        }
+        return item;
+    }
 
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> HEATER_ITEM =
             ITEMS.register("heater", () -> new FluxiteGeoBlockItem(ModBlocks.HEATER.get(),

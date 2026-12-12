@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "fluxite:white_fluxite_lamp",
+    "fluxite:orange_fluxite_lamp",
+    "fluxite:magenta_fluxite_lamp",
+    "fluxite:fluxite_lamp",
+    "fluxite:yellow_fluxite_lamp",
+    "fluxite:lime_fluxite_lamp",
+    "fluxite:pink_fluxite_lamp",
+    "fluxite:gray_fluxite_lamp",
+    "fluxite:light_gray_fluxite_lamp",
+    "fluxite:light_blue_fluxite_lamp",
+    "fluxite:purple_fluxite_lamp",
+    "fluxite:blue_fluxite_lamp",
+    "fluxite:brown_fluxite_lamp",
+    "fluxite:green_fluxite_lamp",
+    "fluxite:red_fluxite_lamp",
+    "fluxite:black_fluxite_lamp"
+  ]
+}

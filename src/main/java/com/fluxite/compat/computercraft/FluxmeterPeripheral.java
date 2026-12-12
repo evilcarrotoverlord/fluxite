@@ -67,6 +67,18 @@ public class FluxmeterPeripheral implements IPeripheral {
 		meter.setLimitValue((long) Math.max(0.0, Math.min(FluxmeterBlockEntity.MAX_LIMIT, limit)));
 	}
 
+	/** Custom monitor caption under the readout; empty when unset. */
+	@LuaFunction(mainThread = true)
+	public final String getLabel() {
+		return meter.getLabel();
+	}
+
+	/** Sets the monitor caption, trimmed and capped at the monitor's limit. */
+	@LuaFunction(mainThread = true)
+	public final void setLabel(String label) {
+		meter.setLabel(label);
+	}
+
 	@LuaFunction(mainThread = true)
 	public final void setLimitEnabled(boolean enabled) {
 		meter.setLimitEnabled(enabled);

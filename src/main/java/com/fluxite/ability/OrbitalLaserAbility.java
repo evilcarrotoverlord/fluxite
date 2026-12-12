@@ -171,17 +171,7 @@ public class OrbitalLaserAbility implements Ability {
                 : Math.min(configured, worldDepth);
     }
 
-    /** The FE the CONTROL MODULE spends from the FLUXITE CORE per shot. Flat, always.
-     *
-     *  <p>The power upgrades slotted in the core do NOT raise this. They raise the network cost
-     *  ({@link #laserCost(int)}) and the beam's width and hold - nothing else. The core's own
-     *  power draw is a fixed overhead for pulling the trigger.
-     *
-     *  <p>This is drawn from the core's own energy storage; the scaled cost comes out of the
-     *  orbital network instead. A shot needs both to be affordable. */
-    public static final long CORE_COST = 2_000_000L;
-
-    /** Every power upgrade in the module's row multiplies the NETWORK cost by 1.23: 8, 9.84,
+    /** Every power upgrade in the module's row multiplies the shot cost by 1.23: 8, 9.84,
      *  14.886936 ... MFE, and on up through the module's full 64-stack.
      *
      *  <p>The earlier versions were wrong in two separate ways that only showed up once a real
@@ -227,7 +217,7 @@ public class OrbitalLaserAbility implements Ability {
      *
      *  <p>The basic module simply refuses when this is false ({@code OrbitalFailure.SUN_TOO_LOW}).
      *  {@link com.fluxite.item.AdvancedDysonModuleItem} does not: it pays
-     *  {@link com.fluxite.item.AdvancedDysonModuleItem#PORTAL_EXTRA_CORE_COST} to open a sky
+     *  {@link com.fluxite.item.AdvancedDysonModuleItem#PORTAL_EXTRA_FOCUS_COST} to open a sky
      *  portal instead, which is why this is asked as a question rather than being folded into
      *  {@link #isFiringWindow}. */
     public static boolean sunAvailable(net.minecraft.world.level.Level level) {
@@ -265,11 +255,13 @@ public class OrbitalLaserAbility implements Ability {
         return Optional.empty();
     }
 
-    /** NETWORK FE for one shot given the number of power upgrades slotted in the module: 8 MFE at
+    /** FE for one shot given the number of power upgrades slotted in the module: 8 MFE at
      *  zero upgrades, then x1.23 each, across the module's whole 64 stack. Rounded up to a whole
-     *  FE so a fractional result can never read as a shot the network cannot quite afford.
+     *  FE so a fractional result can never read as a shot the focuses cannot quite afford.
      *
-     *  <p>This is also what the RAILGUN pays to install a laser module into a pixel. */
+     *  <p>The shot itself is drawn from the completed laser-pixel focuses (see
+     *  {@link com.fluxite.data.DysonSphereSavedData#drawFocus}), never from the Fluxite Core. The same figure is
+     *  what the RAILGUN pays from the network to install a laser module into a pixel. */
     public static long laserCost(int powerItemCount) {
         int level = Math.max(0, powerItemCount);
         double raw = BASE_COST * Math.pow(COST_PER_UPGRADE, level);
@@ -280,11 +272,10 @@ public class OrbitalLaserAbility implements Ability {
     @Override
     public void tick(Player player, AbilityContext context) {}
 
-    /** The core's own draw. Flat - deliberately not routed through the slot's power-cost
-     *  multiplier, which would make the core's cost climb with every power upgrade slotted. */
+    /** No Fluxite Core draw: the shot is paid entirely out of the laser-pixel focus bank. */
     @Override
     public long baseActivationCost() {
-        return CORE_COST;
+        return 0L;
     }
 
     @Override

@@ -8,8 +8,8 @@ import java.util.Map;
 
 /** The transformer's model (geo/transformer.geo.json). The renderer flips the block 180 degrees
  *  and then applies GeckoLib's per-facing yaw, so the model's +Z end (the connection plate) always
- *  lands against the capacitor. Uses translucent rendering so the semi-transparent glass texels in
- *  fluxiteblock.png actually show through.
+ *  lands against the capacitor. The body renders cutout; only the dedicated "glass" bone is
+ *  redrawn translucent so the semi-transparent glazing in fluxiteblock.png shows through.
  *
  *  The "energy" bone is the connector rod on the model-north (-Z) face. Its authored position is
  *  the rest state; when a cable or power-accepting device sits in front of the rod it slides 6px
@@ -25,7 +25,7 @@ public class TransformerModel extends FluxiteBlockGeoModel<TransformerBlockEntit
     private final Map<Long, Double> lastTimes = new HashMap<>();
 
     public TransformerModel() {
-        super("transformer", "geo/transformer.geo.json", TRANSLUCENT);
+        super("transformer", "geo/transformer.geo.json", CUTOUT);
     }
 
     @Override

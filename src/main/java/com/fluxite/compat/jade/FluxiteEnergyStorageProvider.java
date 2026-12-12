@@ -40,7 +40,7 @@ public class FluxiteEnergyStorageProvider implements IServerExtensionProvider<Co
     public List<ViewGroup<CompoundTag>> getGroups(Accessor<?> accessor) {
         if (!(accessor instanceof BlockAccessor block)) return List.of();
         if (block.getBlockEntity() instanceof FluxiteBatteryBlockEntity battery) {
-            // A battery's Jade readout is the whole NEUTRAL-chained cluster, not just itself.
+            // A battery's Jade readout is the whole connected multiblock, not just itself.
             long[] stats = battery.getClusterEnergyStats();
             if (stats[1] <= 0) return List.of();
             return List.of(new ViewGroup<>(List.of(EnergyView.of(stats[0], stats[1]))));

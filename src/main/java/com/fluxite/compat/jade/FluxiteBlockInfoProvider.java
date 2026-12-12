@@ -51,7 +51,7 @@ public class FluxiteBlockInfoProvider implements IBlockComponentProvider {
 /** {@code {stored, capacity}}, or null if this block has nothing to show. */
     private static long[] energyOf(BlockAccessor accessor) {
         if (accessor.getBlockEntity() instanceof FluxiteBatteryBlockEntity battery) {
-            // A battery's readout is the whole NEUTRAL-chained cluster, matching the GUI.
+            // A battery's readout is the whole connected multiblock, matching the GUI.
             return battery.getClusterEnergyStats();
         }
         if (accessor.getBlockEntity() instanceof IEnergyStorageLong storage) {

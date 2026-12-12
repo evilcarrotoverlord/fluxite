@@ -140,6 +140,11 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
         BlockEntitySync.syncToClients(this);
     }
 
+    /** Drops the per-tick hitbox cache so a neighbour change shows up before the next tick. */
+    public void invalidateShape() {
+        cachedShapeTick = -1L;
+    }
+
     /** Hub plus the arms that currently have a connectable neighbour AND aren't cut (a NONE face
      *  hides its whole segment, so that arm is excluded from both the hitbox and collision). Rebuilt
      *  lazily on each new game tick (or immediately after a face change) so neighbour changes show

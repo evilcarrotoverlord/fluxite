@@ -29,7 +29,10 @@
 - **Localized Edits:** Modify only the target method/block; never rewrite entire files unnecessarily.
 - **Comments:** Rely on self-documenting code. Strip verbose or conversational AI comments when editing files; keep brief single-line comments only for non-obvious hacks or critical edge cases.
 
-## 6. Build, Versioning & Git
-- **Versioning:** Current version is tracked in `src/main/resources/META-INF/neoforge.mods.toml` (`version = "0.42.X"`). Increment the patch number by 1 (e.g., `0.42.0` -> `0.42.1`) on every round of user-requested edits.
+## 6. Build, Versioning, Changelog & Git
+- **Versioning:** Tracked in `src/main/resources/META-INF/neoforge.mods.toml`. Every commit/upload to `https://github.com/evilcarrotoverlord/fluxite.git` bumps the version by `+0.0.30` (base-100 patch rollover: e.g., `0.0.99` -> `0.1.29`, or `0.42.0` -> `0.42.30` / `0.42.99` -> `0.43.29`). Do not bump repeatedly across uncommitted local edit rounds; keep all unreleased changes grouped under a single pending bumped version until pushed to GitHub.
+- **Changelog:** Track changes in `CHANGELOG.md` at the project root:
+  - While changes are unpushed to `https://github.com/evilcarrotoverlord/fluxite.git`, group all edits under one single pending version header (e.g., `## [0.42.30] - Unreleased`) and append bullet points as work progresses.
+  - Once committed/uploaded to `https://github.com/evilcarrotoverlord/fluxite.git`, condense and replace that section's detailed working notes with a short, user-oriented summary of the release (and finalize the header with the release date).
 - **Build & Artifact:** Run `./gradlew build` to verify compilation. Copy the built JAR to the project root as `fluxite-1.0.0.jar` (keep the testing filename unchanged).
 - **Git:** **NEVER** run `git commit` automatically; leave all commits to the user.

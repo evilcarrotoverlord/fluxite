@@ -17,18 +17,17 @@ import java.util.List;
  *  {@code SUN_TOO_LOW}. This one buys its way out of that. When the sun is unusable (wrong
  *  dimension, below the horizon, or something solid in the way) it opens a portal into the sky
  *  above the target instead and fires straight down from there. That costs
- *  {@link #PORTAL_EXTRA_CORE_COST} FE more out of the Fluxite Core than an ordinary pull of the
- *  trigger, so the flat core draw goes from {@link com.fluxite.ability.OrbitalLaserAbility#CORE_COST}
- *  to {@link #portalCoreCost()}. The laser energy drawn from the orbital network is unaffected -
- *  the portal replaces the sun, it does not make the shot cheaper.
+ *  {@link #PORTAL_EXTRA_FOCUS_COST} FE more out of the laser-pixel focus bank than an ordinary
+ *  pull of the trigger. The base shot cost is unaffected - the portal replaces the sun, it does
+ *  not make the shot cheaper.
  *
  *  <p>Same stack-cap constructor as the basic module, and for the same reason: the core sizes a
  *  module's upgrade row off its max stack size. */
 public class AdvancedDysonModuleItem extends AbilityModuleItem {
 
-    /** Extra FE the core pays to conjure a sky portal instead of firing from a missing sun -
-     *  100 MFE, on top of the module's normal {@code CORE_COST}, making 102 MFE for the shot. */
-    public static final long PORTAL_EXTRA_CORE_COST = 100_000_000L;
+    /** Extra FE the laser focuses pay to conjure a sky portal instead of firing from a missing
+     *  sun - 100 MFE on top of the module's normal focus cost. */
+    public static final long PORTAL_EXTRA_FOCUS_COST = 100_000_000L;
 
     /** One stack - identical budget to the basic module, see DysonLaserControlModuleItem. */
     private static final int EXPANSION_STACK_CAP = 64;
@@ -49,6 +48,6 @@ public class AdvancedDysonModuleItem extends AbilityModuleItem {
         tooltip.add(Component.translatable("fluxite.tooltip.orbital_laser_hint"));
         tooltip.add(Component.translatable("fluxite.tooltip.advanced_dyson_portal"));
         tooltip.add(Component.translatable("fluxite.tooltip.advanced_dyson_portal_cost",
-                com.fluxite.energy.FeFormat.format(PORTAL_EXTRA_CORE_COST)));
+                com.fluxite.energy.FeFormat.format(PORTAL_EXTRA_FOCUS_COST)));
     }
 }

@@ -89,6 +89,16 @@ public final class SidePopup {
                               Predicate<Role> enabled, ToIntFunction<Role> cellColor,
                               Function<Role, String> modeName,
                               double mouseX, double mouseY) {
+        render(graphics, font, leftPos, topPos, facing, level, pos, enabled, cellColor, modeName,
+                SidePopup::roleName, mouseX, mouseY);
+    }
+
+    /** Same as above, but lets a static model label cells by absolute compass direction. */
+    public static void render(GuiGraphics graphics, Font font, int leftPos, int topPos,
+                              Direction facing, Level level, BlockPos pos,
+                              Predicate<Role> enabled, ToIntFunction<Role> cellColor,
+                              Function<Role, String> modeName, Function<Role, String> sideName,
+                              double mouseX, double mouseY) {
         int bx = leftPos + GRID_X - PADDING;
         int by = topPos + GRID_Y - PADDING;
         graphics.fill(bx - 1, by - 1, bx + SIZE + 1, by + SIZE + 1, 0xFF000000);
@@ -112,7 +122,7 @@ public final class SidePopup {
 
         Role hovered = roleAt(leftPos, topPos, mouseX, mouseY);
         if (hovered != null && enabled.test(hovered)) {
-            String side = roleName(hovered);
+            String side = sideName.apply(hovered);
             String mode = modeName.apply(hovered);
             String neighbor = neighborName(level, pos, hovered, facing);
             graphics.renderTooltip(font, List.of(
@@ -131,6 +141,18 @@ public final class SidePopup {
             case LEFT -> "Left";
             case RIGHT -> "Right";
             case BLANK -> "";
+        };
+    }
+
+    /** Absolute compass label for a resolved world direction (static models have no front). */
+    public static String directionName(Direction direction) {
+        return switch (direction) {
+            case UP -> "Up";
+            case DOWN -> "Down";
+            case NORTH -> "North";
+            case SOUTH -> "South";
+            case EAST -> "East";
+            case WEST -> "West";
         };
     }
 

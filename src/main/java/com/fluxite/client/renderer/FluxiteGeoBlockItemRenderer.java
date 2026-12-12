@@ -51,6 +51,10 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
 
     private static final java.util.Set<String> STATE_BONES = java.util.Set.of(
             "single", "corner 1", "corner 2", "straight 1", "straight 2", "center", "face");
+    private static final java.util.Set<String> LAMP_TINTED_BONES =
+            java.util.Set.of("base", "north", "east", "south", "west");
+    private static final java.util.Set<String> LAMP_ITEM_HIDDEN_BONES =
+            java.util.Set.of("2", "2config1", "2config2", "north", "east", "south", "west");
 
     private final FluxiteGeoBlockItem item;
     private float[] bounds;
@@ -113,11 +117,38 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
                                   RenderType renderType, MultiBufferSource bufferSource,
                                   com.mojang.blaze3d.vertex.VertexConsumer buffer, boolean isReRender,
                                   float partialTick, int packedLight, int packedOverlay, int renderColor) {
-        if (STATE_BONES.contains(bone.getName()) && !bone.getName().equals("single")) {
+        if (isHiddenForItem(bone)) {
             return;
+        }
+        if (this.item.getBlock() instanceof com.fluxite.block.FluxiteOreBlock) {
+            switch (bone.getName()) {
+                case "stone" -> {
+                    RenderType shell = OreRenderTypes.shell(this.item.getBlock());
+                    super.renderRecursively(poseStack, animatable, bone, shell, bufferSource,
+                            bufferSource.getBuffer(shell), isReRender, partialTick, packedLight, packedOverlay, renderColor);
+                    return;
+                }
+                case "ore" -> {
+                    super.renderRecursively(poseStack, animatable, bone, OreRenderTypes.ORE, bufferSource,
+                            bufferSource.getBuffer(OreRenderTypes.ORE), isReRender, partialTick, RenderSupport.FULL_BRIGHT,
+                            packedOverlay, renderColor);
+                    return;
+                }
+            }
+        }
+        if (this.item.getBlock() instanceof com.fluxite.block.FluxiteLampBlock lamp
+                && LAMP_TINTED_BONES.contains(bone.getName())) {
+            renderColor = 0xFF000000 | lamp.getDyeColor().getTextureDiffuseColor();
         }
         super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer,
                 isReRender, partialTick, packedLight, packedOverlay, renderColor);
+    }
+
+    private boolean isHiddenForItem(GeoBone bone) {
+        if (this.item.getBlock() instanceof com.fluxite.block.FluxiteLampBlock) {
+            return LAMP_ITEM_HIDDEN_BONES.contains(bone.getName());
+        }
+        return STATE_BONES.contains(bone.getName()) && !bone.getName().equals("single");
     }
 
     /** min/max of the model's rendered geometry in model space (block units), computed once from the
@@ -149,7 +180,7 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
                 Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
         PoseStack scratch = new PoseStack();
         for (GeoBone bone : model.topLevelBones()) {
-            if (STATE_BONES.contains(bone.getName()) && !bone.getName().equals("single")) continue;
+            if (isHiddenForItem(bone)) continue;
             this.walkBone(scratch, bone, acc);
         }
         if (acc[0] == Double.POSITIVE_INFINITY) {

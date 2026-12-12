@@ -19,12 +19,15 @@ import software.bernie.geckolib.renderer.GeoBlockRenderer;
  *  to the direction toward the capacitor, so this renderer adds a fixed 180 degree flip that
  *  corrects the authored model: the model-south (+Z) connection plate then always presses
  *  against the capacitor.
- *  The "radiator" bone is redrawn emissive (white, alpha = clientGlow). The glow ramps up
- *  2%/s while power is flowing through the block (lastExported > 0) and drains at the same
- *  rate when it stops, via the shared GlowRamp helper.
+ *  The body renders cutout; the "glass" bone is redrawn translucent so its glazing texture
+ *  actually shows through. The "radiator" bone is redrawn emissive (white, alpha = clientGlow).
+ *  The glow ramps up 2%/s while power is flowing through the block (lastExported > 0) and drains
+ *  at the same rate when it stops, via the shared GlowRamp helper.
  *  The "energy" connector rod is aimed and hidden entirely by TransformerModel (which owns the
  *  eased link state), so no pose math is needed here. */
 public class TransformerBlockEntityRenderer extends GeoBlockRenderer<TransformerBlockEntity> {
+
+    private static final RenderType GLASS = RenderType.entityTranslucent(RenderSupport.ATLAS);
 
     public TransformerBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
         super(new TransformerModel());
@@ -49,9 +52,16 @@ public class TransformerBlockEntityRenderer extends GeoBlockRenderer<Transformer
     public void renderRecursively(PoseStack poseStack, TransformerBlockEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   boolean isReRender, float partialTick, int packedLight, int packedOverlay, int renderColor) {
-        // Draw the base pass exactly like the capacitor: the model's own translucent render type
-        // for every bone, then layer the radiator glow on top. The previous "solid radiator base"
-        // pass depth-wrote the fins, and the translucent glow's depth test fought that write at
+        // The model body is cutout; only the glass pane keeps its alpha.
+        if (bone.getName().equals("glass")) {
+            super.renderRecursively(poseStack, animatable, bone, GLASS, bufferSource,
+                    bufferSource.getBuffer(GLASS), isReRender, partialTick, packedLight, packedOverlay, renderColor);
+            return;
+        }
+
+        // Draw the base pass exactly like the capacitor: the model's own render type for every
+        // bone, then layer the radiator glow on top. The previous "solid radiator base" pass
+        // depth-wrote the fins, and the translucent glow's depth test fought that write at
         // glancing angles - the fin appeared to randomly swap between lit and unlit as you orbit.
         super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer,
                 isReRender, partialTick, packedLight, packedOverlay, renderColor);

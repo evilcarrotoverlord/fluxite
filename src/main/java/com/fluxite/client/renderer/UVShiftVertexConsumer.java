@@ -3,9 +3,8 @@ package com.fluxite.client.renderer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 /** VertexConsumer passthrough that shifts every U/V texture coordinate by a fixed pixel amount
- *  (0..64 texture space). Used by the battery to slide the charge-bar sprite 16 -> 32 (u shift)
- *  and by the radiator/fin glow passes to sample the glow artwork that sits 16px below the base
- *  art on fluxiteblock.png (v shift). */
+ *  (0..64 texture space). Used by the radiator/fin glow passes to sample the glow artwork that
+ *  sits 16px below the base art on fluxiteblock.png (v shift). */
 public final class UVShiftVertexConsumer implements VertexConsumer {
 
     private final VertexConsumer wrapped;

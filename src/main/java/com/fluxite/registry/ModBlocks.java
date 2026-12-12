@@ -5,6 +5,7 @@ import com.fluxite.block.OreAssemblerBlock;
 import com.fluxite.block.FluxiteBatteryBlock;
 import com.fluxite.block.FluxiteCableBlock;
 import com.fluxite.block.FluxiteLampBlock;
+import com.fluxite.block.FluxiteOreBlock;
 import com.fluxite.block.FluxmeterBlock;
 import com.fluxite.block.GeneratorBlock;
 import com.fluxite.block.SolarGeneratorBlock;
@@ -17,14 +18,19 @@ import com.fluxite.block.ReceiverBlock;
 import com.fluxite.block.TransformerBlock;
 import com.fluxite.block.HeaterBlock;
 import net.minecraft.util.valueproviders.UniformInt;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.DropExperienceBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.Map;
 
 public final class ModBlocks {
 
@@ -89,7 +95,7 @@ public final class ModBlocks {
                             .strength(4.0f, 6.0f)
                             .requiresCorrectToolForDrops()
                             .sound(SoundType.METAL)
-                            // battery.geo.json is a frame + six thin plates, not a full cube.
+                            // battery.geo.json is a modular frame, not a full cube.
                             .noOcclusion()));
 
     public static final DeferredBlock<FluxmeterBlock> FLUXMETER =
@@ -161,15 +167,44 @@ public final class ModBlocks {
                     // Same as the capacitor: its geo model doesn't fill the full cube.
                     .noOcclusion()));
 
+    public static final Map<DyeColor, DeferredBlock<FluxiteLampBlock>> LAMPS = new EnumMap<>(DyeColor.class);
+
     public static final DeferredBlock<FluxiteLampBlock> FLUXITE_LAMP =
-            BLOCKS.register("fluxite_lamp", () -> new FluxiteLampBlock(BlockBehaviour.Properties.of()
-                    .mapColor(MapColor.COLOR_YELLOW)
-                    .strength(3.0f, 6.0f)
-                    .requiresCorrectToolForDrops()
-                    .sound(SoundType.METAL)
-                    // Lights up like a lamp; the geo model's 14x14x14 cube is not a full block.
-                    .lightLevel(state -> 15)
-                    .noOcclusion()));
+            registerLamp("fluxite_lamp", DyeColor.CYAN);
+
+    static {
+        for (DyeColor color : DyeColor.values()) {
+            if (color != DyeColor.CYAN) {
+                registerLamp(color.getName() + "_fluxite_lamp", color);
+            }
+        }
+    }
+
+    private static DeferredBlock<FluxiteLampBlock> registerLamp(String name, DyeColor color) {
+        DeferredBlock<FluxiteLampBlock> block = BLOCKS.register(name, () -> new FluxiteLampBlock(color,
+                BlockBehaviour.Properties.of()
+                        .mapColor(color.getMapColor())
+                        .strength(3.0f, 6.0f)
+                        .requiresCorrectToolForDrops()
+                        .sound(SoundType.METAL)
+                        // Lights up like a lamp; the geo model's 14x14x14 cube is not a full block.
+                        .lightLevel(state -> 15)
+                        .noOcclusion()));
+        LAMPS.put(color, block);
+        return block;
+    }
+
+    public static DeferredBlock<FluxiteLampBlock> lamp(DyeColor color) {
+        DeferredBlock<FluxiteLampBlock> block = LAMPS.get(color);
+        if (block == null) {
+            throw new IllegalStateException("No fluxite lamp registered for " + color);
+        }
+        return block;
+    }
+
+    public static Collection<DeferredBlock<FluxiteLampBlock>> lamps() {
+        return Collections.unmodifiableCollection(LAMPS.values());
+    }
 
     public static final DeferredBlock<HeaterBlock> HEATER =
             BLOCKS.register("heater", () -> new HeaterBlock(BlockBehaviour.Properties.of()
@@ -179,8 +214,8 @@ public final class ModBlocks {
                     .sound(SoundType.METAL)
                     .noOcclusion()));
 
-    public static final DeferredBlock<DropExperienceBlock> FLUXITE_ORE =
-            BLOCKS.register("fluxite_ore", () -> new DropExperienceBlock(UniformInt.of(1, 3),
+    public static final DeferredBlock<FluxiteOreBlock> FLUXITE_ORE =
+            BLOCKS.register("fluxite_ore", () -> new FluxiteOreBlock(UniformInt.of(1, 3),
                     BlockBehaviour.Properties.of()
                             .mapColor(MapColor.STONE)
                             .strength(4.0f, 3.0f)
@@ -188,8 +223,8 @@ public final class ModBlocks {
                             .lightLevel(state -> 5)
                             .sound(SoundType.STONE)));
 
-    public static final DeferredBlock<DropExperienceBlock> DEEPSLATE_FLUXITE_ORE =
-            BLOCKS.register("deepslate_fluxite_ore", () -> new DropExperienceBlock(UniformInt.of(1, 3),
+    public static final DeferredBlock<FluxiteOreBlock> DEEPSLATE_FLUXITE_ORE =
+            BLOCKS.register("deepslate_fluxite_ore", () -> new FluxiteOreBlock(UniformInt.of(1, 3),
                     BlockBehaviour.Properties.of()
                             .mapColor(MapColor.DEEPSLATE)
                             .strength(4.0f, 3.0f)

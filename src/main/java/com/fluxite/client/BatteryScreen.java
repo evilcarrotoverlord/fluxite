@@ -54,10 +54,12 @@ public class BatteryScreen extends FluxiteScreen<BatteryMenu> {
     };
 
     private static final int[] TIER_BAR_COLOR = {
-            0xFF158528, // Tier 1: rgb(21,133,40)
-            0xFF845216, // Tier 2: rgb(132,82,22)
-            0xFF157985  // Tier 3: rgb(21,121,133)
+            0xFF39D34F, // Tier 1: bright green
+            0xFFD9A441, // Tier 2: gold
+            0xFF3FD4E0  // Tier 3: cyan
     };
+    /** Battery-adjacent faces are internal to the multiblock, so they read as locked. */
+    private static final int COLOR_INTERNAL = 0xFFB08A3E;
     private static final int BASE_BAR_COLOR = 0xFFFFFFFF;
 
     private boolean popupOpen;
@@ -137,6 +139,7 @@ public class BatteryScreen extends FluxiteScreen<BatteryMenu> {
             if (role != null) {
                 Direction dir = SidePopup.resolve(role, BATTERY_FACING);
                 if (dir != null) {
+                    if (menu.isBlockMode() && menu.blockEntity.isInternalFace(dir)) return true;
                     int index = dir.get3DDataValue();
                     // Left = forward, right = reverse (id 100+index); the menu routes to block/hand.
                     int id = button == 1 ? 100 + index : index;
@@ -191,13 +194,20 @@ public class BatteryScreen extends FluxiteScreen<BatteryMenu> {
     private void renderPopup(GuiGraphics graphics, int x, int y, int mouseX, int mouseY) {
         var level = menu.isBlockMode() ? menu.blockEntity.getLevel() : null;
         var pos = menu.isBlockMode() ? menu.blockEntity.getBlockPos() : null;
-        SidePopup.render(graphics, font, x, y, BATTERY_FACING, level, pos, r -> true, this::cellColor, this::modeName, mouseX, mouseY);
+        SidePopup.render(graphics, font, x, y, BATTERY_FACING, level, pos, r -> true, this::cellColor, this::modeName, this::sideName, mouseX, mouseY);
+    }
+
+    /** Absolute compass label: the battery is static, so every side is equivalent. */
+    private String sideName(SidePopup.Role role) {
+        Direction dir = SidePopup.resolve(role, BATTERY_FACING);
+        return dir == null ? "" : SidePopup.directionName(dir);
     }
 
     /** Face-mode name for the shared popup's hover tooltip ("Push"/"Pull"/"Neutral"/"Disabled"). */
     private String modeName(SidePopup.Role role) {
         Direction dir = SidePopup.resolve(role, BATTERY_FACING);
         if (dir == null) return "-";
+        if (menu.isBlockMode() && menu.blockEntity.isInternalFace(dir)) return "Internal";
         int[] faces = getFaces();
         int mode = dir.get3DDataValue() < faces.length ? faces[dir.get3DDataValue()] : -1;
         return mode == -1 ? "-" : FACE_NAMES[mode];
@@ -207,6 +217,7 @@ public class BatteryScreen extends FluxiteScreen<BatteryMenu> {
     private int cellColor(SidePopup.Role role) {
         Direction dir = SidePopup.resolve(role, BATTERY_FACING);
         if (dir == null) return COLOR_BLANK;
+        if (menu.isBlockMode() && menu.blockEntity.isInternalFace(dir)) return COLOR_INTERNAL;
         int[] faces = getFaces();
         int mode = faces[dir.get3DDataValue()];
         if (mode < 0 || mode >= MODE_CELL_COLOR.length) return COLOR_BLANK;
@@ -220,12 +231,12 @@ public class BatteryScreen extends FluxiteScreen<BatteryMenu> {
     }
 
     private long getEnergyStored() {
-        if (menu.isBlockMode()) return menu.blockEntity.getEnergyStoredLong();
+        if (menu.isBlockMode()) return menu.blockEntity.getClusterEnergyStats()[0];
         return itemEnergy().getEnergyStoredLong();
     }
 
     private long getMaxEnergyStored() {
-        if (menu.isBlockMode()) return menu.blockEntity.getMaxEnergyStoredLong();
+        if (menu.isBlockMode()) return menu.blockEntity.getClusterEnergyStats()[1];
         return itemEnergy().getMaxEnergyStoredLong();
     }
 
@@ -257,11 +268,13 @@ public class BatteryScreen extends FluxiteScreen<BatteryMenu> {
         return faces;
     }
 
-    /** Faces that participate at all (anything but DISABLED); each may move transferRate() FE/t. */
+    /** Faces that move energy externally (not DISABLED, not an internal battery face). */
     private int enabledFaces() {
+        int[] faces = getFaces();
         int count = 0;
-        for (int face : getFaces()) {
-            if (BatteryFaceMode.values()[face] != BatteryFaceMode.DISABLED) count++;
+        for (int i = 0; i < faces.length; i++) {
+            if (menu.isBlockMode() && menu.blockEntity.isInternalFace(Direction.values()[i])) continue;
+            if (BatteryFaceMode.values()[faces[i]] != BatteryFaceMode.DISABLED) count++;
         }
         return count;
     }

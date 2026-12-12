@@ -35,29 +35,36 @@ public static final float RECEIVER_BEAM_RANGE = 48.0F;
                     ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "receiver_beam"), RECEIVER_BEAM_RANGE)
     );
 
-    // The orbital laser's two loops. These carry their own ogg files (beam1/beam2), which is what
-    // finally makes the range tunable: an earlier pass tried to point fixed-range events at the
-    // vanilla basalt-delta and bee files and got total silence, because a mod's sounds.json cannot
-    // borrow another namespace's sound file. Shipping our own samples sidesteps that entirely.
-    //
-    // Charge is the wind-up hum and is deliberately short-range; the strike is the impact and
-    // carries much further, which is the opposite of how the vanilla loops behaved in practice.
-    public static final float ORBITAL_LASER_CHARGE_RANGE = 24.0F;
+    // The orbital laser's three-part audio set: a one-shot start, a seamless loop held for as long
+    // as the beam lives, and a one-shot end when it dies. Each event points at its own ogg (see
+    // sounds.json), because a mod's sounds.json cannot borrow another namespace's sound file.
+    // The start sample is 53 ticks long, which is what schedules the loop in
+    // OrbitalLaserSoundHandler.
+    public static final float ORBITAL_LASER_START_RANGE = 32.0F;
 
-    public static final DeferredHolder<SoundEvent, SoundEvent> ORBITAL_LASER_CHARGE = SOUND_EVENTS.register(
-            "orbital_laser_charge",
+    public static final DeferredHolder<SoundEvent, SoundEvent> ORBITAL_LASER_START = SOUND_EVENTS.register(
+            "orbital_laser_start",
             () -> SoundEvent.createFixedRangeEvent(
-                    ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "orbital_laser_charge"),
-                    ORBITAL_LASER_CHARGE_RANGE)
+                    ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "orbital_laser_start"),
+                    ORBITAL_LASER_START_RANGE)
     );
 
-    public static final float ORBITAL_LASER_STRIKE_RANGE = 64.0F;
+    public static final float ORBITAL_LASER_LOOP_RANGE = 64.0F;
 
-    public static final DeferredHolder<SoundEvent, SoundEvent> ORBITAL_LASER_STRIKE = SOUND_EVENTS.register(
-            "orbital_laser_strike",
+    public static final DeferredHolder<SoundEvent, SoundEvent> ORBITAL_LASER_LOOP = SOUND_EVENTS.register(
+            "orbital_laser_loop",
             () -> SoundEvent.createFixedRangeEvent(
-                    ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "orbital_laser_strike"),
-                    ORBITAL_LASER_STRIKE_RANGE)
+                    ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "orbital_laser_loop"),
+                    ORBITAL_LASER_LOOP_RANGE)
+    );
+
+    public static final float ORBITAL_LASER_END_RANGE = 64.0F;
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> ORBITAL_LASER_END = SOUND_EVENTS.register(
+            "orbital_laser_end",
+            () -> SoundEvent.createFixedRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "orbital_laser_end"),
+                    ORBITAL_LASER_END_RANGE)
     );
 
     public static void register(IEventBus modBus) {

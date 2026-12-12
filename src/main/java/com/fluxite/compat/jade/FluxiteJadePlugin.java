@@ -33,7 +33,7 @@ public class FluxiteJadePlugin implements IWailaPlugin {
         registration.registerEnergyStorage(provider, BaseCapacitorBlock.class);
         // The cable shows the whole connected network's total (sum of 1M-FE slices).
         registration.registerEnergyStorage(provider, FluxiteCableBlock.class);
-        // A battery shows its whole NEUTRAL-chained cluster's total (shared storage cell).
+        // A battery shows its whole connected multiblock's total (shared storage cell).
         registration.registerEnergyStorage(provider, FluxiteBatteryBlock.class);
         registration.registerEnergyStorage(provider, SolarGeneratorBlock.class);
         registration.registerEnergyStorage(provider, GeneratorBlock.class);

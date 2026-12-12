@@ -11,16 +11,22 @@
       { "name": "fluxite:receiver_beam", "attenuation_distance": 48, "volume": 0.75 }
     ]
   },
-  "orbital_laser_charge": {
-    "subtitle": "subtitle.fluxite.orbital_laser_charge",
+  "orbital_laser_start": {
+    "subtitle": "subtitle.fluxite.orbital_laser_start",
     "sounds": [
-      { "name": "fluxite:beam1", "attenuation_distance": 24, "volume": 1.0 }
+      { "name": "fluxite:orbital_laser_start", "attenuation_distance": 32, "volume": 1.0 }
     ]
   },
-  "orbital_laser_strike": {
-    "subtitle": "subtitle.fluxite.orbital_laser_strike",
+  "orbital_laser_loop": {
+    "subtitle": "subtitle.fluxite.orbital_laser_loop",
     "sounds": [
-      { "name": "fluxite:beam2", "attenuation_distance": 64, "volume": 1.0 }
+      { "name": "fluxite:orbital_laser_loop", "attenuation_distance": 64, "volume": 1.0 }
+    ]
+  },
+  "orbital_laser_end": {
+    "subtitle": "subtitle.fluxite.orbital_laser_end",
+    "sounds": [
+      { "name": "fluxite:orbital_laser_end", "attenuation_distance": 64, "volume": 1.0 }
     ]
   }
 }

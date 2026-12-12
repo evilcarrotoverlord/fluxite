@@ -55,5 +55,10 @@ public final class ComputerCraftCompat {
                 ModBlockEntities.FLUXMETER_BE.get(),
                 (be, side) -> new FluxmeterPeripheral((com.fluxite.block.FluxmeterBlockEntity) be)
         );
+        event.registerBlockEntity(
+                PeripheralCapability.get(),
+                ModBlockEntities.FLUXITE_LAMP_BE.get(),
+                (be, side) -> new LampPeripheral((com.fluxite.block.FluxiteLampBlockEntity) be)
+        );
     }
 }
