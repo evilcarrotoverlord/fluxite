@@ -103,7 +103,7 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 
 	private void notifyNeighbors() {
 		Level level = this.level;
-		if (level == null || level.isClientSide) return;
+		if (level == null || level.isClientSide || isRemoved()) return;
 		BlockState state = getBlockState();
 		// A face mode decides whether that side exposes an energy capability at all. Modded
 		// cables (Mekanism et al.) cache the neighbour's capability per side, so they must be
@@ -491,8 +491,15 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 
 	@Override
 	public void setRemoved() {
+		// Deliberately NOT notifyNeighbors() here. setRemoved also runs while a chunk is being
+		// unloaded, and notifying neighbours from that path asks the level for blocks around this
+		// position - including this block entity's own chunk, which the chunk source no longer has
+		// a holder for and therefore has to load again. MinecraftServer's shutdown loop keeps
+		// ticking until no chunk work is outstanding, so reloading on every unload made quitting a
+		// world spin forever with no log output. Breaking the block itself already triggers
+		// vanilla's own neighbour update; the capability re-nudge is only needed while the block is
+		// still there, which is why cycleFace()/setFaceMode()/onLoad() keep it.
 		super.setRemoved();
-		notifyNeighbors();
 	}
 
 	@Override

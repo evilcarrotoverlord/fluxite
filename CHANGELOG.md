@@ -12,6 +12,7 @@
 - Fluxmeter inventory slots are now visible, the screen title is centred in its title bar, and switching a face OFF/PULL/PUSH reconnects adjacent cables immediately.
 - Dyson laser shots are paid from the laser-pixel focus bank instead of the Fluxite Core, so a charged core no longer refuses a shot the network can afford.
 - Closing the game no longer hangs at "Stopping!" - the totem skin downloader's shutdown hook is gone and its downloads run on daemon threads.
+- Leaving a world no longer freezes silently: a fluxmeter in a chunk that was being unloaded asked the level for its own block again, which reloaded that same chunk, so world shutdown never ran out of chunk work.
 - Cables drop their cached hitbox/collision shape immediately on neighbour changes.
 - Orbital laser audio no longer points at missing samples; the loop is crossfaded into its head so it repeats without a dropout.
 
