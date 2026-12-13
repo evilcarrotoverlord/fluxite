@@ -3,6 +3,7 @@ package com.fluxite.registry;
 import com.fluxite.data.AbilityCoreData;
 import com.fluxite.data.AbilityModuleData;
 import com.fluxite.data.BatteryData;
+import com.fluxite.data.MachineContentsData;
 import com.fluxite.data.WarpTargetData;
 import net.minecraft.core.registries.Registries;
 import net.neoforged.bus.api.IEventBus;
@@ -25,6 +26,13 @@ public final class ModDataComponents {
             DATA_COMPONENT_TYPES.register("battery_data", () -> DataComponentType.<BatteryData>builder()
                     .persistent(BatteryData.CODEC)
                     .networkSynchronized(BatteryData.STREAM_CODEC)
+                    .build());
+
+    /** Inventory + energy carried by an assembler / ore assembler / solar generator block item. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<MachineContentsData>> MACHINE_CONTENTS =
+            DATA_COMPONENT_TYPES.register("machine_contents", () -> DataComponentType.<MachineContentsData>builder()
+                    .persistent(MachineContentsData.CODEC)
+                    .networkSynchronized(MachineContentsData.STREAM_CODEC)
                     .build());
 
     /** A module item's own 3 expansion-slot upgrades - see {@link AbilityModuleData}. */

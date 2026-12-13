@@ -17,6 +17,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.UUID;
 
 /** Fluxite Drone, spawned in pairs by FluxiteDroneAbility: glued just above its owner (one
  *  to each side, see repositionOnOwner) and independent only in targeting. It fires two
@@ -53,6 +54,9 @@ public class DroneEntity extends Entity {
     private double damageMultiplier = 1.0; // from that ability slot's power modules
     private int speedPercent = 0;          // from that ability slot's speed chips
     private int side = 1;                  // -1 = hovers on the owner's left, +1 = right
+    /** Persisted across chunk reloads; the synced runtime owner id is not saved by vanilla. */
+    @Nullable
+    private UUID ownerUuid;
 
     public DroneEntity(EntityType<? extends DroneEntity> type, Level level) {
         super(type, level);
@@ -70,6 +74,7 @@ public class DroneEntity extends Entity {
     }
 
     public void setOwnerEntity(Entity owner) {
+        this.ownerUuid = owner.getUUID();
         this.entityData.set(OWNER_ID, owner.getId());
     }
 
@@ -93,7 +98,12 @@ public class DroneEntity extends Entity {
     @Nullable
     public Entity getOwnerEntity() {
         int id = this.entityData.get(OWNER_ID);
-        return id == -1 ? null : level().getEntity(id);
+        Entity owner = id == -1 ? null : level().getEntity(id);
+        if (owner == null && ownerUuid != null && level() instanceof ServerLevel serverLevel) {
+            owner = serverLevel.getEntity(ownerUuid);
+            if (owner != null) this.entityData.set(OWNER_ID, owner.getId());
+        }
+        return owner;
     }
 
     @Nullable
@@ -254,10 +264,24 @@ public class DroneEntity extends Entity {
         return level().damageSources().generic();
     }
 
-    // Required Entity overrides we don't need for this non-persistent, non-inventory entity.
+    // Persisted so a chunk reload does not reset the drone's lifetime or its owner.
     @Override
-    protected void readAdditionalSaveData(net.minecraft.nbt.CompoundTag compound) {}
+    protected void readAdditionalSaveData(net.minecraft.nbt.CompoundTag compound) {
+        lifeTicks = compound.getInt("LifeTicks");
+        fireCooldown = compound.getInt("FireCooldown");
+        damageMultiplier = compound.contains("DamageMultiplier") ? compound.getDouble("DamageMultiplier") : 1.0;
+        speedPercent = compound.getInt("SpeedPercent");
+        side = compound.contains("Side") ? compound.getInt("Side") : 1;
+        if (compound.hasUUID("Owner")) ownerUuid = compound.getUUID("Owner");
+    }
 
     @Override
-    protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag compound) {}
+    protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag compound) {
+        compound.putInt("LifeTicks", lifeTicks);
+        compound.putInt("FireCooldown", fireCooldown);
+        compound.putDouble("DamageMultiplier", damageMultiplier);
+        compound.putInt("SpeedPercent", speedPercent);
+        compound.putInt("Side", side);
+        if (ownerUuid != null) compound.putUUID("Owner", ownerUuid);
+    }
 }

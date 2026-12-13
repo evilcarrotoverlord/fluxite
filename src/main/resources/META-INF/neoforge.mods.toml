@@ -1,10 +1,10 @@
 modLoader = "javafml"
 loaderVersion = "[4,)"
-license = "MIT"
+license = "All Rights Reserved"
 
 [[mods]]
 modId = "fluxite"
-version = "0.45.97"
+version = "0.46.27"
 displayName = "Fluxite"
 logoFile = "fluxite.png"
 description = '''

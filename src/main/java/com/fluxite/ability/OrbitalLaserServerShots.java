@@ -4,8 +4,10 @@ import com.fluxite.config.DysonConfig;
 import com.fluxite.registry.ModDamageTypes;
 import com.fluxite.util.SunPosition;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
@@ -93,7 +95,11 @@ public final class OrbitalLaserServerShots {
         }
     }
 
-    private static final Map<BlockPos, ActiveShot> ACTIVE = new HashMap<>();
+    /** A shot is identified by its dimension as well as its block position: the same coordinates
+     *  in two dimensions are two independent shots. */
+    private record ShotKey(ResourceKey<Level> dimension, BlockPos pos) {}
+
+    private static final Map<ShotKey, ActiveShot> ACTIVE = new HashMap<>();
 
     private OrbitalLaserServerShots() {}
 
@@ -119,7 +125,7 @@ public final class OrbitalLaserServerShots {
                             int holdTicks, float damage, boolean destruction,
                             boolean portal) {
         BlockPos key = pos.immutable();
-        ActiveShot previous = ACTIVE.put(key, new ActiveShot(level, key, owner,
+        ActiveShot previous = ACTIVE.put(new ShotKey(level.dimension(), key), new ActiveShot(level, key, owner,
                 level.getGameTime(), maxWidth, holdTicks, damage, destruction, portal));
         if (previous != null) retire(previous);
     }
@@ -143,7 +149,7 @@ public final class OrbitalLaserServerShots {
     public static void tick() {
         if (ACTIVE.isEmpty()) return;
 
-        Iterator<Map.Entry<BlockPos, ActiveShot>> it = ACTIVE.entrySet().iterator();
+        Iterator<Map.Entry<ShotKey, ActiveShot>> it = ACTIVE.entrySet().iterator();
         while (it.hasNext()) {
             ActiveShot shot = it.next().getValue();
             ServerLevel level = shot.level;

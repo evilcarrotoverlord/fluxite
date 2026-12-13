@@ -1,8 +1,9 @@
 package com.fluxite.compat;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.fml.ModList;
 
@@ -77,7 +78,9 @@ public final class ChunkProtectionCompat {
      *  keeps chewing through land that has since been claimed. Held only for the duration of one
      *  blast or one beam pass, it cannot go stale: claims cannot meaningfully change mid-operation. */
     public static final class Cache {
-        private final Map<Long, Boolean> verdicts = new HashMap<>();
+        private record ChunkKey(ResourceKey<Level> dimension, int chunkX, int chunkZ) {}
+
+        private final Map<ChunkKey, Boolean> verdicts = new HashMap<>();
 
         public boolean canModify(ServerLevel level, BlockPos pos, UUID firer) {
             if (firer == null) return true;
@@ -85,10 +88,8 @@ public final class ChunkProtectionCompat {
 
             int chunkX = pos.getX() >> 4;
             int chunkZ = pos.getZ() >> 4;
-            // Key on dimension too - a ChunkPos means nothing without one. Built with a multiply
-            // rather than a shift: `long << 64` is 0 by definition (shift counts are taken mod 64),
-            // which would have silently dropped the dimension from the key.
-            long key = ChunkPos.asLong(chunkX, chunkZ) * 31L + level.dimension().hashCode();
+            // Dimension and chunk together: a ChunkPos alone would collide across dimensions.
+            ChunkKey key = new ChunkKey(level.dimension(), chunkX, chunkZ);
             Boolean cached = verdicts.get(key);
             if (cached != null) return cached;
 

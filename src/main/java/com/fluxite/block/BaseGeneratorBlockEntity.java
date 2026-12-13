@@ -1,5 +1,6 @@
 package com.fluxite.block;
 
+import com.fluxite.data.MachineContentsData;
 import com.fluxite.energy.IEnergyStorageLong;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -28,6 +29,9 @@ import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public abstract class BaseGeneratorBlockEntity extends BlockEntity implements MenuProvider, GeoBlockEntity, IEnergyStorageLong {
 
     protected final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
@@ -38,8 +42,18 @@ public abstract class BaseGeneratorBlockEntity extends BlockEntity implements Me
     protected long storedEnergy = 0L;
     protected long currentGenPerTick = 0L;
 
+    private boolean suppressDrop;
+
     protected BaseGeneratorBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
+    }
+
+    public void suppressDrop() {
+        suppressDrop = true;
+    }
+
+    public boolean isDropSuppressed() {
+        return suppressDrop;
     }
 
     protected abstract int getChargeSlot();
@@ -122,6 +136,8 @@ public abstract class BaseGeneratorBlockEntity extends BlockEntity implements Me
         BlockEntitySync.syncToClients(this);
     }
 
+    /** Spills every non-empty slot on the ground (used by generators that do not carry their
+     *  contents on the dropped item). */
     public void dropContents(Level level, BlockPos pos) {
         for (int i = 0; i < itemHandler.getSlots(); i++) {
             ItemStack stack = itemHandler.getStackInSlot(i);
@@ -129,6 +145,25 @@ public abstract class BaseGeneratorBlockEntity extends BlockEntity implements Me
                 Block.popResource(level, pos, stack);
             }
         }
+    }
+
+    /** Snapshot of the slots and FE carried by the block item when this generator is broken. */
+    public MachineContentsData toContents() {
+        List<ItemStack> items = new ArrayList<>(itemHandler.getSlots());
+        for (int i = 0; i < itemHandler.getSlots(); i++) {
+            items.add(itemHandler.getStackInSlot(i).copy());
+        }
+        return new MachineContentsData(storedEnergy, items);
+    }
+
+    /** Restores a carried snapshot after the block is re-placed. */
+    public void loadContents(MachineContentsData data) {
+        List<ItemStack> items = data.items();
+        for (int i = 0; i < itemHandler.getSlots(); i++) {
+            ItemStack stack = i < items.size() ? items.get(i) : ItemStack.EMPTY;
+            itemHandler.setStackInSlot(i, stack.copy());
+        }
+        storedEnergy = Math.min(data.energy(), getMaxEnergyStoredLong());
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.fluxite.block;
 
+import com.fluxite.data.MachineContentsData;
 import com.fluxite.data.OreYield;
 import com.fluxite.data.UpgradeTiers;
 import com.fluxite.energy.IEnergyStorageLong;
@@ -41,6 +42,9 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 import software.bernie.geckolib.util.GeckoLibUtil;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The Ore Assembler: feeds on a block of ore and slowly grows more of the same thing.
@@ -84,6 +88,8 @@ public class OreAssemblerBlockEntity extends BlockEntity implements MenuProvider
     private int yieldPerTick;
     private long energyPerTick;
     private boolean running;
+    /** Creative breaks drop nothing, matching vanilla; the creative pick path supplies the item. */
+    private boolean suppressDrop;
 
     /** Client-only drill angle. Never synced or saved. */
     public float clientBeamAngle;
@@ -424,22 +430,62 @@ private int efficiencyPercent() {
     public void invalidateRecipeCache() {
     }
 
+    /** Full tag: the slots changed, so the client's mirrored handler and item render need them. */
     public void syncContentsChanged() {
-        setChangedAndSync();
+        setChanged();
+        if (level == null || level.isClientSide()) return;
+        BlockEntitySync.sendToTracking(this, ClientboundBlockEntityDataPacket.create(this));
     }
 
+    /** Per-tick updates only carry the render fields; resending every slot every tick while the
+     *  drill runs is pure overhead. Slot changes go through syncContentsChanged instead. */
     private void setChangedAndSync() {
         setChanged();
-        BlockEntitySync.syncToClients(this);
+        if (level == null || level.isClientSide()) return;
+        BlockEntitySync.sendToTracking(this,
+                ClientboundBlockEntityDataPacket.create(this, (be, registries) -> statusTag()));
     }
 
-    public void dropContents(Level level, BlockPos pos) {
-        for (int i = 0; i < itemHandler.getSlots(); i++) {
-            ItemStack stack = itemHandler.getStackInSlot(i);
-            if (!stack.isEmpty()) {
-                Block.popResource(level, pos, stack);
-            }
+    private CompoundTag statusTag() {
+        CompoundTag tag = new CompoundTag();
+        tag.putLong("Energy", storedEnergy);
+        tag.putInt("Progress", progress);
+        tag.putInt("YieldPerTick", yieldPerTick);
+        tag.putLong("EnergyPerTick", energyPerTick);
+        tag.putBoolean("Running", running);
+        int[] modes = new int[sideModes.length];
+        for (int i = 0; i < sideModes.length; i++) {
+            modes[i] = sideModes[i].ordinal();
         }
+        tag.putIntArray("SideModes", modes);
+        return tag;
+    }
+
+    public void suppressDrop() {
+        suppressDrop = true;
+    }
+
+    public boolean isDropSuppressed() {
+        return suppressDrop;
+    }
+
+    /** Snapshot of the slots and FE carried by the block item when this machine is broken. */
+    public MachineContentsData toContents() {
+        List<ItemStack> items = new ArrayList<>(SLOT_COUNT);
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            items.add(itemHandler.getStackInSlot(i).copy());
+        }
+        return new MachineContentsData(storedEnergy, items);
+    }
+
+    /** Restores a carried snapshot after the block is re-placed. */
+    public void loadContents(MachineContentsData data) {
+        List<ItemStack> items = data.items();
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            ItemStack stack = i < items.size() ? items.get(i) : ItemStack.EMPTY;
+            itemHandler.setStackInSlot(i, stack.copy());
+        }
+        storedEnergy = Math.min(data.energy(), getMaxEnergyStoredLong());
     }
 
     // ---- Serialization -------------------------------------------------------------

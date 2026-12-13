@@ -1,195 +1,120 @@
 ﻿# Fluxite code index
 
-Generated: 2026-12-12 08:13
-Java files: 275
+Generated: 2026-12-12
+Java files: 277 | resource files: 355
+Scan notes: see `scan.md` (no fixes applied there).
 
 ## Package layout
 - com.fluxite (1) - mod entry point
-- com.fluxite.ability (16) - ability definitions and handlers
-- com.fluxite.block (45) - blocks, block entities, frame resolver
-- com.fluxite.client (33) - screens, client state, key mappings
-- com.fluxite.client.gui (1)
-- com.fluxite.client.model (18) - GeckoLib block models
+- com.fluxite.ability (16) - ability definitions, slot resolver, orbital laser
+- com.fluxite.block (45) - blocks, block entities, frames, machines
+- com.fluxite.client (34) - screens, client state, input, totem/sun beam
+- com.fluxite.client.gui (1) - sphere cube widget
+- com.fluxite.client.model (18) - GeckoLib block/item models
 - com.fluxite.client.renderer (23) - block/entity renderers, UV consumers
-- com.fluxite.client.util (1)
-- com.fluxite.command (1)
-- com.fluxite.compat (1)
-- com.fluxite.compat.computercraft (7)
-- com.fluxite.compat.curios (1)
-- com.fluxite.compat.draconicevolution (3)
-- com.fluxite.compat.jade (5)
-- com.fluxite.compat.jei (6)
-- com.fluxite.config (1)
-- com.fluxite.data (12) - data components, loaders, upgrade tiers
+- com.fluxite.client.util (1) - glow ramp
+- com.fluxite.command (1) - admin command
+- com.fluxite.compat (1) - FTB Chunks protection
+- com.fluxite.compat.computercraft (7) - peripheral registration + 6 peripherals
+- com.fluxite.compat.curios (1) - core slot capability
+- com.fluxite.compat.draconicevolution (3) - infusion bridge
+- com.fluxite.compat.jade (5) - energy/block info providers
+- com.fluxite.compat.jei (6) - assembler/fuel/ore recipe categories
+- com.fluxite.config (1) - DysonConfig spec
+- com.fluxite.data (13) - components, loaders, tiers, ore yield, saved data
 - com.fluxite.energy (9) - FE storages and long-backed storage
-- com.fluxite.entity (1)
-- com.fluxite.event (2)
-- com.fluxite.inventory (8)
-- com.fluxite.item (17)
-- com.fluxite.menu (19)
-- com.fluxite.network (28)
-- com.fluxite.recipe (3)
-- com.fluxite.registry (12) - deferred registers
-- com.fluxite.util (1)
+- com.fluxite.entity (1) - DroneEntity
+- com.fluxite.event (2) - ModEvents, RailgunServerEvents
+- com.fluxite.inventory (8) - fixed-size/machine item handlers
+- com.fluxite.item (17) - items, upgrades, modules, tooltip helper
+- com.fluxite.menu (19) - menus and slot layouts
+- com.fluxite.network (28) - payloads + client/server handlers
+- com.fluxite.recipe (3) - assembling + advanced module recipe
+- com.fluxite.registry (12) - deferred registers + capabilities
+- com.fluxite.util (1) - sun position
 
 ## Entry points
-- `com.fluxite.FluxiteMod` - `@Mod("fluxite")` entry, mod bus + common setup.
-- `com.fluxite.registry.ModBlocks` - block registration (`fluxite_battery`).
-- `com.fluxite.registry.ModBlockEntities` - block entity registration (`fluxite_battery`).
-- `com.fluxite.registry.ModItems` - item registration (`fluxite_battery`).
-- `com.fluxite.client.ClientSetup` - renderer registration.
+- `com.fluxite.FluxiteMod` - `@Mod("fluxite")`; registers config, registries, capabilities, payloads, common setup.
+- `com.fluxite.registry.ModBlocks` - blocks incl. `fluxite_battery`, `fluxite_assembler`, `ore_assembler`, generators.
+- `com.fluxite.registry.ModBlockEntities` - BE types for machines, battery, cable, lamp, railgun, receiver, fluxmeter.
+- `com.fluxite.registry.ModItems` - items incl. ability core/modules, upgrades, battery, geo block items.
+- `com.fluxite.registry.ModDataComponents` - `MACHINE_CONTENTS`, `BATTERY_DATA`, `ABILITY_CORE_DATA`, module/railgun data.
+- `com.fluxite.registry.ModCapabilities` - item/block energy + item handlers, CC/Curios registration.
+- `com.fluxite.registry.ModMenus` / `ModRecipes` / `ModAttachments` / `ModEntityTypes` / `ModSounds`.
+- `com.fluxite.client.ClientSetup` - screens, renderers, key mappings.
+- `com.fluxite.network.ModNetworking` - payload registration and client/server dispatch.
 
-## Battery public API
-- `com.fluxite.block.BatteryFrameResolver`
-  - `record Frame(int edges, int corners)` with `edgeVisible(int)` / `cornerVisible(int)`.
-  - `int ALL_EDGES`, `int ALL_CORNERS`.
-  - `String[] EDGE_BONES`, `Direction[][] EDGE_FACES`.
-  - `String[] CORNER_BONES`, `Direction[][] CORNER_FACES`.
-  - `static Frame resolve(BlockGetter level, BlockPos pos)`.
-  - `static void refreshSelfAndNeighbors(Level level, BlockPos pos)`.
-- `com.fluxite.block.FluxiteBatteryBlock`
-  - `static VoxelShape SHAPE`.
-  - `newBlockEntity`, `getTicker`, `setPlacedBy`, `onRemove`, `neighborChanged`.
-- `com.fluxite.block.FluxiteBatteryBlockEntity`
-  - `static long BASE_CAPACITY`, `double TRANSFER_FRACTION`.
-  - `BatteryFaceMode getFace(Direction)`, `void cycleFace(Direction, boolean)`.
-  - `long getMaxEnergyStoredLong()`, `long getEnergyStoredLong()`, `void setEnergyStoredLong(long)`.
-  - `float getChargeFraction()`, `int getStorageTier()`.
-  - `boolean isInternalFace(Direction)` - a touching battery makes that face internal/locked.
-  - `long[] getClusterEnergyStats()`, `int getClusterSize()` - whole connected multiblock, synced.
-  - `int getFrameEdges()`, `int getFrameCorners()`, `void refreshFrame()`.
-  - `BatteryData toData()`, `void loadFromData(BatteryData)`.
-- `com.fluxite.client.model.FluxiteBatteryModel`
-  - Uses `geo/battery.geo.json`; toggles edge/corner bones from the cached frame mask.
-- `com.fluxite.client.model.FluxiteBlockGeoModel`
-  - Shared geo/texture/render-type plumbing for all block models.
-- `com.fluxite.item.FluxiteBatteryItem`
-  - Item form renders `geo/battery.geo.json` and opens the battery menu on shift-use.
-- `com.fluxite.client.renderer.FluxiteBatteryBlockEntityRenderer`
-  - Draws the charge bar and corner bones emissively (translucent corners) with the structure fill and tier tint.
-- `com.fluxite.client.renderer.ChargeBarUvConsumer`
-  - Package-private quad builder: normalises 0..1 strip UVs, ignores negative-size/rotation winding, scrolls the 16px window from u 16 to u 32.
+## Key public API
 
-## Fluxite lamps
-- `com.fluxite.block.FluxiteLampBlock` - one DyeColor-aware class registered 16 times; `config` 0..5 plus `north/east/south/west` adjacency booleans; dye-click recolours, wrench/configurator/core cycles layouts.
-- `com.fluxite.registry.ModBlocks` - `FLUXITE_LAMP` is `DyeColor.CYAN`; `LAMPS` maps every dye to its block; `lamp(DyeColor)` lookup.
-- `com.fluxite.client.renderer.FluxiteLampBlockEntityRenderer` - hides/offsets bones per config, glows `base` + directional side bones, applies the per-block dye tint.
-- `com.fluxite.client.model.FluxiteLampModel` - dedicated desaturated lamp texture so the dye tint reads cleanly.
-- `assets/fluxite/geo/fluxite_lamp.geo.json` - six-layout hierarchy (`base`, `1` -> `1config1`/`1config2`/sides, `2` -> `2config1`/`2config2`).
-- `data/fluxite/recipe/*_fluxite_lamp_recolor.json` + `tags/item/fluxite_lamps.json` - eight lamps around a dye recolour to that dye.
+### Machines and drops
+- `com.fluxite.data.MachineContentsData` - `record(List<ItemStack> items, long energy)`; item-list + FE component.
+- `com.fluxite.block.FluxiteAssemblerBlockEntity` - 12 slots (8 in, 1 out, battery, 2 upgrades), recipe cache, craft tick.
+- `com.fluxite.block.OreAssemblerBlockEntity` - input/output/battery/upgrades, per-ore processing.
+- `com.fluxite.block.BaseGeneratorBlockEntity` - fuel burn, FE buffer, `carriesContentsInItem()` gate.
+- `com.fluxite.block.FluxiteBatteryBlockEntity` - `getMaxEnergyStoredLong`, `getEnergyStoredLong`, faces, cluster stats.
+- `com.fluxite.inventory.FixedSizeStackHandler` - slot-count restoration, chargeable test.
+- `com.fluxite.inventory.AssemblerItemHandler` / `BatteryItemHandler` / `AbilityItemStackHandler`.
 
-## Emissive ores
-- `com.fluxite.block.FluxiteOreBlock` - `ENTITYBLOCK_ANIMATED`; particle/break model only.
-- `com.fluxite.block.FluxiteOreBlockEntity` - `GeoBlockEntity`, one cached instance.
-- `com.fluxite.client.model.FluxiteOreModel` - loads `geo/fluxite_ore.geo.json`.
-- `com.fluxite.client.renderer.FluxiteOreBlockEntityRenderer` - per-bone types: `stone` shell = vanilla stone/deepslate cutout, `ore` core = `RenderSupport.EMISSIVE` full-bright. The shell lights from the brightest neighbouring cell (a solid ore has no lit cell of its own). `FluxiteGeoBlockItemRenderer` applies the same split for the item.
-- `assets/fluxite/models/block/fluxite_ore.json`, `deepslate_fluxite_ore.json` - stone/deepslate particle fallbacks; not the render path.
+### Energy
+- `com.fluxite.energy.IEnergyStorageLong` - long-backed extension used by battery/network.
+- `com.fluxite.energy.BaseEnergyStorage` - int-clamped view of a long store.
+- `com.fluxite.energy.BatteryItemEnergyStorage` / `AbilityCoreEnergyStorage` - item-backed stores.
+- `com.fluxite.energy.*EnergyStorage` - machine-specific wrappers.
 
-## Transformer glass
-- `com.fluxite.client.model.TransformerModel` - cuts out the body; the `glass` bone is redrawn translucent by the renderer.
-- `com.fluxite.client.renderer.TransformerBlockEntityRenderer` - `RenderType.entityTranslucent(ATLAS)` for `glass` only.
+### Abilities and combat
+- `com.fluxite.ability.Ability` - activation cost, tick, tooltip.
+- `com.fluxite.ability.AbilitySlotResolver` - core discovery (inventory/offhand/Curios) + slot resolve.
+- `com.fluxite.ability.OrbitalLaserAbility` / `OrbitalLaserServerShots` - shot lifecycle, damage pulses.
+- `com.fluxite.ability.FluxiteWarpAbility` / `FluxiteBlinkStrikeAbility` / `FluxiteDroneAbility`.
+- `com.fluxite.entity.DroneEntity` - owner-following drone, nearest/aim targeting.
 
-## Dyson laser shot payment
-- `com.fluxite.ability.OrbitalLaserAbility#baseActivationCost` - returns 0: the Fluxite Core pays nothing for a shot.
-- `com.fluxite.network.ServerPayloadHandler` - charges `laserCost(power upgrades)` plus `PORTAL_EXTRA_FOCUS_COST` from the laser-pixel focus bank only.
-- `com.fluxite.data.DysonSphereSavedData#canDrawFocus` / `drawFocus` - the actual wallet for a shot, refilled from the orbital network.
+### Network
+- `com.fluxite.network.ServerPayloadHandler` - validates and applies all C2S payloads.
+- `com.fluxite.network.ClientPayloadHandler` - applies S2C state (dyson, beams, energy, marks).
+- `com.fluxite.network.ModNetworking` - `playToClient`/`playToServer` helpers and registration.
+- Packets: `SyncDysonSpherePacket`, `SyncPlayerEnergyPacket`, `SyncOreYieldPacket`, `ReceiverBeam*`, `Railgun*`, `Fluxmeter*`, `HeaterRadiusPacket`, `MarkedEntityPayload`, `TotemTriggerPacket`.
 
-## Shutdown safety
-- `com.fluxite.client.TotemSkinFetcher` - skin downloads use a daemon-thread executor and no JVM shutdown hook, so an in-flight Mojang request cannot hang the client at "Stopping!".
+### Data / worldgen
+- `com.fluxite.data.OreYield` - per-ore value table from worldgen, synced to clients on login.
+- `com.fluxite.data.DysonSphereSavedData` - sphere state, focus bank, sail moves, completion flags.
+- `com.fluxite.data.AbilityCoreData` / `AbilityModuleData` / `UpgradeTiers` / `WarpTargetData`.
 
-## Battery UI / CC
-- `com.fluxite.client.BatteryScreen` - whole-multiblock totals, absolute side labels, internal faces locked.
-- `com.fluxite.client.SidePopup` - `directionName(Direction)`; render overload accepts a side-label function.
-- `com.fluxite.compat.computercraft.BatteryPeripheral` - `getEnergy()` (this block) and `getNetwork()` (multiblock).
-- `com.fluxite.compat.computercraft.LampPeripheral` - `getColor()` / `getBaseColor()` / `hasOverride()` / `setColor(name)` / `clearColor()` for the render-only colour, plus `getState()` / `setState(1-6)` for the block layout.
-- `cc/battery_monitor.lua` - CC monitor program: this block + whole array bars.
-- `cc/lamp_api.md` - short lamp peripheral API: colour methods and the six layout states.
+### Compat
+- `com.fluxite.compat.ChunkProtectionCompat` - reflective FTB Chunks claim guard.
+- `com.fluxite.compat.computercraft.*Peripheral` - railgun/receiver/battery/capacitor/fluxmeter/lamp APIs.
+- `com.fluxite.compat.curios.FluxiteCuriosCompat` - core in Curios slot.
+- `com.fluxite.compat.jei.*` - assembling, ore, generator-fuel categories.
+- `com.fluxite.compat.jade.*` - energy bar + block info.
+- `com.fluxite.compat.draconicevolution.*` - infusion bridge block/BE.
 
-## Fluxmeter monitor + GUI
-- `com.fluxite.block.FluxmeterBlockEntity` - optional caption persisted as NBT `Label` (9-char cap) and synced with the meter.
-- `com.fluxite.network.FluxmeterLabelPacket` + `ServerPayloadHandler#handleFluxmeterLabel` - C2S caption update (same range check as the limit).
-- `com.fluxite.compat.computercraft.FluxmeterPeripheral` - `getLabel()` / `setLabel(text)` read and write the same caption, capped at 9 characters (`cc/fluxmeter_api.md`).
-- `com.fluxite.client.renderer.FluxmeterBlockEntityRenderer` - caption drawn under RF/t at half the readout scale and raised toward the monitor centre, trimmed with `...` to the monitor width minus one model pixel.
-- `com.fluxite.client.FluxmeterScreen` - label `EditBox` sits under the title bar, above the throughput readout (panel is 204 px tall, slots start at y 116); title uses the battery screen's y 9 baseline.
+## Recent work map
+- Machine drops: `MachineContentsData` + `setPlacedBy` restore + `onRemove` drop; deleted assembler/ore/solar/battery loot tables.
+- Solar gate: `BaseGeneratorBlock#carriesContentsInItem()` overridden by solar only.
+- Industrial Foregoing: `data/fluxite/recipe/laser_drill_ore/fluxite_ore.json` + `data/c/tags/item/ores/fluxite.json`, gated by `neoforge:mod_loaded`.
+- Pending release: `neoforge.mods.toml` 0.46.27; `CHANGELOG.md` `[0.46.27] - Unreleased`.
 
-## Orbital laser audio
-- `com.fluxite.registry.ModSounds` - `ORBITAL_LASER_START` / `_LOOP` / `_END` fixed-range events.
-- `com.fluxite.client.OrbitalLaserSoundHandler` - per-shot start (53-tick hand-off) -> pre-crossfaded loop -> end tail.
-- `assets/fluxite/sounds.json` - maps the three events at 32/64/64 block attenuation.
-- `assets/fluxite/sounds/orbital_laser_start.ogg` / `_loop.ogg` / `_end.ogg` - shipped samples (48 kHz, new heavy-beam export).
 ## Timestamp manifest
-- cc/battery_monitor.lua | 2026-12-10 17:30
-- cc/fluxmeter_api.md | 2026-12-12 08:12
-- cc/lamp_api.md | 2026-12-11 14:39
-- CHANGELOG.md | 2026-12-12 07:50
-- fluxite-1.0.0.jar | 2026-12-12 08:12
-- src/main/java/com/fluxite/ability/OrbitalLaserAbility.java | 2026-12-11 02:03
-- src/main/java/com/fluxite/block/BatteryFrameResolver.java | 2026-12-10 16:58
-- src/main/java/com/fluxite/block/FluxiteBatteryBlock.java | 2026-12-10 16:50
-- src/main/java/com/fluxite/block/FluxiteBatteryBlockEntity.java | 2026-12-10 18:45
-- src/main/java/com/fluxite/block/FluxiteCableBlock.java | 2026-12-10 21:53
-- src/main/java/com/fluxite/block/FluxiteCableBlockEntity.java | 2026-12-10 21:53
-- src/main/java/com/fluxite/block/FluxiteLampBlock.java | 2026-12-11 14:11
-- src/main/java/com/fluxite/block/FluxiteLampBlockEntity.java | 2026-12-11 14:11
-- src/main/java/com/fluxite/block/FluxiteOreBlock.java | 2026-12-12 07:35
-- src/main/java/com/fluxite/block/FluxiteOreBlockEntity.java | 2026-12-12 07:35
-- src/main/java/com/fluxite/block/FluxmeterBlockEntity.java | 2026-12-12 08:10
-- src/main/java/com/fluxite/client/BatteryScreen.java | 2026-12-10 17:30
-- src/main/java/com/fluxite/client/ClientSetup.java | 2026-12-11 01:57
-- src/main/java/com/fluxite/client/FluxmeterScreen.java | 2026-12-12 08:12
-- src/main/java/com/fluxite/client/model/FluxiteBatteryModel.java | 2026-12-10 16:45
-- src/main/java/com/fluxite/client/model/FluxiteBlockGeoModel.java | 2026-12-10 17:05
-- src/main/java/com/fluxite/client/model/FluxiteLampModel.java | 2026-12-10 23:09
-- src/main/java/com/fluxite/client/model/FluxiteOreModel.java | 2026-12-12 07:35
-- src/main/java/com/fluxite/client/model/GeneratorModel.java | 2026-12-11 14:39
-- src/main/java/com/fluxite/client/model/TransformerModel.java | 2026-12-11 01:58
-- src/main/java/com/fluxite/client/OrbitalLaserSoundHandler.java | 2026-12-11 14:11
-- src/main/java/com/fluxite/client/renderer/ChargeBarUvConsumer.java | 2026-12-10 17:03
-- src/main/java/com/fluxite/client/renderer/FluxiteBatteryBlockEntityRenderer.java | 2026-12-10 17:29
-- src/main/java/com/fluxite/client/renderer/FluxiteGeoBlockItemRenderer.java | 2026-12-12 07:36
-- src/main/java/com/fluxite/client/renderer/FluxiteLampBlockEntityRenderer.java | 2026-12-11 14:11
-- src/main/java/com/fluxite/client/renderer/FluxiteOreBlockEntityRenderer.java | 2026-12-12 08:07
-- src/main/java/com/fluxite/client/renderer/FluxmeterBlockEntityRenderer.java | 2026-12-12 08:10
-- src/main/java/com/fluxite/client/renderer/OreRenderTypes.java | 2026-12-12 07:46
-- src/main/java/com/fluxite/client/renderer/TransformerBlockEntityRenderer.java | 2026-12-11 01:58
-- src/main/java/com/fluxite/client/renderer/UVShiftVertexConsumer.java | 2026-12-10 16:50
-- src/main/java/com/fluxite/client/SidePopup.java | 2026-12-10 17:29
-- src/main/java/com/fluxite/client/TotemSkinFetcher.java | 2026-12-11 02:02
-- src/main/java/com/fluxite/compat/computercraft/BatteryPeripheral.java | 2026-12-10 17:32
-- src/main/java/com/fluxite/compat/computercraft/FluxmeterPeripheral.java | 2026-12-12 08:10
-- src/main/java/com/fluxite/compat/computercraft/LampPeripheral.java | 2026-12-11 14:39
-- src/main/java/com/fluxite/compat/jade/FluxiteBlockInfoProvider.java | 2026-12-10 17:32
-- src/main/java/com/fluxite/compat/jade/FluxiteEnergyStorageProvider.java | 2026-12-10 17:32
-- src/main/java/com/fluxite/compat/jade/FluxiteJadePlugin.java | 2026-12-10 17:32
-- src/main/java/com/fluxite/FluxiteMod.java | 2026-12-10 16:36
-- src/main/java/com/fluxite/item/AdvancedDysonModuleItem.java | 2026-12-11 01:59
-- src/main/java/com/fluxite/item/FluxiteBatteryItem.java | 2026-12-10 16:59
-- src/main/java/com/fluxite/menu/FluxmeterMenu.java | 2026-12-12 08:12
-- src/main/java/com/fluxite/network/FluxmeterLabelPacket.java | 2026-12-12 07:42
-- src/main/java/com/fluxite/network/ModNetworking.java | 2026-12-12 07:42
-- src/main/java/com/fluxite/network/ServerPayloadHandler.java | 2026-12-12 07:42
+- src/main/java/com/fluxite/FluxiteMod.java | 2026-10-11 12:00
+- src/main/java/com/fluxite/registry/ModBlocks.java | 2026-12-11 14:53
 - src/main/java/com/fluxite/registry/ModBlockEntities.java | 2026-12-11 01:57
-- src/main/java/com/fluxite/registry/ModBlocks.java | 2026-12-11 14:11
-- src/main/java/com/fluxite/registry/ModCreativeTabs.java | 2026-12-10 23:09
 - src/main/java/com/fluxite/registry/ModItems.java | 2026-12-12 07:36
-- src/main/java/com/fluxite/registry/ModSounds.java | 2026-12-11 14:11
-- src/main/resources/assets/fluxite/animations/item/fluxite_ore.animation.json | 2026-12-12 07:47
-- src/main/resources/assets/fluxite/geo/assembler.geo.json | 2026-12-11 00:28
-- src/main/resources/assets/fluxite/geo/battery.geo.json | 2026-12-11 14:44
-- src/main/resources/assets/fluxite/geo/collector.geo.json | 2026-12-11 00:36
-- src/main/resources/assets/fluxite/geo/fluxite_generator.geo.json | 2026-12-11 00:35
-- src/main/resources/assets/fluxite/geo/fluxite_lamp.geo.json | 2026-12-11 00:00
-- src/main/resources/assets/fluxite/geo/fluxite_ore.geo.json | 2026-12-12 07:35
-- src/main/resources/assets/fluxite/geo/fluxmeter_item.geo.json | 2026-12-11 00:20
-- src/main/resources/assets/fluxite/geo/transformer.geo.json | 2026-12-11 00:31
-- src/main/resources/assets/fluxite/lang/en_us.json | 2026-12-12 07:43
-- src/main/resources/assets/fluxite/models/block/deepslate_fluxite_ore.json | 2026-12-12 07:36
-- src/main/resources/assets/fluxite/models/block/fluxite_ore.json | 2026-12-12 07:36
-- src/main/resources/assets/fluxite/models/item/deepslate_fluxite_ore.json | 2026-12-12 07:36
-- src/main/resources/assets/fluxite/models/item/fluxite_ore.json | 2026-12-12 07:36
-- src/main/resources/assets/fluxite/sounds.json | 2026-12-10 21:52
-- src/main/resources/assets/fluxite/sounds/orbital_laser_end.ogg | 2026-12-11 14:11
-- src/main/resources/assets/fluxite/sounds/orbital_laser_loop.ogg | 2026-12-11 14:11
-- src/main/resources/assets/fluxite/sounds/orbital_laser_start.ogg | 2026-12-11 14:11
-- src/main/resources/data/fluxite/recipe/*_recolor.json | 2026-12-11 14:11
-- src/main/resources/META-INF/neoforge.mods.toml | 2026-12-10 23:10
+- src/main/java/com/fluxite/registry/ModDataComponents.java | 2026-12-12 22:14
+- src/main/java/com/fluxite/registry/ModCapabilities.java | 2026-12-07 17:44
+- src/main/java/com/fluxite/registry/ModMenus.java | 2026-12-07 17:44
+- src/main/java/com/fluxite/registry/ModRecipes.java | 2026-10-11 12:00
+- src/main/java/com/fluxite/registry/ModAttachments.java | 2026-09-26 15:07
+- src/main/java/com/fluxite/registry/ModEntityTypes.java | 2026-10-01 00:54
+- src/main/java/com/fluxite/registry/ModCreativeTabs.java | 2026-12-10 23:09
+- src/main/java/com/fluxite/data/MachineContentsData.java | 2026-12-12 22:14
+- src/main/java/com/fluxite/data/OreYield.java | 2026-10-17 12:30
+- src/main/java/com/fluxite/block/FluxiteAssemblerBlockEntity.java | 2026-12-12 22:14
+- src/main/java/com/fluxite/block/OreAssemblerBlockEntity.java | 2026-12-12 22:14
+- src/main/java/com/fluxite/block/BaseGeneratorBlockEntity.java | 2026-12-12 22:15
+- src/main/java/com/fluxite/block/FluxiteBatteryBlockEntity.java | 2026-12-10 22:20
+- src/main/java/com/fluxite/network/ServerPayloadHandler.java | 2026-12-12 07:42
+- src/main/java/com/fluxite/network/ModNetworking.java | 2026-12-12 07:42
+- src/main/java/com/fluxite/client/ClientSetup.java | 2026-12-11 01:57
+- src/main/java/com/fluxite/item/UpgradeTooltipHelper.java | 2026-10-04 13:34
+- src/main/resources/META-INF/neoforge.mods.toml | 2026-12-12 22:17
+- CHANGELOG.md | 2026-12-12 22:17
+- gradle.properties | 2026-09-15 21:52

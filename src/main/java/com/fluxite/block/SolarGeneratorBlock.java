@@ -40,6 +40,11 @@ public class SolarGeneratorBlock extends BaseGeneratorBlock {
     }
 
     @Override
+    protected boolean carriesContentsInItem() {
+        return true;
+    }
+
+    @Override
     protected BlockEntityType<? extends BaseGeneratorBlockEntity> getBlockEntityType() {
         return ModBlockEntities.SOLAR_GENERATOR.get();
     }

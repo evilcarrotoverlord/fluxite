@@ -2,14 +2,19 @@ package com.fluxite.block;
 
 import com.mojang.serialization.MapCodec;
 import com.fluxite.registry.ModBlockEntities;
+import com.fluxite.registry.ModDataComponents;
+import com.fluxite.registry.ModItems;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
@@ -23,6 +28,7 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import org.jetbrains.annotations.Nullable;
 
 public class OreAssemblerBlock extends BaseEntityBlock {
@@ -86,13 +92,49 @@ public class OreAssemblerBlock extends BaseEntityBlock {
         return InteractionResult.SUCCESS;
     }
 
+    /** No loot table: breaking the ore assembler pops a SINGLE item carrying its stored slots and FE. */
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (state.getBlock() != newState.getBlock()) {
-            if (level.getBlockEntity(pos) instanceof OreAssemblerBlockEntity be) {
-                be.dropContents(level, pos);
+        if (!level.isClientSide && state.getBlock() != newState.getBlock()) {
+            if (level.getBlockEntity(pos) instanceof OreAssemblerBlockEntity be && !be.isDropSuppressed()) {
+                ItemStack drop = new ItemStack(ModItems.ORE_ASSEMBLER.get());
+                drop.set(ModDataComponents.MACHINE_CONTENTS.get(), be.toContents());
+                Block.popResource(level, pos, drop);
             }
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
+    }
+
+    /** Creative breaks drop nothing, matching vanilla; the creative pick path supplies the item. */
+    @Override
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!level.isClientSide && player.isCreative()
+                && level.getBlockEntity(pos) instanceof OreAssemblerBlockEntity be) {
+            be.suppressDrop();
+        }
+        return super.playerWillDestroy(level, pos, state, player);
+    }
+
+    /** Placing a carried ore assembler restores its stored slots and energy. */
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof OreAssemblerBlockEntity be) {
+            var data = stack.get(ModDataComponents.MACHINE_CONTENTS.get());
+            if (data != null) {
+                be.loadContents(data);
+                be.setChanged();
+            }
+        }
+    }
+
+    /** Creative pick keeps the carried slots and energy on the stack. */
+    @Override
+    public ItemStack getCloneItemStack(BlockState state, HitResult target, LevelReader level, BlockPos pos, Player player) {
+        ItemStack stack = super.getCloneItemStack(state, target, level, pos, player);
+        if (level.getBlockEntity(pos) instanceof OreAssemblerBlockEntity be) {
+            stack.set(ModDataComponents.MACHINE_CONTENTS.get(), be.toContents());
+        }
+        return stack;
     }
 }

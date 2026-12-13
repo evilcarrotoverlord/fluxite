@@ -1,5 +1,6 @@
 package com.fluxite.block;
 
+import com.fluxite.data.MachineContentsData;
 import com.fluxite.data.UpgradeTiers;
 import com.fluxite.energy.IEnergyStorageLong;
 import com.fluxite.energy.AssemblerEnergyStorage;
@@ -41,6 +42,8 @@ import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /** Spends FE to auto-craft a matching {@link AssemblingRecipe} from the 8 input slots.
@@ -81,6 +84,8 @@ public class FluxiteAssemblerBlockEntity extends BlockEntity implements MenuProv
     private int progress = 0;
     private int requiredTicks = BASE_PROCESS_TICKS;
     private long energyPerTick = 0L;
+    /** Creative breaks drop nothing, matching vanilla; the creative pick path supplies the item. */
+    private boolean suppressDrop;
 
     private final AssemblerFaceMode[] sideModes = new AssemblerFaceMode[Direction.values().length];
 
@@ -250,8 +255,14 @@ public class FluxiteAssemblerBlockEntity extends BlockEntity implements MenuProv
             energyPerTick = Math.max(1L, (long) Math.ceil(adjustedCost / (double) requiredTicks));
 
             ItemStack output = itemHandler.getStackInSlot(OUTPUT_SLOT);
-            boolean outputRoom = output.isEmpty()
-                    || (ItemStack.isSameItemSameComponents(output, recipe.result()) && output.getCount() < output.getMaxStackSize());
+            ItemStack result = recipe.result();
+            // Count the recipe result too: filling the last free slot with a multi-item result
+            // would push the output past its stack limit.
+            boolean outputRoom = !result.isEmpty()
+                    && result.getCount() <= result.getMaxStackSize()
+                    && (output.isEmpty()
+                        || (ItemStack.isSameItemSameComponents(output, result)
+                            && output.getCount() + result.getCount() <= output.getMaxStackSize()));
 
             if (outputRoom && storedEnergy >= energyPerTick) {
                 storedEnergy -= energyPerTick;
@@ -350,23 +361,61 @@ public class FluxiteAssemblerBlockEntity extends BlockEntity implements MenuProv
 
     /** Public entry point for AssemblerItemHandler: any server-side slot change must reach the
      *  client block entity immediately (the renderer draws item icons straight from the client's
-     *  handler), not just be marked dirty for saving. */
+     *  handler), not just be marked dirty for saving. Full tag: the slots changed. */
     public void syncContentsChanged() {
-        setChangedAndSync();
+        setChanged();
+        if (level == null || level.isClientSide()) return;
+        BlockEntitySync.sendToTracking(this, ClientboundBlockEntityDataPacket.create(this));
     }
 
+    /** Per-tick updates only carry the render fields; resending every slot every tick while a
+     *  craft runs is pure overhead. Slot changes go through syncContentsChanged instead. */
     private void setChangedAndSync() {
         setChanged();
-        BlockEntitySync.syncToClients(this);
+        if (level == null || level.isClientSide()) return;
+        BlockEntitySync.sendToTracking(this,
+                ClientboundBlockEntityDataPacket.create(this, (be, registries) -> statusTag()));
     }
 
-    public void dropContents(Level level, BlockPos pos) {
-        for (int i = 0; i < itemHandler.getSlots(); i++) {
-            ItemStack stack = itemHandler.getStackInSlot(i);
-            if (!stack.isEmpty()) {
-                Block.popResource(level, pos, stack);
-            }
+    private CompoundTag statusTag() {
+        CompoundTag tag = new CompoundTag();
+        tag.putLong("Energy", storedEnergy);
+        tag.putInt("Progress", progress);
+        tag.putInt("RequiredTicks", requiredTicks);
+        tag.putLong("EnergyPerTick", energyPerTick);
+        int[] modes = new int[sideModes.length];
+        for (int i = 0; i < sideModes.length; i++) {
+            modes[i] = sideModes[i].ordinal();
         }
+        tag.putIntArray("SideModes", modes);
+        return tag;
+    }
+
+    public void suppressDrop() {
+        suppressDrop = true;
+    }
+
+    public boolean isDropSuppressed() {
+        return suppressDrop;
+    }
+
+    /** Snapshot of the slots and FE carried by the block item when this machine is broken. */
+    public MachineContentsData toContents() {
+        List<ItemStack> items = new ArrayList<>(SLOT_COUNT);
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            items.add(itemHandler.getStackInSlot(i).copy());
+        }
+        return new MachineContentsData(storedEnergy, items);
+    }
+
+    /** Restores a carried snapshot after the block is re-placed. */
+    public void loadContents(MachineContentsData data) {
+        List<ItemStack> items = data.items();
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            ItemStack stack = i < items.size() ? items.get(i) : ItemStack.EMPTY;
+            itemHandler.setStackInSlot(i, stack.copy());
+        }
+        storedEnergy = Math.min(data.energy(), getMaxEnergyStoredLong());
     }
 
     // ---------------------------------------------------------------
