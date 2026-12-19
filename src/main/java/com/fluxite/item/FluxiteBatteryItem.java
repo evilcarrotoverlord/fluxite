@@ -65,10 +65,7 @@ public class FluxiteBatteryItem extends FluxiteGeoBlockItem {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        BatteryItemEnergyStorage energy = new BatteryItemEnergyStorage(stack);
-        tooltip.add(Component.translatable("fluxite.tooltip.fe_stored",
-                FeFormat.format(energy.getEnergyStoredLong()), FeFormat.format(energy.getMaxEnergyStoredLong())));
-        tooltip.add(Component.literal("Shift-right-click to open the battery"));
+        UpgradeTooltipHelper.append(stack, tooltip, "battery_item", -1);
     }
 
     @Override

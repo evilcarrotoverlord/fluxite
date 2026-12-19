@@ -2,6 +2,7 @@ package com.fluxite.compat.jade;
 
 import com.fluxite.FluxiteMod;
 import com.fluxite.block.BaseCapacitorBlock;
+import com.fluxite.block.DysonTerminalBlock;
 import com.fluxite.block.FluxiteAssemblerBlock;
 import com.fluxite.block.FluxiteBatteryBlock;
 import com.fluxite.block.FluxiteCableBlock;
@@ -50,6 +51,7 @@ public class FluxiteJadePlugin implements IWailaPlugin {
         FluxiteBlockInfoProvider info = new FluxiteBlockInfoProvider();
         registration.registerBlockComponent(info, ReceiverBlock.class);
         registration.registerBlockComponent(info, RailgunBlock.class);
+        registration.registerBlockComponent(info, DysonTerminalBlock.class);
         registration.registerBlockComponent(info, FluxiteCableBlock.class);
         registration.registerBlockComponent(info, TransformerBlock.class);
         registration.registerBlockComponent(info, BaseCapacitorBlock.class);

@@ -77,17 +77,7 @@ public class FluxiteGeoBlockItem extends BlockItem implements GeoItem {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        Block block = getBlock();
-        if (block instanceof com.fluxite.block.SynapticCapacitorBlock) {
-            tooltip.add(Component.literal("Base capacity: " + FeFormat.format(com.fluxite.block.SynapticCapacitorBlockEntity.BASE_CAPACITY) + " FE"));
-        } else if (block instanceof com.fluxite.block.InfusedCapacitorBlock) {
-            tooltip.add(Component.literal("Base capacity: " + FeFormat.format(com.fluxite.block.InfusedCapacitorBlockEntity.BASE_CAPACITY) + " FE"));
-        } else if (block instanceof com.fluxite.block.BaseCapacitorBlock) {
-            tooltip.add(Component.literal("Base capacity: " + FeFormat.format(com.fluxite.block.BaseCapacitorBlockEntity.BASE_CAPACITY) + " FE"));
-        } else if (block instanceof com.fluxite.block.TransformerBlock) {
-            tooltip.add(Component.literal("Adds 20M RF/t base transfer rate"));
-            tooltip.add(Component.literal("Used to extract energy from the reciever multistructure"));
-        }
+        UpgradeTooltipHelper.append(stack, tooltip, "block", -1);
     }
 
     @Override

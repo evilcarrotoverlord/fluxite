@@ -32,20 +32,20 @@ public class RailgunMenu extends AbstractContainerMenu {
 
         // Three ammo feed slots: sails, frames, lasers. Each accepts only its own item; automation
         // can insert into any of them (type-filtered).
-        this.addSlot(new SlotItemHandler(blockEntity.itemHandler, 0, 184, 254));   // sails
-        this.addSlot(new SlotItemHandler(blockEntity.itemHandler, 1, 202, 254));   // frames
-        this.addSlot(new SlotItemHandler(blockEntity.itemHandler, 2, 220, 254));   // lasers
+        this.addSlot(new SlotItemHandler(blockEntity.itemHandler, 0, 14, 80));   // sails
+        this.addSlot(new SlotItemHandler(blockEntity.itemHandler, 1, 14, 98));   // frames
+        this.addSlot(new SlotItemHandler(blockEntity.itemHandler, 2, 14, 116));  // lasers
 
-        // Add Player Inventory (centered under the cube: 9*18=162px wide)
+        // Add Player Inventory
         for (int i = 0; i < 3; ++i) {
             for (int j = 0; j < 9; ++j) {
-                this.addSlot(new Slot(playerInventory, j + i * 9 + 9, 49 + j * 18, 288 + i * 18));
+                this.addSlot(new Slot(playerInventory, j + i * 9 + 9, 8 + j * 18, 166 + i * 18));
             }
         }
 
         // Add Player Hotbar
         for (int k = 0; k < 9; ++k) {
-            this.addSlot(new Slot(playerInventory, k, 49 + k * 18, 342));
+            this.addSlot(new Slot(playerInventory, k, 8 + k * 18, 226));
         }
     }
 

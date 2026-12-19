@@ -18,10 +18,7 @@ public class FluxiteBlinkStrikeItem extends AbilityModuleItem {
     }
 
     @Override
-    protected void appendModuleHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("fluxite.tooltip.blink_1"));
-        tooltip.add(Component.translatable("fluxite.tooltip.blink_2"));
-        tooltip.add(Component.translatable("fluxite.tooltip.blink_3"));
-        tooltip.add(Component.translatable("fluxite.tooltip.blink_4"));
+    protected String tooltipKind() {
+        return "module_blink";
     }
 }

@@ -27,17 +27,7 @@ public class FluxiteWarpItem extends AbilityModuleItem {
     }
 
     @Override
-    protected void appendModuleHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("fluxite.tooltip.warp_1"));
-        tooltip.add(Component.translatable("fluxite.tooltip.warp_2"));
-        tooltip.add(Component.translatable("fluxite.tooltip.warp_3"));
-        WarpTargetData target = stack.get(ModDataComponents.WARP_TARGET_DATA.get());
-        if (target != null) {
-            BlockPos pos = target.pos();
-            ResourceKey<Level> dimension = target.dimension();
-            tooltip.add(Component.translatable("fluxite.tooltip.warp_bookmark",
-                    pos.getX(), pos.getY(), pos.getZ(),
-                    dimension.location().getPath()));
-        }
+    protected String tooltipKind() {
+        return "module_warp";
     }
 }

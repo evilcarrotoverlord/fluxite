@@ -8,6 +8,7 @@ import com.fluxite.client.ReceiverBeamClientHandler;
 import com.fluxite.client.TotemEffectTracker;
 import net.minecraft.client.Minecraft;
 import com.fluxite.menu.DysonEditScreen;
+import com.fluxite.menu.DysonTerminalScreen;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public class ClientPayloadHandler {
@@ -75,6 +76,14 @@ public class ClientPayloadHandler {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player == null) return;
             minecraft.setScreen(new DysonEditScreen());
+        });
+    }
+
+    public static void handleTerminalTargetRejected(TerminalTargetRejectedPacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (Minecraft.getInstance().screen instanceof DysonTerminalScreen screen) {
+                screen.showBlockedTarget(payload.kind());
+            }
         });
     }
 }

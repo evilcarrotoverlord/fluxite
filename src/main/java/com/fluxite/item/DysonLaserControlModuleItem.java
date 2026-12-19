@@ -28,7 +28,7 @@ public class DysonLaserControlModuleItem extends AbilityModuleItem {
     }
 
     @Override
-    protected void appendModuleHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("fluxite.tooltip.orbital_laser_hint"));
+    protected String tooltipKind() {
+        return "module_laser";
     }
 }

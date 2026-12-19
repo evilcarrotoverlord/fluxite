@@ -3,6 +3,7 @@ package com.fluxite.compat.jade;
 import java.util.UUID;
 
 import com.fluxite.FluxiteMod;
+import com.fluxite.block.DysonTerminalBlockEntity;
 import com.fluxite.block.FluxiteBatteryBlockEntity;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.block.ReceiverBlockEntity;
@@ -39,6 +40,10 @@ public class FluxiteBlockInfoProvider implements IBlockComponentProvider {
             addOwner(tooltip, receiver.owner);
         } else if (accessor.getBlockEntity() instanceof RailgunBlockEntity railgun) {
             addOwner(tooltip, railgun.owner);
+        } else if (accessor.getBlockEntity() instanceof DysonTerminalBlockEntity terminal) {
+            addOwner(tooltip, terminal.owner);
+            tooltip.add(Component.literal("Access: " + (terminal.publicAccess ? "Public" : "Owner only"))
+                    .withStyle(ChatFormatting.GRAY));
         }
 
         long[] energy = energyOf(accessor);

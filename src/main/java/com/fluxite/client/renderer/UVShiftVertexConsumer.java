@@ -2,19 +2,26 @@ package com.fluxite.client.renderer;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
-/** VertexConsumer passthrough that shifts every U/V texture coordinate by a fixed pixel amount
- *  (0..64 texture space). Used by the radiator/fin glow passes to sample the glow artwork that
- *  sits 16px below the base art on fluxiteblock.png (v shift). */
+/** VertexConsumer passthrough that shifts every U/V texture coordinate by a fixed amount
+ *  (0..1 texture space). Optionally only shifts vertices whose original V falls in [vMin, vMax]. */
 public final class UVShiftVertexConsumer implements VertexConsumer {
 
     private final VertexConsumer wrapped;
     private final float uShift;
     private final float vShift;
+    private final float vMin;
+    private final float vMax;
 
     public UVShiftVertexConsumer(VertexConsumer wrapped, float uShift, float vShift) {
+        this(wrapped, uShift, vShift, 0f, 1f);
+    }
+
+    public UVShiftVertexConsumer(VertexConsumer wrapped, float uShift, float vShift, float vMin, float vMax) {
         this.wrapped = wrapped;
         this.uShift = uShift;
         this.vShift = vShift;
+        this.vMin = vMin;
+        this.vMax = vMax;
     }
 
     @Override
@@ -31,7 +38,11 @@ public final class UVShiftVertexConsumer implements VertexConsumer {
 
     @Override
     public VertexConsumer setUv(float u, float v) {
-        wrapped.setUv(u + uShift, v + vShift);
+        if (v >= vMin && v <= vMax) {
+            wrapped.setUv(u + uShift, v + vShift);
+        } else {
+            wrapped.setUv(u, v);
+        }
         return this;
     }
 

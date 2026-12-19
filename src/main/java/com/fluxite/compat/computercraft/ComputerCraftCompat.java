@@ -32,6 +32,11 @@ public final class ComputerCraftCompat {
         );
         event.registerBlockEntity(
                 PeripheralCapability.get(),
+                ModBlockEntities.DYSON_TERMINAL_BE.get(),
+                (be, side) -> new TerminalPeripheral((com.fluxite.block.DysonTerminalBlockEntity) be)
+        );
+        event.registerBlockEntity(
+                PeripheralCapability.get(),
                 ModBlockEntities.FLUXITE_BATTERY.get(),
                 (be, side) -> new BatteryPeripheral((com.fluxite.block.FluxiteBatteryBlockEntity) be)
         );

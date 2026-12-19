@@ -53,10 +53,7 @@ public class AbilityCoreItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        AbilityCoreEnergyStorage energy = new AbilityCoreEnergyStorage(stack);
-        tooltip.add(Component.translatable("fluxite.tooltip.fe_stored",
-                FeFormat.format(energy.getEnergyStoredLong()), FeFormat.format(energy.getMaxEnergyStoredLong())));
-        tooltip.add(Component.literal("Shift-right-click to open upgrades"));
+        UpgradeTooltipHelper.append(stack, tooltip, "ability_core", -1);
     }
 
     // ----- Item bar: charge level under the icon, coloured by the inserted storage-cell

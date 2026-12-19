@@ -44,10 +44,7 @@ public class AdvancedDysonModuleItem extends AbilityModuleItem {
     }
 
     @Override
-    protected void appendModuleHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("fluxite.tooltip.orbital_laser_hint"));
-        tooltip.add(Component.translatable("fluxite.tooltip.advanced_dyson_portal"));
-        tooltip.add(Component.translatable("fluxite.tooltip.advanced_dyson_portal_cost",
-                com.fluxite.energy.FeFormat.format(PORTAL_EXTRA_FOCUS_COST)));
+    protected String tooltipKind() {
+        return "module_laser_advanced";
     }
 }

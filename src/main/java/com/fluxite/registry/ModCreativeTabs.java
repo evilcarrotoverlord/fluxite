@@ -63,6 +63,7 @@ output.accept(ModItems.GENERATOR.get());
                         output.accept(ModItems.INFUSED_CAPACITOR_ITEM.get());
                         output.accept(ModItems.SYNAPTIC_CAPACITOR_ITEM.get());
                         output.accept(ModItems.COLLECTOR_EXTENDER_ITEM.get());
+						output.accept(ModItems.DYSON_TERMINAL_ITEM.get());
                         // Infusion Bridge (reactor refueling) only exists with DE installed.
                         if (net.neoforged.fml.ModList.get().isLoaded("draconicevolution")) {
                             output.accept(DraconicEvolutionCompat.INFUSION_BRIDGE_ITEM.get());

@@ -31,13 +31,17 @@ import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import org.slf4j.Logger;
+import com.mojang.logging.LogUtils;
 
 @Mod(FluxiteMod.MODID)
 public class FluxiteMod {
 
     public static final String MODID = "fluxite";
+    public static final Logger LOGGER = LogUtils.getLogger();
 
     public FluxiteMod(IEventBus modBus, ModContainer container) {
+        LOGGER.info("[Fluxite] init start (version {})", container.getModInfo().getVersion());
         container.registerConfig(ModConfig.Type.COMMON, DysonConfig.SPEC);
         if (FMLEnvironment.dist.isClient()) {
             container.registerExtensionPoint(IConfigScreenFactory.class, DysonConfigScreenFactory.WITH_CONFIG_SCREEN);
@@ -64,6 +68,7 @@ public class FluxiteMod {
         // FMLCommonSetupEvent fires after registries are populated; calling
         // DeferredHolder#get() in the constructor throws "unbound value".
         modBus.addListener(FMLCommonSetupEvent.class, event -> {
+            LOGGER.info("[Fluxite] common setup");
             AbilityRegistry.register(ModItems.FLUXITE_DRONE.get(), new FluxiteDroneAbility());
             AbilityRegistry.register(ModItems.FLUXITE_WARP.get(), new FluxiteWarpAbility());
             AbilityRegistry.register(ModItems.FLUXITE_BLINK_STRIKE.get(), new FluxiteBlinkStrikeAbility());
@@ -72,5 +77,6 @@ public class FluxiteMod {
     // sun is unusable, which OrbitalLaserAbility asks about via AdvancedDysonModuleItem.
     AbilityRegistry.register(ModItems.ADVANCED_DYSON_LASER_CONTROL_MODULE.get(), new OrbitalLaserAbility());
         });
+        LOGGER.info("[Fluxite] init done");
     }
 }

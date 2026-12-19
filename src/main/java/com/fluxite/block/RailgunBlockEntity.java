@@ -62,10 +62,13 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
      *  ServerPayloadHandler). A railgun never shoots without an owner (see tick). */
     public UUID owner = null;
 
-    /** The sphere pixel this railgun is aimed at (set from the GUI's cube widget via
-     *  ShootSailPacket). -1/-1 means no target selected yet. */
+    /** The sphere pixel this railgun is aimed at (resolved from owner targets). -1/-1 means none. */
     public int targetFace = -1;
     public int targetPixel = -1;
+    /** Mirrored owner targets per type (for GUI). */
+    public int sailTargetFace = -1, sailTargetPixel = -1;
+    public int frameTargetFace = -1, frameTargetPixel = -1;
+    public int laserTargetFace = -1, laserTargetPixel = -1;
 
     /** What this railgun launches. AUTO (the default) reads the ammunition slot, so a piped railgun
      *  does the right thing without being told; SAIL and FRAME pin the behaviour for automation
@@ -74,20 +77,50 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
      *  everything else. */
     public RailgunMode mode = RailgunMode.AUTO;
 
-    /** Resolved mode: LASER is itself, SAIL/FRAME are themselves, and AUTO takes its behaviour
-     *  from what the selected pixel still needs (sails first, then frames, then lasers).
-     *  Centralised so the GUI, the fire path and the targeting rules can never disagree. */
+    /** Resolved mode: LASER is itself, SAIL/FRAME are themselves, and AUTO picks by priority:
+     *  laser target -> frame target -> sail target (first ready target with matching ammo). */
     public RailgunMode effectiveMode() {
         if (mode != RailgunMode.AUTO) return mode;
+        if (level instanceof ServerLevel sl && owner != null) {
+            PlayerNetworkData p = DysonSphereSavedData.get(sl).playerData(owner);
+            if (canAutoFire(sl, p, RailgunMode.LASER)) return RailgunMode.LASER;
+            if (canAutoFire(sl, p, RailgunMode.FRAME)) return RailgunMode.FRAME;
+            if (canAutoFire(sl, p, RailgunMode.SAIL)) return RailgunMode.SAIL;
+            // Keep showing the highest-priority selected target even if not currently fireable.
+            if (p.hasLaserTarget()) return RailgunMode.LASER;
+            if (p.hasFrameTarget()) return RailgunMode.FRAME;
+            if (p.hasActiveTarget()) return RailgunMode.SAIL;
+        }
+        // Client / fallback: infer from the mirrored target pixel.
         SpherePixel pixel = targetPixel();
         if (pixel != null) {
             int sailsPerPixel = DysonConfig.sailsPerPixel();
             int framesPerPixel = Math.max(1, DysonConfig.framesPerPixel());
-            if (pixel.sailCount < sailsPerPixel) return RailgunMode.SAIL;
-            if (pixel.frameCount < framesPerPixel) return RailgunMode.FRAME;
-            if (canTakeLaserModule(pixel)) return RailgunMode.LASER;
+            if (pixel.isComplete(sailsPerPixel, framesPerPixel)) return RailgunMode.LASER;
+            if (pixel.sailCount >= sailsPerPixel && pixel.frameCount < framesPerPixel) return RailgunMode.FRAME;
         }
         return RailgunMode.SAIL;
+    }
+
+    private boolean canAutoFire(ServerLevel level, PlayerNetworkData p, RailgunMode candidate) {
+        int face; int idx;
+        if (candidate == RailgunMode.LASER) { face = p.laserTargetFace; idx = p.laserTargetPixel; }
+        else if (candidate == RailgunMode.FRAME) { face = p.frameTargetFace; idx = p.frameTargetPixel; }
+        else { face = p.targetFace; idx = p.targetPixel; }
+        if (face < 0 || idx < 0) return false;
+        DysonSphereSavedData data = DysonSphereSavedData.get(level);
+        if (face >= 6 || idx >= data.grid[face].length) return false;
+        SpherePixel pixel = data.grid[face][idx];
+        if (!hasAmmoFor(candidate)) return false;
+        if (candidate == RailgunMode.LASER) return canTakeLaserModule(pixel) && pixel.owner != null && pixel.owner.equals(owner);
+        if (candidate == RailgunMode.FRAME) return pixel.owner != null && pixel.owner.equals(owner)
+                && pixel.sailCount >= DysonConfig.sailsPerPixel() && pixel.frameCount < DysonConfig.framesPerPixel();
+        return pixel.sailCount < DysonConfig.sailsPerPixel() && (pixel.owner == null || pixel.owner.equals(owner));
+    }
+
+    private boolean hasAmmoFor(RailgunMode m) {
+        ItemStack ammo = itemHandler.getStackInSlot(slotFor(m));
+        return !ammo.isEmpty() && ammo.is(expectedAmmo(m)) && (m == RailgunMode.LASER || storedEnergy >= costPerShot);
     }
 
     /** The slot index backing a mode: 0 sail, 1 frame, 2 laser. */
@@ -597,28 +630,21 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
      *  railguns clear together the moment it completes. Frame-mode rails follow the owner's
      *  FRAME target, sail-mode rails the SAIL target, so two modes never stomp each other. */
     private void followOwnerTarget(ServerLevel level) {
-        PlayerNetworkData pData = DysonSphereSavedData.get(level).players.get(owner);
+        PlayerNetworkData pData = DysonSphereSavedData.get(level).playerData(owner);
         RailgunMode effective = effectiveMode();
-        int newFace = -1;
-        int newPixel = -1;
-        if (pData != null) {
-            if (effective == RailgunMode.LASER) {
-                newFace = pData.laserTargetFace;
-                newPixel = pData.laserTargetPixel;
-            } else if (effective == RailgunMode.FRAME) {
-                newFace = pData.frameTargetFace;
-                newPixel = pData.frameTargetPixel;
-            } else {
-                newFace = pData.targetFace;
-                newPixel = pData.targetPixel;
-            }
-        }
-        if (newFace != targetFace || newPixel != targetPixel) {
-            targetFace = newFace;
-            targetPixel = newPixel;
-            setChanged();
-            syncToClients();
-        }
+        int newFace; int newPixel;
+        if (effective == RailgunMode.LASER) { newFace = pData.laserTargetFace; newPixel = pData.laserTargetPixel; }
+        else if (effective == RailgunMode.FRAME) { newFace = pData.frameTargetFace; newPixel = pData.frameTargetPixel; }
+        else { newFace = pData.targetFace; newPixel = pData.targetPixel; }
+        boolean changed = newFace != targetFace || newPixel != targetPixel
+                || sailTargetFace != pData.targetFace || sailTargetPixel != pData.targetPixel
+                || frameTargetFace != pData.frameTargetFace || frameTargetPixel != pData.frameTargetPixel
+                || laserTargetFace != pData.laserTargetFace || laserTargetPixel != pData.laserTargetPixel;
+        targetFace = newFace; targetPixel = newPixel;
+        sailTargetFace = pData.targetFace; sailTargetPixel = pData.targetPixel;
+        frameTargetFace = pData.frameTargetFace; frameTargetPixel = pData.frameTargetPixel;
+        laserTargetFace = pData.laserTargetFace; laserTargetPixel = pData.laserTargetPixel;
+        if (changed) { setChanged(); syncToClients(); }
     }
 
     private void clearTargetAndSync() {
@@ -685,6 +711,12 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         tag.put("Inventory", itemHandler.serializeNBT(registries));
         tag.putInt("TargetFace", targetFace);
         tag.putInt("TargetPixel", targetPixel);
+        tag.putInt("SailTargetFace", sailTargetFace);
+        tag.putInt("SailTargetPixel", sailTargetPixel);
+        tag.putInt("FrameTargetFace", frameTargetFace);
+        tag.putInt("FrameTargetPixel", frameTargetPixel);
+        tag.putInt("LaserTargetFace", laserTargetFace);
+        tag.putInt("LaserTargetPixel", laserTargetPixel);
         tag.putInt("Mode", mode.ordinal());
         if (owner != null) {
             tag.putUUID("Owner", owner);
@@ -700,6 +732,12 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
         }
         targetFace = tag.contains("TargetFace") ? tag.getInt("TargetFace") : -1;
         targetPixel = tag.contains("TargetPixel") ? tag.getInt("TargetPixel") : -1;
+        sailTargetFace = tag.contains("SailTargetFace") ? tag.getInt("SailTargetFace") : -1;
+        sailTargetPixel = tag.contains("SailTargetPixel") ? tag.getInt("SailTargetPixel") : -1;
+        frameTargetFace = tag.contains("FrameTargetFace") ? tag.getInt("FrameTargetFace") : -1;
+        frameTargetPixel = tag.contains("FrameTargetPixel") ? tag.getInt("FrameTargetPixel") : -1;
+        laserTargetFace = tag.contains("LaserTargetFace") ? tag.getInt("LaserTargetFace") : -1;
+        laserTargetPixel = tag.contains("LaserTargetPixel") ? tag.getInt("LaserTargetPixel") : -1;
         // "Mode" supersedes the old boolean "FrameMode" key. The boolean is still read so a world
         // saved by an older build upgrades in place instead of resetting every railgun to AUTO.
         if (tag.contains("Mode")) {

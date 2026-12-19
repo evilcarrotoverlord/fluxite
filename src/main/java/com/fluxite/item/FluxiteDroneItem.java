@@ -16,8 +16,7 @@ public class FluxiteDroneItem extends AbilityModuleItem {
     }
 
     @Override
-    protected void appendModuleHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("fluxite.tooltip.drone_1"));
-        tooltip.add(Component.translatable("fluxite.tooltip.drone_2"));
+    protected String tooltipKind() {
+        return "module_drone";
     }
 }

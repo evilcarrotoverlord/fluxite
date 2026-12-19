@@ -16,6 +16,7 @@ import com.fluxite.block.SynapticCapacitorBlock;
 import com.fluxite.block.RailgunBlock;
 import com.fluxite.block.ReceiverBlock;
 import com.fluxite.block.TransformerBlock;
+import com.fluxite.block.DysonTerminalBlock;
 import com.fluxite.block.HeaterBlock;
 import net.minecraft.util.valueproviders.UniformInt;
 import net.minecraft.world.item.DyeColor;
@@ -157,6 +158,16 @@ public final class ModBlocks {
                     .sound(SoundType.METAL)
                     // Same as RAILGUN: collector_extender.geo.json doesn't fill the full cube.
                     .noOcclusion()));
+
+    public static final DeferredBlock<DysonTerminalBlock> DYSON_TERMINAL =
+            BLOCKS.register("dyson_terminal", () -> new DysonTerminalBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_CYAN)
+                    .strength(3.0f, 6.0f)
+                    .requiresCorrectToolForDrops()
+                    .sound(SoundType.METAL)
+                    .noOcclusion()
+                    .isSuffocating((state, level, pos) -> false)
+                    .isViewBlocking((state, level, pos) -> false)));
 
     public static final DeferredBlock<TransformerBlock> TRANSFORMER =
             BLOCKS.register("transformer", () -> new TransformerBlock(BlockBehaviour.Properties.of()

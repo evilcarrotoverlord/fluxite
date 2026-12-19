@@ -19,6 +19,9 @@ import software.bernie.geckolib.renderer.GeoBlockRenderer;
  *  core is redrawn full-bright, matching the emissive look of the old overlay. */
 public class FluxiteOreBlockEntityRenderer extends GeoBlockRenderer<FluxiteOreBlockEntity> {
 
+	// Compensates for the desaturated fluxiteblock atlas on fluxite ore crystals.
+	private static final int ORE_SATURATE_COLOR = 0xFF185151;
+
 	public FluxiteOreBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
 		super(new FluxiteOreModel());
 	}
@@ -37,7 +40,7 @@ public class FluxiteOreBlockEntityRenderer extends GeoBlockRenderer<FluxiteOreBl
 			}
 			case "ore" -> super.renderRecursively(poseStack, animatable, bone, OreRenderTypes.ORE, bufferSource,
 					bufferSource.getBuffer(OreRenderTypes.ORE), isReRender, partialTick, RenderSupport.FULL_BRIGHT,
-					packedOverlay, renderColor);
+					packedOverlay, ORE_SATURATE_COLOR);
 			default -> super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer,
 					isReRender, partialTick, packedLight, packedOverlay, renderColor);
 		}

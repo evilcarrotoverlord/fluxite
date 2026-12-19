@@ -47,16 +47,53 @@ public final class ModCapabilities {
         @Override public boolean isItemValid(int slot, ItemStack stack) { return false; }
     };
 
-    /** A configurable assembler face accepts item input unless it is OFF (NEUTRAL and PUSH both
-     *  accept input; PUSH additionally exports the result out this face). */
-private static boolean isAssemblerFaceAccepting(FluxiteAssemblerBlockEntity be, Direction side) {
-        return be.isConfigurable(side) || be.getSideMode(side) != AssemblerFaceMode.OFF;
-    }
+	/** A configurable assembler face accepts item input unless it is OFF (NEUTRAL and PUSH both
+	 *  accept input; PUSH additionally exports the result out this face). */
+	private static boolean isAssemblerFaceAccepting(FluxiteAssemblerBlockEntity be, Direction side) {
+		return be.isConfigurable(side) || be.getSideMode(side) != AssemblerFaceMode.OFF;
+	}
 
-    /** Same face rule as the assembler, for the ore assembler. */
-    private static boolean isOreAssemblerFaceAccepting(OreAssemblerBlockEntity be, Direction side) {
-        return be.isConfigurable(side) || be.getSideMode(side) != AssemblerFaceMode.OFF;
-    }
+	/** Same face rule as the assembler, for the ore assembler. */
+	private static boolean isOreAssemblerFaceAccepting(OreAssemblerBlockEntity be, Direction side) {
+		return be.isConfigurable(side) || be.getSideMode(side) != AssemblerFaceMode.OFF;
+	}
+
+	/** Exposes only the first {@code visibleCount} slots of {@code delegate}. Hides upgrade/battery
+	 *  slots from external automation so AE2 blocking mode (which scans all visible slots) does not
+	 *  mistake installed upgrades for pattern inputs clogging the machine. */
+	private static IItemHandler visibleSlots(IItemHandler delegate, int visibleCount) {
+		return new IItemHandler() {
+			@Override
+			public int getSlots() {
+				return Math.min(visibleCount, delegate.getSlots());
+			}
+
+			@Override
+			public ItemStack getStackInSlot(int slot) {
+				return slot >= 0 && slot < getSlots() ? delegate.getStackInSlot(slot) : ItemStack.EMPTY;
+			}
+
+			@Override
+			public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+				return slot >= 0 && slot < getSlots() ? delegate.insertItem(slot, stack, simulate) : stack;
+			}
+
+			@Override
+			public ItemStack extractItem(int slot, int amount, boolean simulate) {
+				return slot >= 0 && slot < getSlots() ? delegate.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+			}
+
+			@Override
+			public int getSlotLimit(int slot) {
+				return slot >= 0 && slot < getSlots() ? delegate.getSlotLimit(slot) : 0;
+			}
+
+			@Override
+			public boolean isItemValid(int slot, ItemStack stack) {
+				return slot >= 0 && slot < getSlots() && delegate.isItemValid(slot, stack);
+			}
+		};
+	}
 
     public static void register(RegisterCapabilitiesEvent event) {
         event.registerItem(
@@ -75,22 +112,26 @@ private static boolean isAssemblerFaceAccepting(FluxiteAssemblerBlockEntity be, 
                 ModBlockEntities.HEATER_BE.get(),
                 (be, side) -> be
         );
-        event.registerBlockEntity(
-                Capabilities.ItemHandler.BLOCK,
-                ModBlockEntities.ORE_ASSEMBLER.get(),
-                (be, side) -> side != null && !isOreAssemblerFaceAccepting(be, side) ? NO_ITEMS : be.getItemHandler()
-        );
+		event.registerBlockEntity(
+				Capabilities.ItemHandler.BLOCK,
+				ModBlockEntities.ORE_ASSEMBLER.get(),
+				(be, side) -> side != null && !isOreAssemblerFaceAccepting(be, side)
+						? NO_ITEMS
+						: visibleSlots(be.getItemHandler(), OreAssemblerBlockEntity.SLOT_COUNT - 3)
+		);
 
-        event.registerBlockEntity(
-                Capabilities.EnergyStorage.BLOCK,
-                ModBlockEntities.FLUXITE_ASSEMBLER.get(),
-                (be, side) -> be.getEnergyStorage()
-        );
-        event.registerBlockEntity(
-                Capabilities.ItemHandler.BLOCK,
-                ModBlockEntities.FLUXITE_ASSEMBLER.get(),
-                (be, side) -> side != null && !isAssemblerFaceAccepting(be, side) ? NO_ITEMS : be.getItemHandler()
-        );
+		event.registerBlockEntity(
+				Capabilities.EnergyStorage.BLOCK,
+				ModBlockEntities.FLUXITE_ASSEMBLER.get(),
+				(be, side) -> be.getEnergyStorage()
+		);
+		event.registerBlockEntity(
+				Capabilities.ItemHandler.BLOCK,
+				ModBlockEntities.FLUXITE_ASSEMBLER.get(),
+				(be, side) -> side != null && !isAssemblerFaceAccepting(be, side)
+						? NO_ITEMS
+						: visibleSlots(be.getItemHandler(), FluxiteAssemblerBlockEntity.OUTPUT_SLOT + 1)
+		);
 
         event.registerBlockEntity(
                 Capabilities.EnergyStorage.BLOCK,

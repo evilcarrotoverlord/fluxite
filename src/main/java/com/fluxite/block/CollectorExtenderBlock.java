@@ -123,36 +123,36 @@ public class CollectorExtenderBlock extends Block implements EntityBlock {
     @Override
     public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
         super.onPlace(state, level, pos, oldState, isMoving);
-        if (!isMoving) refreshNeighbourhood(level, pos);
+        if (!isMoving) refreshAround(level, pos);
     }
 
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
         super.onRemove(state, level, pos, newState, isMoving);
-        if (!isMoving) refreshNeighbourhood(level, pos);
+        if (!isMoving) refreshAround(level, pos);
     }
 
     /**
-     * Placing or breaking a block only notifies the blocks directly beside it, but a ring
-     * only becomes complete when its very last piece goes down - at which point every piece
-     * already on the ring has to re-aim at the receiver. This re-evaluates each extender in
-     * the neighbourhood so the whole ring snaps into place no matter which piece was placed
-     * last. The guard stops the setBlock calls below from bouncing straight back in here.
+     * Re-links every extender that a change at {@code center} can affect.
+     *
+     * <p>Linking is decided per receiver, not per block: the last piece of a ring has to
+     * re-link the pieces on the opposite side, which sit up to ten blocks away on a
+     * radius-5 ring. Re-evaluating only the neighbourhood of the changed block left those
+     * far pieces unlinked, so the receiver never counted the ring (and only replacing the
+     * receiver, whose state changes cascade round the ring, appeared to fix it). Finding
+     * the receivers in range and rebuilding each whole ring avoids that.
+     *
+     * <p>The guard stops the setBlock calls below from bouncing straight back in here.
      */
-    private void refreshNeighbourhood(Level level, BlockPos center) {
+    static void refreshAround(Level level, BlockPos center) {
         if (level.isClientSide() || REFRESHING) return;
         REFRESHING = true;
         try {
-            for (int dx = -MAX_RING - 1; dx <= MAX_RING + 1; dx++) {
-                for (int dy = -1; dy <= 1; dy++) {
-                    for (int dz = -MAX_RING - 1; dz <= MAX_RING + 1; dz++) {
-                        BlockPos pos = center.offset(dx, dy, dz);
-                        if (!(level.getBlockState(pos).getBlock() instanceof CollectorExtenderBlock)) continue;
-                        BlockState current = level.getBlockState(pos);
-                        BlockState next = calculateRingState(level, pos, current, null);
-                        if (!next.equals(current)) {
-                            level.setBlock(pos, next, Block.UPDATE_ALL);
-                        }
+            for (int dx = -MAX_RING; dx <= MAX_RING; dx++) {
+                for (int dz = -MAX_RING; dz <= MAX_RING; dz++) {
+                    BlockPos receiverPos = center.offset(dx, 0, dz);
+                    if (level.getBlockState(receiverPos).is(ModBlocks.RECEIVER.get())) {
+                        refreshReceiver(level, receiverPos);
                     }
                 }
             }
@@ -161,12 +161,31 @@ public class CollectorExtenderBlock extends Block implements EntityBlock {
         }
     }
 
+    /** Re-evaluates every extender in one receiver's ring area and pushes the new ring
+     *  count/capacity to that receiver straight away instead of waiting for its poll. */
+    private static void refreshReceiver(Level level, BlockPos receiverPos) {
+        for (int dx = -MAX_RING; dx <= MAX_RING; dx++) {
+            for (int dz = -MAX_RING; dz <= MAX_RING; dz++) {
+                BlockPos pos = receiverPos.offset(dx, 0, dz);
+                BlockState current = level.getBlockState(pos);
+                if (!(current.getBlock() instanceof CollectorExtenderBlock)) continue;
+                BlockState next = calculateRingState(level, pos, current, null);
+                if (!next.equals(current)) {
+                    level.setBlock(pos, next, Block.UPDATE_ALL);
+                }
+            }
+        }
+        if (level.getBlockEntity(receiverPos) instanceof ReceiverBlockEntity receiver) {
+            receiver.refreshStructureCapacity();
+        }
+    }
+
     /**
  * @param self the position being placed, which is not in the world yet and so has to be
  *             counted as an extender by hand, or null when the block is already placed.
  */
-    private BlockState calculateRingState(LevelAccessor level, BlockPos pos, BlockState currentState,
-                                          @Nullable BlockPos self) {
+    private static BlockState calculateRingState(LevelAccessor level, BlockPos pos, BlockState currentState,
+                                                 @Nullable BlockPos self) {
         // Facing is decided by the nearest receiver in range alone, so a piece dropped into a
         // half-built ring bends into place straight away instead of waiting on the last piece.
         BlockPos receiverPos = findReceiverInRange(level, pos);
@@ -191,7 +210,7 @@ public class CollectorExtenderBlock extends Block implements EntityBlock {
     }
 
     /** Closest receiver on the same level within MAX_RING, ignoring whether its rings are built. */
-    private @Nullable BlockPos findReceiverInRange(LevelAccessor level, BlockPos pos) {
+    private static @Nullable BlockPos findReceiverInRange(LevelAccessor level, BlockPos pos) {
         for (int radius = 1; radius <= MAX_RING; radius++) {
             for (int dx = -radius; dx <= radius; dx++) {
                 for (int dz = -radius; dz <= radius; dz++) {
@@ -204,14 +223,14 @@ public class CollectorExtenderBlock extends Block implements EntityBlock {
         return null;
     }
 
-    private boolean ringsFormedUpTo(LevelAccessor level, BlockPos center, int upTo, @Nullable BlockPos self) {
+    private static boolean ringsFormedUpTo(LevelAccessor level, BlockPos center, int upTo, @Nullable BlockPos self) {
         for (int radius = 1; radius <= upTo; radius++) {
             if (!isRingComplete(level, center, radius, self)) return false;
         }
         return true;
     }
 
-    private boolean isRingComplete(LevelAccessor level, BlockPos center, int radius, @Nullable BlockPos self) {
+    private static boolean isRingComplete(LevelAccessor level, BlockPos center, int radius, @Nullable BlockPos self) {
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
                 if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
@@ -239,7 +258,7 @@ public class CollectorExtenderBlock extends Block implements EntityBlock {
      *
      * @param dx receiver.x - piece.x, so the piece's own offset from the receiver is -dx.
      */
-    private Direction facingFor(int dx, int dz, boolean isCorner) {
+    private static Direction facingFor(int dx, int dz, boolean isCorner) {
         int cx = -dx;
         int cz = -dz;
         if (isCorner) {

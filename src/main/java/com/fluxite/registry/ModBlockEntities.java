@@ -16,6 +16,7 @@ import com.fluxite.block.SynapticCapacitorBlockEntity;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.block.ReceiverBlockEntity;
 import com.fluxite.block.TransformerBlockEntity;
+import com.fluxite.block.DysonTerminalBlockEntity;
 import com.fluxite.block.HeaterBlockEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -81,6 +82,10 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CollectorExtenderBlockEntity>> EXTENDER_BE =
             BLOCK_ENTITY_TYPES.register("collector_extender", () -> BlockEntityType.Builder.of(
                     CollectorExtenderBlockEntity::new, ModBlocks.COLLECTOR_EXTENDER.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DysonTerminalBlockEntity>> DYSON_TERMINAL_BE =
+            BLOCK_ENTITY_TYPES.register("dyson_terminal", () -> BlockEntityType.Builder.of(
+                    DysonTerminalBlockEntity::new, ModBlocks.DYSON_TERMINAL.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TransformerBlockEntity>> TRANSFORMER_BE =
             BLOCK_ENTITY_TYPES.register("transformer", () -> BlockEntityType.Builder.of(

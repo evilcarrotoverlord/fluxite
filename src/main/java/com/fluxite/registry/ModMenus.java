@@ -2,6 +2,7 @@ package com.fluxite.registry;
 
 import com.fluxite.menu.AbilityCoreMenu;
 import com.fluxite.menu.BatteryMenu;
+import com.fluxite.menu.DysonTerminalMenu;
 import com.fluxite.menu.FluxiteAssemblerMenu;
 import com.fluxite.menu.OreAssemblerMenu;
 import com.fluxite.menu.GeneratorMenu;
@@ -47,6 +48,9 @@ public final class ModMenus {
 
     public static final DeferredHolder<MenuType<?>, MenuType<ReceiverMenu>> RECEIVER_MENU =
             MENU_TYPES.register("receiver", () -> IMenuTypeExtension.create(ReceiverMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<DysonTerminalMenu>> DYSON_TERMINAL_MENU =
+            MENU_TYPES.register("dyson_terminal", () -> IMenuTypeExtension.create(DysonTerminalMenu::new));
 
     public static final DeferredHolder<MenuType<?>, MenuType<HeaterMenu>> HEATER_MENU =
             MENU_TYPES.register("heater", () -> IMenuTypeExtension.create(HeaterMenu::new));

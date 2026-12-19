@@ -92,6 +92,18 @@ public class FluxiteLampBlock extends BaseEntityBlock {
 		}
 	}
 
+	@Override
+	public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+		super.onPlace(state, level, pos, oldState, movedByPiston);
+		LampGroups.invalidate(level);
+	}
+
+	@Override
+	protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+		super.onRemove(state, level, pos, newState, movedByPiston);
+		LampGroups.invalidate(level);
+	}
+
 	private static BlockState withAdjacency(BlockState state, Level level, BlockPos pos) {
 		return state
 				.setValue(NORTH, hasNeighbor(level, pos, Direction.NORTH))

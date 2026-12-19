@@ -9,9 +9,11 @@ import com.fluxite.client.renderer.FluxiteCableBlockEntityRenderer;
 import com.fluxite.client.renderer.FluxiteLampBlockEntityRenderer;
 import com.fluxite.client.renderer.FluxiteOreBlockEntityRenderer;
 import com.fluxite.menu.AdvancedModularMachineScreen;
+import com.fluxite.menu.DysonTerminalScreen;
 import com.fluxite.menu.GeneratorScreen;
 import com.fluxite.client.renderer.BaseCapacitorBlockEntityRenderer;
 import com.fluxite.client.renderer.CollectorExtenderBlockEntityRenderer;
+import com.fluxite.client.renderer.DysonTerminalBlockEntityRenderer;
 import com.fluxite.client.renderer.InfusedCapacitorBlockEntityRenderer;
 import com.fluxite.client.renderer.SynapticCapacitorBlockEntityRenderer;
 import com.fluxite.client.renderer.InfusionBridgeBlockEntityRenderer;
@@ -24,6 +26,7 @@ import com.fluxite.menu.RailgunScreen;
 import com.fluxite.menu.HeaterScreen;
 import com.fluxite.menu.ReceiverScreen;
 import com.fluxite.registry.ModBlockEntities;
+import com.fluxite.registry.ModBlocks;
 import com.fluxite.registry.ModEntityTypes;
 import com.fluxite.registry.ModMenus;
 import net.neoforged.api.distmarker.Dist;
@@ -32,6 +35,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import software.bernie.geckolib.renderer.GeoBlockRenderer;
 
 @EventBusSubscriber(modid = "fluxite", value = Dist.CLIENT)
@@ -51,6 +55,7 @@ public final class ClientSetup {
         // Railgun/Receiver (merged in from the standalone "fluxiterg" addon).
         event.register(ModMenus.RAILGUN_MENU.get(), RailgunScreen::new);
         event.register(ModMenus.RECEIVER_MENU.get(), ReceiverScreen::new);
+        event.register(ModMenus.DYSON_TERMINAL_MENU.get(), DysonTerminalScreen::new);
         event.register(ModMenus.HEATER_MENU.get(), HeaterScreen::new);
         event.register(ModMenus.FLUXMETER_MENU.get(), FluxmeterScreen::new);
     }
@@ -58,6 +63,19 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
         ModKeyMappings.register(event);
+    }
+
+    /** Fluxite block uses the desaturated fluxiteblock atlas; tint it back to full saturation. */
+    @SubscribeEvent
+    public static void onRegisterBlockColors(RegisterColorHandlersEvent.Block event) {
+        event.register((state, level, pos, tintIndex) -> tintIndex == 0 ? 0xFF24E0E0 : 0xFFFFFFFF,
+                ModBlocks.FLUXITE_BLOCK.get());
+    }
+
+    @SubscribeEvent
+    public static void onRegisterItemColors(RegisterColorHandlersEvent.Item event) {
+        event.register((stack, tintIndex) -> tintIndex == 0 ? 0xFF24E0E0 : 0xFFFFFFFF,
+                ModBlocks.FLUXITE_BLOCK.get().asItem());
     }
 
     @SubscribeEvent
@@ -77,6 +95,7 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.SYNAPTIC_CAPACITOR_BE.get(), SynapticCapacitorBlockEntityRenderer::new);
         // Extender: rotates to FACING and picks the straight/corner bone set from CORNER.
         event.registerBlockEntityRenderer(ModBlockEntities.EXTENDER_BE.get(), CollectorExtenderBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.DYSON_TERMINAL_BE.get(), DysonTerminalBlockEntityRenderer::new);
         // Assembler: geo/assembler.geo.json; furnace-style FACING rotation, glowing result
         // window while crafting, item icons rendered on the 8 input slots + window slot.
         event.registerBlockEntityRenderer(ModBlockEntities.ORE_ASSEMBLER.get(), OreAssemblerBlockEntityRenderer::new);

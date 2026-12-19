@@ -10,6 +10,7 @@ import com.fluxite.data.UpgradeTiers;
 import com.fluxite.ability.OrbitalLaserAbility;
 import com.fluxite.ability.OrbitalLaserFailure;
 import com.fluxite.ability.OrbitalLaserServerShots;
+import com.fluxite.block.DysonTerminalBlockEntity;
 import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.block.ReceiverBlockEntity;
 import com.fluxite.block.HeaterBlockEntity;
@@ -25,6 +26,7 @@ import com.fluxite.data.RailgunMode;
 import com.fluxite.data.SpherePixel;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -291,6 +293,111 @@ public class ServerPayloadHandler {
             // Targeting rules live in RailgunBlockEntity.tryTargetPixel so the GUI and the
             // CC:Tweaked peripheral enforce exactly the same thing.
             RailgunBlockEntity.tryTargetPixel(level, railgun, player.getUUID(), face, pixelIdx);
+        });
+    }
+
+    /** Pixel selection from the Dyson Terminal's cube. kind: 0=sail, 1=frame, 2=laser.
+     *  Three independent targets (matches PlayerNetworkData sail/frame/laser target pairs). */
+    public static void handleTargetTerminalPixel(TargetTerminalPixelPacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            ServerLevel level = player.serverLevel();
+            BlockEntity be = level.getBlockEntity(payload.pos());
+            if (!(be instanceof DysonTerminalBlockEntity terminal)) return;
+            if (terminal.getBlockPos().distSqr(player.blockPosition()) > MAX_INTERACT_DIST_SQR) return;
+            if (terminal.owner == null) {
+                terminal.owner = player.getUUID();
+                terminal.setChanged();
+                terminal.syncToClients();
+            } else if (!terminal.owner.equals(player.getUUID())) {
+                player.displayClientMessage(Component.literal("Only the terminal owner can select pixels"), true);
+                return;
+            }
+
+            int face = payload.face();
+            int pixelIdx = payload.pixel();
+            int kind = payload.kind();
+            DysonSphereSavedData data = DysonSphereSavedData.get(level);
+            if (face < 0 || face >= 6 || pixelIdx < 0 || pixelIdx >= data.grid[face].length) return;
+            if (data.isPixelLockedByMove(face, pixelIdx)) return;
+            SpherePixel pixel = data.grid[face][pixelIdx];
+            PlayerNetworkData pData = data.playerData(player.getUUID());
+
+            if (kind == 0) { // sail
+                if (pData.hasActiveTarget()) {
+                    SpherePixel current = data.grid[pData.targetFace][pData.targetPixel];
+                    boolean finished = current.sailCount >= DysonConfig.sailsPerPixel();
+                    if (finished) pData.clearTarget();
+                    else {
+                        PacketDistributor.sendToPlayer(player, new TerminalTargetRejectedPacket(kind));
+                        return;
+                    }
+                }
+                if (pixel.owner != null && !pixel.owner.equals(player.getUUID()) && pixel.sailCount > 0) return;
+                if (pixel.sailCount >= DysonConfig.sailsPerPixel()) return;
+                pData.targetFace = face;
+                pData.targetPixel = pixelIdx;
+                if (pixel.owner == null) pixel.owner = player.getUUID();
+                terminal.sailTargetFace = face;
+                terminal.sailTargetPixel = pixelIdx;
+            } else if (kind == 1) { // frame (needs own sail-complete pixel)
+                if (pData.hasFrameTarget()) {
+                    SpherePixel cur = data.grid[pData.frameTargetFace][pData.frameTargetPixel];
+                    boolean done = cur.frameCount >= DysonConfig.framesPerPixel();
+                    if (done) pData.clearFrameTarget();
+                    else {
+                        PacketDistributor.sendToPlayer(player, new TerminalTargetRejectedPacket(kind));
+                        return;
+                    }
+                }
+                if (pixel.owner == null || !pixel.owner.equals(player.getUUID())) return;
+                if (pixel.sailCount < DysonConfig.sailsPerPixel() || pixel.frameCount >= DysonConfig.framesPerPixel()) return;
+                pData.frameTargetFace = face;
+                pData.frameTargetPixel = pixelIdx;
+                terminal.frameTargetFace = face;
+                terminal.frameTargetPixel = pixelIdx;
+            } else if (kind == 2) { // laser (needs own fully framed pixel)
+                if (pData.hasLaserTarget()) {
+                    SpherePixel cur = data.grid[pData.laserTargetFace][pData.laserTargetPixel];
+                    if (cur.isLaserComplete()) pData.clearLaserTarget();
+                    else {
+                        PacketDistributor.sendToPlayer(player, new TerminalTargetRejectedPacket(kind));
+                        return;
+                    }
+                }
+                if (pixel.owner == null || !pixel.owner.equals(player.getUUID())) return;
+                if (!RailgunBlockEntity.canTakeLaserModule(pixel)) return;
+                pData.laserTargetFace = face;
+                pData.laserTargetPixel = pixelIdx;
+                terminal.laserTargetFace = face;
+                terminal.laserTargetPixel = pixelIdx;
+            } else {
+                return;
+            }
+            terminal.setChanged();
+            terminal.syncToClients();
+            data.setDirty();
+        });
+    }
+
+    public static void handleToggleTerminalAccess(ToggleTerminalAccessPacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            ServerLevel level = player.serverLevel();
+            BlockEntity be = level.getBlockEntity(payload.pos());
+            if (!(be instanceof DysonTerminalBlockEntity terminal)) return;
+            if (terminal.getBlockPos().distSqr(player.blockPosition()) > MAX_INTERACT_DIST_SQR) return;
+            if (terminal.owner == null) {
+                terminal.owner = player.getUUID();
+                terminal.setChanged();
+            }
+            if (!terminal.owner.equals(player.getUUID())) {
+                player.displayClientMessage(Component.literal("Only the terminal owner can change access"), true);
+                return;
+            }
+            terminal.publicAccess = !terminal.publicAccess;
+            terminal.setChanged();
+            terminal.syncToClients();
         });
     }
 

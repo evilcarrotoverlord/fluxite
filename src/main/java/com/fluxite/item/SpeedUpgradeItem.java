@@ -15,10 +15,6 @@ public class SpeedUpgradeItem extends BaseUpgradeItem {
 
     @Override
     protected void appendUpgradeTooltip(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        int percent = UpgradeTiers.SPEED_PERCENT_PER_ITEM[getTier()];
-        tooltip.add(Component.translatable("fluxite.tooltip.speed_upgrade", percent));
-        tooltip.add(Component.literal("Max useful stack: " + UpgradeTiers.SPEED_MAX_STACK[getTier()]));
-        String line = UpgradeTooltipHelper.machineSpecificLine("speed");
-        if (line != null) tooltip.add(Component.literal(line));
+        UpgradeTooltipHelper.append(stack, tooltip, "speed", getTier());
     }
 }

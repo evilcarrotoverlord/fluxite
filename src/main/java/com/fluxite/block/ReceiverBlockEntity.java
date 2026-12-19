@@ -333,7 +333,7 @@ public class ReceiverBlockEntity extends BlockEntity implements GeoBlockEntity, 
      *  of its ring is an extender linked to this receiver, and a half ring adds nothing).
      *  The transfer rate is the base 10 MRF/t plus +20 MRF/t per connected transformer,
      *  doubled the same way per ring: x1 with no ring, x2 with one, x4 with two, etc. */
-    private void refreshStructureCapacity() {
+    void refreshStructureCapacity() {
         int rings = 0;
         int capacitors = 0;
         int infusedCapacitors = 0;

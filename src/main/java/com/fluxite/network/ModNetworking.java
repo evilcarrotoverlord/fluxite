@@ -13,6 +13,9 @@ import com.fluxite.network.ShootSailPacket;
 import com.fluxite.network.StartSailMovePacket;
 import com.fluxite.network.SyncDysonSpherePacket;
 import com.fluxite.network.SyncPlayerEnergyPacket;
+import com.fluxite.network.TargetTerminalPixelPacket;
+import com.fluxite.network.TerminalTargetRejectedPacket;
+import com.fluxite.network.ToggleTerminalAccessPacket;
 import com.fluxite.network.ToggleRailgunModePacket;
 import com.fluxite.network.HeaterRadiusPacket;
 import com.fluxite.network.FluxmeterLimitPacket;
@@ -90,6 +93,21 @@ java.util.function.Supplier<IPayloadHandler<T>> handler) {
                 ShootSailPacket.TYPE,
                 ShootSailPacket.STREAM_CODEC,
                 ServerPayloadHandler::handleShootSail
+        );
+        registrar.playToServer(
+                TargetTerminalPixelPacket.TYPE,
+                TargetTerminalPixelPacket.STREAM_CODEC,
+                ServerPayloadHandler::handleTargetTerminalPixel
+        );
+        registrar.playToServer(
+                ToggleTerminalAccessPacket.TYPE,
+                ToggleTerminalAccessPacket.STREAM_CODEC,
+                ServerPayloadHandler::handleToggleTerminalAccess
+        );
+        playToClient(registrar,
+                TerminalTargetRejectedPacket.TYPE,
+                TerminalTargetRejectedPacket.STREAM_CODEC,
+                () -> ClientPayloadHandler::handleTerminalTargetRejected
         );
         registrar.playToServer(
                 StartSailMovePacket.TYPE,

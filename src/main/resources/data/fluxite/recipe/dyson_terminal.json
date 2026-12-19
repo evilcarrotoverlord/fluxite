@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "pip",
+    "sls",
+    "ppp"
+  ],
+  "key": {
+    "p": { "item": "fluxite:fluxite_plate" },
+    "i": { "item": "fluxite:fluxite_plate_infused" },
+    "l": { "item": "fluxite:fluxite_logic_array" },
+    "s": { "item": "fluxite:fluxite_shard" }
+  },
+  "result": {
+    "id": "fluxite:dyson_terminal",
+    "count": 1
+  }
+}

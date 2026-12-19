@@ -33,8 +33,7 @@ public class ResistorNodeItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("fluxite.tooltip.resistor_node"));
-        tooltip.add(Component.translatable("fluxite.tooltip.resistor_node_drone", (int) (DRONE_REDUCTION[tier] * 100)));
+        UpgradeTooltipHelper.append(stack, tooltip, "defense", tier);
     }
 
     /** Installed node's tier (0/1/2), or -1 with no core / an empty defense slot. */

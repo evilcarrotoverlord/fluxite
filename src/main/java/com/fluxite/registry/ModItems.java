@@ -184,6 +184,9 @@ public final class ModItems {
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> COLLECTOR_EXTENDER_ITEM =
             ITEMS.register("collector_extender", () -> new FluxiteGeoBlockItem(ModBlocks.COLLECTOR_EXTENDER.get(),
                     new Item.Properties(), geo("collector_extender.geo.json"), blockTexture("fluxiteblock"), itemAnimation("collector_extender")));
+    public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> DYSON_TERMINAL_ITEM =
+            ITEMS.register("dyson_terminal", () -> new FluxiteGeoBlockItem(ModBlocks.DYSON_TERMINAL.get(),
+                    new Item.Properties(), geo("dyson_terminal.geo.json"), blockTexture("fluxiteblock"), itemAnimation("dyson_terminal")));
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> TRANSFORMER_ITEM =
             ITEMS.register("transformer", () -> new FluxiteGeoBlockItem(ModBlocks.TRANSFORMER.get(),
                     new Item.Properties(), geo("transformer.geo.json"), blockTexture("fluxiteblock"), itemAnimation("transformer")));
@@ -206,7 +209,7 @@ public final class ModItems {
         String name = color == DyeColor.CYAN ? "fluxite_lamp" : color.getName() + "_fluxite_lamp";
         net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> item =
                 ITEMS.register(name, () -> new FluxiteGeoBlockItem(ModBlocks.lamp(color).get(),
-                        new Item.Properties(), geo("fluxite_lamp.geo.json"), blockTexture("fluxite_lamp"),
+                        new Item.Properties(), geo("fluxite_lamp.geo.json"), blockTexture("fluxiteblock"),
                         itemAnimation("fluxite_lamp")));
         LAMP_ITEMS.put(color, item);
         return item;

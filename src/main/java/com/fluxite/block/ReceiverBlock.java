@@ -68,6 +68,14 @@ public class ReceiverBlock extends Block implements EntityBlock {
         return new ReceiverBlockEntity(pos, state);
     }
 
+    /** A receiver placed after its extenders has to pull them into line itself; waiting for
+     *  neighbour cascades only works while the pieces still change state. */
+    @Override
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean isMoving) {
+        super.onPlace(state, level, pos, oldState, isMoving);
+        if (!isMoving) CollectorExtenderBlock.refreshAround(level, pos);
+    }
+
     /** Binds the collector to whoever placed it - only that player's network can ever charge it. */
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {

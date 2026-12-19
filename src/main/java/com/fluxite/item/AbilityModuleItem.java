@@ -12,8 +12,8 @@ import java.util.List;
 
 /** Base for ability module items (Drone/Warp/Blink Strike/Dyson Laser Control). Each one carries its
  *  own {@link AbilityModuleData} component with its upgrade slots; the Ability Core copies those
- *  into/out of its expansion slots when the module is placed/removed. Subclasses append their own
- *  flavour lines via {@link #appendModuleHoverText}.
+ *  into/out of its expansion slots when the module is placed/removed. Subclasses pick their central
+ *  tooltip text via {@link #tooltipKind()}.
  *
  *  <p><b>How many upgrade slots a module offers is per-module</b>, not the core's global
  *  {@link UpgradeTiers#EXPANSION_SLOTS_PER_ABILITY}. The core always reserves three slots per row so
@@ -69,16 +69,9 @@ public abstract class AbilityModuleItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        AbilityModuleData data = stack.get(ModDataComponents.ABILITY_MODULE_DATA.get());
-        if (data != null) {
-            long saved = data.items().stream().filter(itemStack -> !itemStack.isEmpty()).count();
-            if (saved > 0) {
-                tooltip.add(Component.translatable("fluxite.tooltip.module_saved", saved));
-            }
-        }
-        appendModuleHoverText(stack, context, tooltip, flag);
+        UpgradeTooltipHelper.append(stack, tooltip, tooltipKind(), -1);
     }
 
-    /** Ability-specific hover lines (e.g. Drone/Warp/Blink instructions). */
-    protected void appendModuleHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {}
+    /** Key used by the central tooltip client for this module's universal and Core-UI lines. */
+    protected abstract String tooltipKind();
 }
