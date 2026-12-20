@@ -401,6 +401,37 @@ public class ServerPayloadHandler {
         });
     }
 
+    public static void handleToggleTerminalHologram(ToggleTerminalHologramPacket payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) return;
+            ServerLevel level = player.serverLevel();
+            BlockEntity be = level.getBlockEntity(payload.pos());
+            if (!(be instanceof DysonTerminalBlockEntity terminal)) return;
+            if (terminal.getBlockPos().distSqr(player.blockPosition()) > MAX_INTERACT_DIST_SQR) return;
+            if (terminal.owner == null) {
+                terminal.owner = player.getUUID();
+                terminal.setChanged();
+            }
+            if (!terminal.owner.equals(player.getUUID())) {
+                player.displayClientMessage(Component.literal("Only the terminal owner can toggle the hologram"), true);
+                return;
+            }
+            terminal.hologram = !terminal.hologram;
+            terminal.setChanged();
+            terminal.syncToClients();
+            net.minecraft.core.BlockPos lightPos = payload.pos().above();
+            net.minecraft.world.level.block.state.BlockState above = level.getBlockState(lightPos);
+            if (terminal.hologram) {
+                if (above.isAir()) {
+                    level.setBlock(lightPos, net.minecraft.world.level.block.Blocks.LIGHT.defaultBlockState()
+                            .setValue(net.minecraft.world.level.block.LightBlock.LEVEL, 15), 3);
+                }
+            } else if (above.is(net.minecraft.world.level.block.Blocks.LIGHT)) {
+                level.removeBlock(lightPos, false);
+            }
+        });
+    }
+
     /** Points the player's own network at one of their receivers.
      *
      *  <p>The main receiver is per-player (it lives in {@link PlayerNetworkData}), so each player
@@ -523,17 +554,33 @@ railgun.mode = railgun.mode.next();
             if (!(context.player() instanceof ServerPlayer player)) return;
             ServerLevel level = player.serverLevel();
             BlockEntity be = level.getBlockEntity(payload.pos());
-            if (!(be instanceof RailgunBlockEntity railgun)) return;
-            if (railgun.getBlockPos().distSqr(player.blockPosition()) > MAX_INTERACT_DIST_SQR) return;
-            if (railgun.owner == null) {
-                railgun.owner = player.getUUID();
-            } else if (!railgun.owner.equals(player.getUUID())) {
+            UUID owner;
+            if (be instanceof RailgunBlockEntity railgun) {
+                if (railgun.getBlockPos().distSqr(player.blockPosition()) > MAX_INTERACT_DIST_SQR) return;
+                if (railgun.owner == null) {
+                    railgun.owner = player.getUUID();
+                    railgun.setChanged();
+                } else if (!railgun.owner.equals(player.getUUID())) {
+                    return;
+                }
+                owner = railgun.owner;
+            } else if (be instanceof DysonTerminalBlockEntity terminal) {
+                if (terminal.getBlockPos().distSqr(player.blockPosition()) > MAX_INTERACT_DIST_SQR) return;
+                if (terminal.owner == null) {
+                    terminal.owner = player.getUUID();
+                    terminal.setChanged();
+                    terminal.syncToClients();
+                } else if (!terminal.owner.equals(player.getUUID())) {
+                    return;
+                }
+                owner = terminal.owner;
+            } else {
                 return;
             }
 
             DysonSphereSavedData data = DysonSphereSavedData.get(level);
             data.startSailMove(payload.srcFace(), payload.srcPixel(), payload.dstFace(), payload.dstPixel(),
-                    player.getUUID(), level.getGameTime());
+                    owner, level.getGameTime());
             PacketDistributor.sendToAllPlayers(buildSyncPacket(data, level));
         });
     }

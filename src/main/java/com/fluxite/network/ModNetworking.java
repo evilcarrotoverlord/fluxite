@@ -16,6 +16,7 @@ import com.fluxite.network.SyncPlayerEnergyPacket;
 import com.fluxite.network.TargetTerminalPixelPacket;
 import com.fluxite.network.TerminalTargetRejectedPacket;
 import com.fluxite.network.ToggleTerminalAccessPacket;
+import com.fluxite.network.ToggleTerminalHologramPacket;
 import com.fluxite.network.ToggleRailgunModePacket;
 import com.fluxite.network.HeaterRadiusPacket;
 import com.fluxite.network.FluxmeterLimitPacket;
@@ -103,6 +104,11 @@ java.util.function.Supplier<IPayloadHandler<T>> handler) {
                 ToggleTerminalAccessPacket.TYPE,
                 ToggleTerminalAccessPacket.STREAM_CODEC,
                 ServerPayloadHandler::handleToggleTerminalAccess
+        );
+        registrar.playToServer(
+                ToggleTerminalHologramPacket.TYPE,
+                ToggleTerminalHologramPacket.STREAM_CODEC,
+                ServerPayloadHandler::handleToggleTerminalHologram
         );
         playToClient(registrar,
                 TerminalTargetRejectedPacket.TYPE,

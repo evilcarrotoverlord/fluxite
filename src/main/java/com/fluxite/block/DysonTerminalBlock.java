@@ -31,6 +31,8 @@ public class DysonTerminalBlock extends Block implements EntityBlock {
 			Block.box(0, 0, 0, 16, 2, 16),
 			Block.box(0, 10, 0, 16, 12, 16),
 			Block.box(1, 2, 1, 15, 10, 15));
+	// Rough 8x8x8 hologram hitbox above the block when enabled.
+	private static final VoxelShape SHAPE_WITH_HOLOGRAM = Shapes.or(SHAPE, Block.box(4, 16, 4, 12, 24, 12));
 
 	public DysonTerminalBlock(Properties properties) {
 		super(properties);
@@ -87,6 +89,22 @@ public class DysonTerminalBlock extends Block implements EntityBlock {
 
 	@Override
 	protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-		return SHAPE;
+		return level.getBlockEntity(pos) instanceof DysonTerminalBlockEntity be && be.hologram ? SHAPE_WITH_HOLOGRAM : SHAPE;
+	}
+
+	@Override
+	protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+		return getShape(state, level, pos, context);
+	}
+
+	@Override
+	public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+		if (!state.is(newState.getBlock())) {
+			BlockPos lightPos = pos.above();
+			if (level.getBlockState(lightPos).is(net.minecraft.world.level.block.Blocks.LIGHT)) {
+				level.removeBlock(lightPos, false);
+			}
+		}
+		super.onRemove(state, level, pos, newState, movedByPiston);
 	}
 }

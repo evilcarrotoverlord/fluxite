@@ -5,8 +5,10 @@ import com.fluxite.client.DysonSphereClientCache;
 import com.fluxite.client.gui.SphereCubeWidget;
 import com.fluxite.config.DysonConfig;
 import com.fluxite.data.SpherePixel;
+import com.fluxite.network.StartSailMovePacket;
 import com.fluxite.network.TargetTerminalPixelPacket;
 import com.fluxite.network.ToggleTerminalAccessPacket;
+import com.fluxite.network.ToggleTerminalHologramPacket;
 import com.fluxite.network.UpdatePlayerColorPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -53,8 +55,9 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 	private boolean rgbInit;
 	private int pickerChannel = -1;
 	private final int[] pickerRgb = new int[]{0xFF, 0xFF, 0xFF};
-	private boolean hologram3d = false;
 	private String notice = null;
+	// Right-click a completed owned pixel to pick move source, left-click destination to move.
+	private int[] moveSource = null;
 
 	// Confirm popup when clicking a cube pixel.
 	private int[] pendingPixel = null; // [face, index]
@@ -114,12 +117,12 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 				: be.hasFrameTarget() ? be.frameTargetPixel
 				: be.sailTargetPixel;
 		cubeWidget.render(graphics, x + CUBE_CENTER_X, y + CUBE_CENTER_Y, CUBE_RADIUS, mouseX, mouseY,
-				highlightFace, highlightPixel, null, gameTimeT);
+				highlightFace, highlightPixel, moveSource, gameTimeT);
 		graphics.disableScissor();
 
 		drawButton(graphics, x + BTN_X, y + BTN_Y, BTN_W, BTN_H,
-				"3D HOLOGRAM: " + (hologram3d ? "ON" : "OFF"),
-				AdvancedModularMachineScreen.inRect(mouseX, mouseY, x + BTN_X, y + BTN_Y, BTN_W, BTN_H), hologram3d);
+				"3D HOLOGRAM: " + (be.hologram ? "ON" : "OFF"),
+				AdvancedModularMachineScreen.inRect(mouseX, mouseY, x + BTN_X, y + BTN_Y, BTN_W, BTN_H), be.hologram);
 		renderRgbSliders(graphics, x, y);
 		renderTargetList(graphics, x, y, be);
 	}
@@ -258,7 +261,7 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 		int x = leftPos;
 		int y = topPos;
 		if (AdvancedModularMachineScreen.inRect(mouseX, mouseY, x + BTN_X, y + BTN_Y, BTN_W, BTN_H)) {
-			graphics.renderTooltip(font, Component.literal("3D hologram (coming later)"), mouseX, mouseY);
+			graphics.renderTooltip(font, Component.literal("Show the 3D sun with frames/sails above the terminal"), mouseX, mouseY);
 		}
 		if (AdvancedModularMachineScreen.inRect(mouseX, mouseY,
 				x + ACCESS_BTN_X, y + ACCESS_BTN_Y, ACCESS_BTN_W, ACCESS_BTN_H)) {
@@ -272,9 +275,12 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 			String ownerName = DysonSphereClientCache.nameOf(pixel.owner);
 			java.util.List<Component> lines = new java.util.ArrayList<>();
 			lines.add(Component.literal("Face " + face + " (" + (pixelIndex % gridSize) + "," + (pixelIndex / gridSize) + ")"));
-			lines.add(Component.literal(pixel.sailCount + " / " + DysonConfig.sailsPerPixel() + " sails"));
-			lines.add(Component.literal(pixel.frameCount + " / " + DysonConfig.framesPerPixel() + " frames"));
+			lines.add(Component.literal(pixel.sailCount + " / " + DysonConfig.sailsPerPixel() + " sails").withStyle(s -> s.withColor(0x88DDFF)));
+			lines.add(Component.literal(pixel.frameCount + " / " + DysonConfig.framesPerPixel() + " frames").withStyle(s -> s.withColor(0x55FFFF)));
+			lines.add(Component.literal(pixel.laserCount + " / " + SpherePixel.LASERS_PER_PIXEL + " lasers").withStyle(s -> s.withColor(0xFFB347)));
 			lines.add(Component.literal(pixel.owner == null ? "Unowned" : ("Owner: " + (ownerName != null ? ownerName : "unknown"))));
+			if (moveSource == null) lines.add(Component.literal("Right-click completed pixel to move"));
+			else lines.add(Component.literal("Left-click reachable empty pixel to place"));
 			graphics.renderTooltip(font, lines.stream().map(Component::getVisualOrderText).toList(), mouseX, mouseY);
 		}
 	}
@@ -293,6 +299,42 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 		int c = (pickerRgb[0] << 16) | (pickerRgb[1] << 8) | pickerRgb[2];
 		if (minecraft != null && minecraft.player != null) DysonSphereClientCache.setColor(minecraft.player.getUUID(), c);
 		PacketDistributor.sendToServer(new UpdatePlayerColorPacket(c));
+	}
+
+	private void trySetMoveSource(int face, int pixelIndex) {
+		SpherePixel pixel = DysonSphereClientCache.pixel(face, pixelIndex);
+		if (minecraft == null || minecraft.player == null) { moveSource = null; return; }
+		boolean mine = minecraft.player.getUUID().equals(pixel.owner);
+		int sailsPerPixel = DysonConfig.sailsPerPixel();
+		int framesPerPixel = DysonConfig.framesPerPixel();
+		boolean sailsFull = pixel.sailCount >= sailsPerPixel;
+		boolean framesComplete = pixel.isComplete(sailsPerPixel, framesPerPixel);
+		boolean framesEmpty = pixel.frameCount <= 0 && !pixel.dysonComplete;
+		boolean lasersFull = pixel.isLaserComplete();
+		boolean lasersEmpty = pixel.laserCount <= 0;
+		boolean frameInProgress = pixel.frameCount > 0 && !framesComplete;
+		boolean laserInProgress = pixel.laserCount > 0 && !lasersFull;
+		boolean sailState = sailsFull && framesEmpty && lasersEmpty;
+		boolean frameState = sailsFull && framesComplete && (lasersEmpty || lasersFull);
+		if (mine && !frameInProgress && !laserInProgress && (sailState || frameState)) {
+			moveSource = new int[]{face, pixelIndex};
+		} else {
+			moveSource = null;
+		}
+	}
+
+	private void tryMoveTo(int face, int pixelIndex) {
+		if (moveSource == null) return;
+		int[] src = moveSource;
+		moveSource = null;
+		if (src[0] == face && src[1] == pixelIndex) return;
+		java.util.Set<Integer> reachable = DysonSphereClientCache.reachableMoveTargets(src[0], src[1]);
+		int grid = DysonSphereClientCache.gridSize();
+		int id = face * grid * grid + pixelIndex;
+		if (reachable.contains(id)) {
+			PacketDistributor.sendToServer(new StartSailMovePacket(menu.blockEntity.getBlockPos(),
+					src[0], src[1], face, pixelIndex));
+		}
 	}
 
 	/** Decide which target kind a clicked pixel is eligible for. */
@@ -387,7 +429,7 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 				}
 			}
 			if (AdvancedModularMachineScreen.inRect(mouseX, mouseY, x + BTN_X, y + BTN_Y, BTN_W, BTN_H)) {
-				hologram3d = !hologram3d;
+				PacketDistributor.sendToServer(new ToggleTerminalHologramPacket(menu.blockEntity.getBlockPos()));
 				return true;
 			}
 			if (AdvancedModularMachineScreen.inRect(mouseX, mouseY,
@@ -398,6 +440,15 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 		}
 		int cx = leftPos + CUBE_CENTER_X;
 		int cy = topPos + CUBE_CENTER_Y;
+		if (button == 1) {
+			int[] hit = cubeWidget.hoveredCell(mouseX, mouseY, cx, cy, CUBE_RADIUS);
+			if (hit != null) {
+				if (moveSource != null && moveSource[0] == hit[0] && moveSource[1] == hit[1]) moveSource = null;
+				else trySetMoveSource(hit[0], hit[1]);
+				return true;
+			}
+			moveSource = null;
+		}
 		if (cubeWidget.mouseClicked(mouseX, mouseY, button, cx, cy, CUBE_RADIUS)) return true;
 		if (button == 0 && AdvancedModularMachineScreen.inTitleBar(mouseX, mouseY, leftPos, topPos, imageWidth)) {
 			beginTitleBarDrag(mouseX, mouseY);
@@ -421,7 +472,10 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 			return super.mouseReleased(mouseX, mouseY, button);
 		}
 		boolean handled = cubeWidget.mouseReleased(mouseX, mouseY, leftPos + CUBE_CENTER_X, topPos + CUBE_CENTER_Y, CUBE_RADIUS,
-				(face, pixel) -> askSelect(face, pixel));
+				(face, pixel) -> {
+					if (moveSource != null) tryMoveTo(face, pixel);
+					else askSelect(face, pixel);
+				});
 		endTitleBarDrag();
 		return handled || super.mouseReleased(mouseX, mouseY, button);
 	}

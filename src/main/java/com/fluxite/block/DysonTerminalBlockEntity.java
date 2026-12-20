@@ -24,6 +24,8 @@ public class DysonTerminalBlockEntity extends BlockEntity implements GeoBlockEnt
 	public UUID owner = null;
 	/** When false, only the owner can open the menu. */
 	public boolean publicAccess = false;
+	/** Off by default; when on, the sun hologram is drawn above the block. */
+	public boolean hologram = false;
 
 	// Selected targets (owner-scoped), one per kind.
 	public int sailTargetFace = -1;
@@ -46,6 +48,7 @@ public class DysonTerminalBlockEntity extends BlockEntity implements GeoBlockEnt
 		super.saveAdditional(tag, registries);
 		if (owner != null) tag.putUUID("Owner", owner);
 		tag.putBoolean("PublicAccess", publicAccess);
+		tag.putBoolean("Hologram", hologram);
 		tag.putInt("SailTargetFace", sailTargetFace);
 		tag.putInt("SailTargetPixel", sailTargetPixel);
 		tag.putInt("FrameTargetFace", frameTargetFace);
@@ -59,6 +62,7 @@ public class DysonTerminalBlockEntity extends BlockEntity implements GeoBlockEnt
 		super.loadAdditional(tag, registries);
 		owner = tag.hasUUID("Owner") ? tag.getUUID("Owner") : null;
 		publicAccess = tag.getBoolean("PublicAccess");
+		hologram = tag.getBoolean("Hologram");
 		sailTargetFace = tag.contains("SailTargetFace") ? tag.getInt("SailTargetFace") : -1;
 		sailTargetPixel = tag.contains("SailTargetPixel") ? tag.getInt("SailTargetPixel") : -1;
 		frameTargetFace = tag.contains("FrameTargetFace") ? tag.getInt("FrameTargetFace") : -1;

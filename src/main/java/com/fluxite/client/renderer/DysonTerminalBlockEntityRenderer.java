@@ -1,6 +1,7 @@
 package com.fluxite.client.renderer;
 
 import com.fluxite.block.DysonTerminalBlockEntity;
+import com.fluxite.client.DysonSphereRenderer;
 import com.fluxite.client.model.DysonTerminalModel;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -20,6 +21,20 @@ public class DysonTerminalBlockEntityRenderer extends GeoBlockRenderer<DysonTerm
 
 	public DysonTerminalBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
 		super(new DysonTerminalModel());
+	}
+
+	@Override
+	public void render(DysonTerminalBlockEntity animatable, float partialTick, PoseStack poseStack,
+					   MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+		super.render(animatable, partialTick, poseStack, bufferSource, packedLight, packedOverlay);
+		if (!animatable.hologram) return;
+		if (!(bufferSource instanceof MultiBufferSource.BufferSource bufferSrc)) return;
+		Level level = animatable.getLevel();
+		float gameTimeT = (level == null ? 0L : level.getGameTime()) + partialTick;
+		poseStack.pushPose();
+		poseStack.translate(0.5, 1.65 - 7.0 / 16.0, 0.5);
+		DysonSphereRenderer.renderHologram(poseStack, bufferSrc, gameTimeT);
+		poseStack.popPose();
 	}
 
 	@Override

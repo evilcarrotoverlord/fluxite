@@ -664,12 +664,17 @@ dst.owner = src.owner;
         int framesPerPixel = DysonConfig.framesPerPixel();
         SpherePixel src = grid[srcFace][srcPixel];
         if (src.owner == null || !src.owner.equals(owner) || src.sailCount < sailsPerPixel) return null;
-        boolean complete = src.isComplete(sailsPerPixel, framesPerPixel);
-        // The sticky flag counts here too: a pixel stamped complete under an older requirement
-        // is not mid-framed, it is a finished frame, and treating it as one still in progress
-        // would freeze it and stop it moving as a structure.
-        if (!complete && src.frameCount > 0 && src.frameCount < framesPerPixel) return null; // mid-framed: frozen
-        boolean structure = complete;
+        boolean framesComplete = src.isComplete(sailsPerPixel, framesPerPixel);
+        boolean framesEmpty = src.frameCount <= 0 && !src.dysonComplete;
+        boolean lasersFull = src.isLaserComplete();
+        boolean lasersEmpty = src.laserCount <= 0;
+        boolean frameInProgress = src.frameCount > 0 && !framesComplete;
+        boolean laserInProgress = src.laserCount > 0 && !lasersFull;
+        if (frameInProgress || laserInProgress) return null; // only complete states may move
+        boolean sailMoveState = src.sailCount >= sailsPerPixel && framesEmpty && lasersEmpty;
+        boolean frameMoveState = src.sailCount >= sailsPerPixel && framesComplete && (lasersEmpty || lasersFull);
+        if (!sailMoveState && !frameMoveState) return null;
+        boolean structure = frameMoveState;
 
         SpherePixel dst = grid[dstFace][dstPixel];
         if (dst.sailCount > 0 || dst.owner != null) return null; // only truly empty pixels

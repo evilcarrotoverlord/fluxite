@@ -68,7 +68,7 @@ public class SphereCubeWidget {
 
     private final Quaternionf orientation = new Quaternionf()
             .rotateY((float) Math.toRadians(35))
-            .rotateX((float) Math.toRadians(-25));
+            .rotateX((float) Math.toRadians(155));
 
     /** Camera drift on top of the rotation: translation + scale applied to the cube's rendered
      *  centre/radius, so pan/zoom shift whatever the drag rotation currently shows. */
@@ -80,11 +80,10 @@ public class SphereCubeWidget {
     private boolean panning;
     private double dragTotalDist;
 
-    // ─── Public input hooks (screen forwards its own mouse events into these) ────
+    // 笏笏笏 Public input hooks (screen forwards its own mouse events into these) 笏笏笏笏
 
     /** Hit box is 2x the drawn radius: rotated corners render out to ~1.45x, so a tight box
-     *  leaves face parts near up/down-pointing corners unclickable. Only this gate widens —
-     *  hit-testing still projects with the drawn radius, so clicks land where they look. */
+     *  leaves face parts near up/down-pointing corners unclickable. Only this gate widens 窶・     *  hit-testing still projects with the drawn radius, so clicks land where they look. */
     private static final int HIT_BOX_SCALE = 2;
 
     /** The rendered cube's centre after the MMB pan is applied. */
@@ -163,7 +162,7 @@ public class SphereCubeWidget {
         return false;
     }
 
-    // ─── Rendering ────────────────────────────────────────────────────────────
+    // 笏笏笏 Rendering 笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏笏
 
 public void render(GuiGraphics g, int centerX, int centerY, int radius, int mouseX, int mouseY,
                     int myTargetFace, int myTargetPixel, int[] moveSource, float gameTimeT) {
@@ -238,7 +237,7 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
         int n = DysonSphereClientCache.gridSize();
         int cellRes = LOCAL_RES / n;
         for (int i = 0; i <= n; i++) {
-            int p = i * cellRes;
+            int p = (i == n) ? LOCAL_RES - 1 : i * LOCAL_RES / n;
             g.fill(p, 0, p + 1, LOCAL_RES, 0x66FFFFFF);
             g.fill(0, p, LOCAL_RES, p + 1, 0x66FFFFFF);
         }
@@ -253,7 +252,7 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
                 if (DysonSphereClientCache.isBeingStructureMovedFrom(face, index)) continue;
                 SpherePixel pixel = DysonSphereClientCache.pixel(face, index);
                 if (pixel.sailCount <= 0 || pixel.owner == null) continue;
-                blitCellTile(g, face, index, col, row, cellRes, pixel, n, sailsPerPixel, framesPerPixel);
+                blitCellTile(g, face, index, col, row, n, pixel, sailsPerPixel, framesPerPixel);
             }
         }
 
@@ -261,12 +260,12 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
         if (src != null && src[0] == face) {
             int sc = src[1] % n;
             int sr = true ? n - 1 - (src[1] / n) : (src[1] / n);
-            fillCell(g, sc, sr, cellRes, 0xFF66FF88);
+            fillCell(g, sc, sr, n, 0xFF66FF88);
         }
         if (face == myTargetFace && myTargetPixel >= 0) {
             int tc = myTargetPixel % n;
             int tr = true ? n - 1 - (myTargetPixel / n) : (myTargetPixel / n);
-            fillCell(g, tc, tr, cellRes, 0xAAFFFFFF);
+            fillCell(g, tc, tr, n, 0xAAFFFFFF);
         }
         // Every reachable pixel a slide is allowed to land on: translucent fill so the occupied
         // frames blotted out by the BFS sit in dark contrast inside the reachable region.
@@ -278,13 +277,13 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
                 boolean hovered = hover != null && hover[0] == face && hover[1] == i;
                 int rc = i % n;
                 int rr = true ? n - 1 - (i / n) : (i / n);
-                fillCell(g, rc, rr, cellRes, hovered ? 0x99AAFF88 : 0x44336622);
+                fillCell(g, rc, rr, n, hovered ? 0x99AAFF88 : 0x44336622);
             }
         }
         if (hover != null && hover[0] == face) {
             int hc = hover[1] % n;
             int hr = true ? n - 1 - (hover[1] / n) : (hover[1] / n);
-            fillCell(g, hc, hr, cellRes, 0x55FFFFFF);
+            fillCell(g, hc, hr, n, 0x66FFFFFF);
         }
 
         // In-flight structure frames animate on the GUI cube too: the mask-0 tile bleeding across
@@ -297,13 +296,13 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
                 int idx = m[0] % area;
                 int c = idx % n;
                 int r = true ? n - 1 - (idx / n) : (idx / n);
-                blitMovingCell(g, r * n + c, n, cellRes, rgb, m[3]);
+                blitMovingCell(g, r * n + c, n, rgb, m[3]);
             }
             if (m[1] / area == face) {
                 int idx = m[1] % area;
                 int c = idx % n;
                 int r = true ? n - 1 - (idx / n) : (idx / n);
-                blitMovingCell(g, r * n + c, n, cellRes, rgb, m[4]);
+                blitMovingCell(g, r * n + c, n, rgb, m[4]);
             }
         }
 
@@ -313,32 +312,42 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
     /** The in-flight structure frame's tile (the atlas' unconnected mask-0 tile, like the world's
      *  folded cell) on one GUI-grid cell, tinted by the owner and scaled by how far along the leg
      *  the frame has crossed. */
-    private static void blitMovingCell(GuiGraphics g, int index, int n, int cellRes, int rgb, int alpha) {
+    private static void blitMovingCell(GuiGraphics g, int index, int n, int rgb, int alpha) {
         int col = index % n, row = index / n;
+        int x0 = col * LOCAL_RES / n;
+        int y0 = row * LOCAL_RES / n;
+        int x1 = (col + 1) * LOCAL_RES / n;
+        int y1 = (row + 1) * LOCAL_RES / n;
         float[] uv = new float[4];
         DysonSphereRenderer.dysonTileUv(0, uv);
         float r = ((rgb >> 16) & 0xFF) / 255f;
         float gr = ((rgb >> 8) & 0xFF) / 255f;
         float b = (rgb & 0xFF) / 255f;
         g.setColor(r, gr, b, alpha / 255f);
-        g.blit(DYSON_TEXTURE, col * cellRes, row * cellRes, cellRes, cellRes,
-                uv[0] * 64f, uv[1] * 64f, 16, 16, 64, 64);
+        g.blit(DYSON_TEXTURE, x0, y0, x1 - x0, y1 - y0,
+                uv[0] * 64f, (uv[1] + 0.25f) * 64f, 16, -16, 64, 64);
         g.setColor(1f, 1f, 1f, 1f);
     }
 
-    private static void fillCell(GuiGraphics g, int col, int row, int cellRes, int argb) {
-        int x0 = col * cellRes, y0 = row * cellRes;
-        g.fill(x0, y0, x0 + cellRes, y0 + cellRes, argb);
+    private static void fillCell(GuiGraphics g, int col, int row, int n, int argb) {
+        int x0 = col * LOCAL_RES / n;
+        int y0 = row * LOCAL_RES / n;
+        int x1 = (col + 1) * LOCAL_RES / n;
+        int y1 = (row + 1) * LOCAL_RES / n;
+        g.fill(x0, y0, x1, y1, argb);
     }
 
     /** Draws one grid cell's dyson/swarm art on the GUI cube, tinted by the owner's colour.
      *  Fully-built cells sample the dyson connection tile matching their live mask (same as the
      *  world renderer, so the menu previews the actual structure); in-progress cells draw the
      *  swarm sprite at an alpha scaled by sail progress. */
-    private static void blitCellTile(GuiGraphics g, int face, int index, int col, int row, int cellRes,
-                                     SpherePixel pixel, int n,
+    private static void blitCellTile(GuiGraphics g, int face, int index, int col, int row, int n,
+                                     SpherePixel pixel,
                                      int sailsPerPixel, int framesPerPixel) {
-        int x0 = col * cellRes, y0 = row * cellRes;
+        int x0 = col * LOCAL_RES / n;
+        int y0 = row * LOCAL_RES / n;
+        int x1 = (col + 1) * LOCAL_RES / n;
+        int y1 = (row + 1) * LOCAL_RES / n;
         int rgb = DysonSphereClientCache.colorOf(pixel.owner) & 0xFFFFFF;
         float r = ((rgb >> 16) & 0xFF) / 255f;
         float gr = ((rgb >> 8) & 0xFF) / 255f;
@@ -351,17 +360,17 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
                             sailsPerPixel, framesPerPixel), uv);
             // Sample the 16x16 dyson tile this mask points at (64px sheet) and stretch it to the cell.
             g.setColor(r, gr, b, 1f);
-            g.blit(DYSON_TEXTURE, x0, y0, cellRes, cellRes, uv[0] * 64f, uv[1] * 64f, 16, 16, 64, 64);
+            g.blit(DYSON_TEXTURE, x0, y0, x1 - x0, y1 - y0, uv[0] * 64f, (uv[1] + 0.25f) * 64f, 16, -16, 64, 64);
             g.setColor(1f, 1f, 1f, 1f);
         } else {
             float alpha = Mth.clamp(60 + (195 * pixel.sailCount) / sailsPerPixel, 60, 255) / 255f;
             g.setColor(r, gr, b, alpha);
-            g.blit(SAIL_TEXTURE, x0, y0, cellRes, cellRes, 0f, 0f, 16, 16, 16, 16);
+            g.blit(SAIL_TEXTURE, x0, y0, x1 - x0, y1 - y0, 0f, 0f, 16, 16, 16, 16);
             g.setColor(1f, 1f, 1f, 1f);
         }
     }
 
-    // ─── Hit-testing (same quaternion + projection formula as render()) ─────────
+    // 笏笏笏 Hit-testing (same quaternion + projection formula as render()) 笏笏笏笏笏笏笏笏笏
 
     /** The cell under the mouse on a camera-facing face, or null. Shared by render()'s hover
      *  highlight, the screen's hover tooltip, and the movement-mode destination picker. */

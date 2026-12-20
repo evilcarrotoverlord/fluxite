@@ -248,6 +248,22 @@ private DysonSphereRenderer() {}
         }
     }
 
+    /** Renders the sun cube + dyson cell layers as a small hologram centered at the current pose origin. */
+    public static void renderHologram(PoseStack poseStack, MultiBufferSource.BufferSource buffers, float gameTimeT) {
+        float halfSize = 0.28f * 0.8f;
+        float scale = halfSize / (SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier());
+        float world = SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier() * scale;
+        Matrix4f pose = poseStack.last().pose();
+        for (int face = 0; face < 6; face++) {
+            emitFaceScaled(buffers.getBuffer(SUN_CUBE), pose, face, scale, 1f);
+        }
+        for (int face = 0; face < 6; face++) {
+            renderCellLayersScaled(buffers, pose, face, 1f, scale * OVERLAY_SCALE);
+        }
+        emitMoveDotsScaled(buffers.getBuffer(SUN_CELL_FILL), pose, gameTimeT, 1f, world);
+        emitStructureMoveScaled(buffers, pose, gameTimeT, 1f, scale * OVERLAY_SCALE);
+    }
+
     private static void renderSunCube(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
                                       Vector3f sunDirection, float fade, float gameTimeT) {
         poseStack.pushPose();
@@ -381,9 +397,12 @@ private DysonSphereRenderer() {}
     /** Draws the dots of every in-flight sail move: small owner-tinted quads billboarded against
      *  the radial direction so they stay face-on to the camera at the sun's distance. */
     private static void emitMoveDots(VertexConsumer consumer, Matrix4f pose, float gameTimeT, float fade) {
+        emitMoveDotsScaled(consumer, pose, gameTimeT, fade, SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier());
+    }
+
+    private static void emitMoveDotsScaled(VertexConsumer consumer, Matrix4f pose, float gameTimeT, float fade, float world) {
         if (fade <= 0.001f) return;
         int gridSize = DysonSphereClientCache.gridSize();
-        float world = SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier();
         float half = DOT_HALF * world;
 
         for (SailMoveTask task : DysonSphereClientCache.moves()) {
@@ -454,6 +473,11 @@ for (int i = 0; i < task.dotCount; i++) {
      *  pixel at the same speed. */
     private static void emitStructureMove(MultiBufferSource.BufferSource buffers, Matrix4f pose,
                                           float gameTimeT, float fade) {
+        emitStructureMoveScaled(buffers, pose, gameTimeT, fade, OVERLAY_SCALE);
+    }
+
+    private static void emitStructureMoveScaled(MultiBufferSource.BufferSource buffers, Matrix4f pose,
+                                                float gameTimeT, float fade, float scale) {
         if (fade <= 0.001f) return;
         int gridSize = DysonSphereClientCache.gridSize();
 
@@ -491,14 +515,14 @@ for (int i = 0; i < task.dotCount; i++) {
                 int pf = id / area, curCol = id % area % gridSize, curRow = id % area / gridSize;
                 emitFlatFaceQuad(pathConsumer, pose, pf,
                         curCol * cell, curRow * cell, (curCol + 1) * cell, (curRow + 1) * cell,
-                        OVERLAY_SCALE, r, g, b, fade * 0.05f);
+                        scale, r, g, b, fade * 0.05f);
             }
 
             // Unconnected tile (no live neighbours while it is in flight), not the whole atlas.
             float[] uv = new float[4];
             dysonTileUv(0, uv);
             emitTexturedCornerQuad(buffers.getBuffer(DYSON_CELL_FILL), pose, moving,
-                    uv[0], uv[1], uv[2], uv[3], r, g, b, fade);
+                    uv[0], uv[1], uv[2], uv[3], r, g, b, fade, scale);
         }
     }
 
@@ -563,7 +587,14 @@ for (int i = 0; i < task.dotCount; i++) {
                                                Vector3f[] corners,
                                                float uvU0, float uvV0, float uvU1, float uvV1,
                                                float r, float g, float b, float a) {
-        float size = SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier() * OVERLAY_SCALE;
+        emitTexturedCornerQuad(consumer, pose, corners, uvU0, uvV0, uvU1, uvV1, r, g, b, a, OVERLAY_SCALE);
+    }
+
+    private static void emitTexturedCornerQuad(VertexConsumer consumer, Matrix4f pose,
+                                               Vector3f[] corners,
+                                               float uvU0, float uvV0, float uvU1, float uvV1,
+                                               float r, float g, float b, float a, float scale) {
+        float size = SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier() * scale;
         emitCornerVertex(consumer, pose, corners[0], uvU0, uvV0, size, r, g, b, a);
         emitCornerVertex(consumer, pose, corners[1], uvU1, uvV0, size, r, g, b, a);
         emitCornerVertex(consumer, pose, corners[2], uvU1, uvV1, size, r, g, b, a);
@@ -621,6 +652,10 @@ for (int i = 0; i < task.dotCount; i++) {
 
     private static void emitFace(VertexConsumer consumer, Matrix4f pose, int face, float fade) {
         emitTexturedQuad(consumer, pose, face, 0f, 0f, 1f, 1f, 1f, 1f, 1f, 1f, fade);
+    }
+
+    private static void emitFaceScaled(VertexConsumer consumer, Matrix4f pose, int face, float scale, float fade) {
+        emitTexturedQuad(consumer, pose, face, 0f, 0f, 1f, 1f, scale, 1f, 1f, 1f, fade);
     }
 
     /** One full-texture quad across the given face region; the texture coordinates are just the
@@ -713,7 +748,7 @@ for (int i = 0; i < task.dotCount; i++) {
                 (origin.z + alongU.z * faceU + alongV.z * faceV) * size).setColor(r, g, b, a);
     }
 
-    /** Sail-fill bucket top in quarters: (0,0.25]→0.25 … (0.75,1]→1. Alpha has 4 steps, so a
+    /** Sail-fill bucket top in quarters: (0,0.25]ↁE.25 … (0.75,1]ↁE. Alpha has 4 steps, so a
      *  face-bake only rebakes when a cell crosses a 25% threshold, not on every sail. */
     public static float sailQuantum(float progress) {
         if (progress <= 0f) return 0f;
@@ -730,6 +765,10 @@ for (int i = 0; i < task.dotCount; i++) {
      *  sail sprite across the whole cell, fading in from a single sail. A fully-built cell renders
      *  the connection tile matching its live mask of complete same-player neighbours. */
     private static void renderCellLayers(MultiBufferSource.BufferSource buffers, Matrix4f pose, int face, float fade) {
+        renderCellLayersScaled(buffers, pose, face, fade, OVERLAY_SCALE);
+    }
+
+    private static void renderCellLayersScaled(MultiBufferSource.BufferSource buffers, Matrix4f pose, int face, float fade, float scale) {
         int pixelsPerEdge = DysonSphereClientCache.gridSize();
         float cell = 1f / pixelsPerEdge;
         int sailsPerPixel = DysonConfig.sailsPerPixel();
@@ -783,7 +822,7 @@ if (complete) {
                     if (pixel.laserCount > 0) {
                         emitTexturedCellQuad(buffers.getBuffer(LASER_CELL_FILL), pose, face,
                                 cellU, cellV, cellU + cell, cellV + cell,
-                                OVERLAY_SCALE, 0f, 0f, 1f, 1f,
+                                scale, 0f, 0f, 1f, 1f,
                                 r, g, b, fade);
                     } else {
                         // A fully-built dyson cell: the atlas tile for this cell's live connections
@@ -794,7 +833,7 @@ if (complete) {
                         VertexConsumer consumer = buffers.getBuffer(DYSON_CELL_FILL);
                         emitTexturedCellQuad(consumer, pose, face,
                                 cellU, cellV, cellU + cell, cellV + cell,
-                                OVERLAY_SCALE, uv[0], uv[1], uv[2], uv[3],
+                                scale, uv[0], uv[1], uv[2], uv[3],
                                 r, g, b, fade);
                     }
                 } else {
@@ -809,7 +848,7 @@ if (complete) {
                     float[] rot = SAIL_ROT_UV[rotation];
                     emitTexturedCellQuadRot(consumer, pose, face,
                             cellU, cellV, cellU + cell, cellV + cell,
-                            OVERLAY_SCALE, rot[0], rot[1], rot[2], rot[3], rot[4], rot[5], rot[6], rot[7],
+                            scale, rot[0], rot[1], rot[2], rot[3], rot[4], rot[5], rot[6], rot[7],
                             r, g, b, a);
 if (qf > 0f) {
                         dysonTileUv(dysonMask(pixelsPerEdge, face, row * pixelsPerEdge + col,
@@ -817,7 +856,7 @@ if (qf > 0f) {
                         VertexConsumer frameConsumer = buffers.getBuffer(DYSON_CELL_FILL);
                         emitTexturedCellQuad(frameConsumer, pose, face,
                                 cellU, cellV, cellU + cell, cellV + cell,
-                                OVERLAY_SCALE, uv[0], uv[1], uv[2], uv[3],
+                                scale, uv[0], uv[1], uv[2], uv[3],
                                 r, g, b, qf * fade);
                     }
                 }
