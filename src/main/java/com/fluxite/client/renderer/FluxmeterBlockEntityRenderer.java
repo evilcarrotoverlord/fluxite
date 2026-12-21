@@ -61,7 +61,7 @@ public class FluxmeterBlockEntityRenderer extends GeoBlockRenderer<FluxmeterBloc
     }
 
     private void drawMonitor(FluxmeterBlockEntity meter, PoseStack poseStack, MultiBufferSource bufferSource) {
-        String[] lines = FluxmeterBlockEntity.throughputLines(meter.getThroughput());
+        String[] lines = meter.getReadoutLines();
         Font font = Minecraft.getInstance().font;
 
         poseStack.pushPose();
@@ -78,7 +78,11 @@ public class FluxmeterBlockEntityRenderer extends GeoBlockRenderer<FluxmeterBloc
             poseStack.pushPose();
             poseStack.translate(0f, LABEL_Y, 0f);
             poseStack.scale(LABEL_SCALE, LABEL_SCALE, 1f);
-            drawCentered(font, fitText(font, label, LABEL_MAX_WIDTH), 0f, 0f, LABEL_COLOR,
+            if (!label.equals(meter.cachedFittedLabelFor)) {
+                meter.cachedFittedLabel = fitText(font, label, LABEL_MAX_WIDTH);
+                meter.cachedFittedLabelFor = label;
+            }
+            drawCentered(font, meter.cachedFittedLabel, 0f, 0f, LABEL_COLOR,
                     poseStack, bufferSource);
             poseStack.popPose();
         }

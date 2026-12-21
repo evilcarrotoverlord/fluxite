@@ -629,7 +629,7 @@
 					]
 				},
 				{
-					"name": "corner_south_east",
+					"name": "corner_bottom_south_east",
 					"pivot": [-8.4, -0.4, 8.4],
 					"cubes": [
 						{

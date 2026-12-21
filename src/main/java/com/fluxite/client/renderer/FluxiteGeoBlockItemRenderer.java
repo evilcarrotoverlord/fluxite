@@ -49,14 +49,9 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
 
     private static final float[] DEFAULT_BOUNDS = {0f, 0f, 0f, 1f, 1f, 1f};
 
-    private static final java.util.Set<String> STATE_BONES = java.util.Set.of(
-            "single", "corner 1", "corner 2", "straight 1", "straight 2", "center", "face");
-    private static final java.util.Set<String> LAMP_TINTED_BONES =
-            java.util.Set.of("base", "north", "east", "south", "west");
-    private static final java.util.Set<String> LAMP_ITEM_HIDDEN_BONES =
-            java.util.Set.of("2", "2config1", "2config2", "north", "east", "south", "west");
-
     private final FluxiteGeoBlockItem item;
+    /** Static bone pose for this item (see HeldItemPose) - the single source of truth for what it shows. */
+    private final HeldItemPose pose;
     private float[] bounds;
     private static boolean BOUNDS_REPORTED;
 
@@ -64,10 +59,30 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
         super(new com.fluxite.client.model.FluxiteItemGeoModel<>(
                 item.getModelResource(), item.getTextureResource(), item.getAnimationResource()));
         this.item = item;
+        this.pose = HeldItemPose.forItem(item);
     }
 
     @Override
     public void renderByItem(ItemStack itemStack, ItemDisplayContext displayContext, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+        // GeckoLib shares one baked model between this renderer and the block entity renderers.
+        // Force the static item pose for the duration of this draw, then hand the bones back.
+        BakedGeoModel model = null;
+        try {
+            model = getGeoModel().getBakedModel(getGeoModel().getModelResource(this.item, this));
+        } catch (Exception ignored) {
+            // model not loaded yet: draw as-is, super will cope
+        }
+        if (model != null) {
+            this.pose.apply(model);
+        }
+        try {
+            this.renderPosed(itemStack, displayContext, poseStack, bufferSource, packedLight, packedOverlay);
+        } finally {
+            this.pose.restore();
+        }
+    }
+
+    private void renderPosed(ItemStack itemStack, ItemDisplayContext displayContext, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
         float[] b = this.bounds();
         float extent = Math.max(b[3] - b[0], Math.max(b[4] - b[1], b[5] - b[2]));
         float scale = extent > 1e-6f ? 1f / extent : 1f;
@@ -117,9 +132,26 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
                                   RenderType renderType, MultiBufferSource bufferSource,
                                   com.mojang.blaze3d.vertex.VertexConsumer buffer, boolean isReRender,
                                   float partialTick, int packedLight, int packedOverlay, int renderColor) {
-        if (isHiddenForItem(bone)) {
+        if (this.pose.isHidden(bone.getName())) {
             return;
         }
+        float dy = this.pose.offsetY(bone.getName());
+        if (dy != 0f) {
+            poseStack.pushPose();
+            poseStack.translate(0f, dy, 0f);
+            this.drawBone(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender,
+                    partialTick, packedLight, packedOverlay, renderColor);
+            poseStack.popPose();
+            return;
+        }
+        this.drawBone(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender,
+                partialTick, packedLight, packedOverlay, renderColor);
+    }
+
+    private void drawBone(PoseStack poseStack, FluxiteGeoBlockItem animatable, GeoBone bone,
+                          RenderType renderType, MultiBufferSource bufferSource,
+                          com.mojang.blaze3d.vertex.VertexConsumer buffer, boolean isReRender,
+                          float partialTick, int packedLight, int packedOverlay, int renderColor) {
         if (this.item.getBlock() instanceof com.fluxite.block.FluxiteOreBlock) {
             switch (bone.getName()) {
                 case "stone" -> {
@@ -136,19 +168,9 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
                 }
             }
         }
-        if (this.item.getBlock() instanceof com.fluxite.block.FluxiteLampBlock lamp
-                && LAMP_TINTED_BONES.contains(bone.getName())) {
-            renderColor = 0xFF000000 | lamp.getDyeColor().getTextureDiffuseColor();
-        }
+        renderColor = this.pose.colorFor(bone.getName(), renderColor);
         super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer,
                 isReRender, partialTick, packedLight, packedOverlay, renderColor);
-    }
-
-    private boolean isHiddenForItem(GeoBone bone) {
-        if (this.item.getBlock() instanceof com.fluxite.block.FluxiteLampBlock) {
-            return LAMP_ITEM_HIDDEN_BONES.contains(bone.getName());
-        }
-        return STATE_BONES.contains(bone.getName()) && !bone.getName().equals("single");
     }
 
     /** min/max of the model's rendered geometry in model space (block units), computed once from the
@@ -180,7 +202,6 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
                 Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
         PoseStack scratch = new PoseStack();
         for (GeoBone bone : model.topLevelBones()) {
-            if (isHiddenForItem(bone)) continue;
             this.walkBone(scratch, bone, acc);
         }
         if (acc[0] == Double.POSITIVE_INFINITY) {
@@ -190,6 +211,9 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
     }
 
     private void walkBone(PoseStack poseStack, GeoBone bone, double[] acc) {
+        if (bone.isHidden()) { // hidden by the item pose (bounds are computed with it applied)
+            return;
+        }
         poseStack.pushPose();
         RenderUtil.prepMatrixForBone(poseStack, bone);
         for (GeoCube cube : bone.getCubes()) {

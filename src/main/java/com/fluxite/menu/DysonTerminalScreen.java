@@ -316,6 +316,11 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 		boolean laserInProgress = pixel.laserCount > 0 && !lasersFull;
 		boolean sailState = sailsFull && framesEmpty && lasersEmpty;
 		boolean frameState = sailsFull && framesComplete && (lasersEmpty || lasersFull);
+		if (DysonSphereClientCache.isBeingMoved(face, pixelIndex)) {
+			showNotice("Pixel already in motion");
+			moveSource = null;
+			return;
+		}
 		if (mine && !frameInProgress && !laserInProgress && (sailState || frameState)) {
 			moveSource = new int[]{face, pixelIndex};
 		} else {
@@ -328,6 +333,12 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 		int[] src = moveSource;
 		moveSource = null;
 		if (src[0] == face && src[1] == pixelIndex) return;
+		if (!DysonSphereClientCache.moves().isEmpty()
+				|| DysonSphereClientCache.isBeingMoved(src[0], src[1])
+				|| DysonSphereClientCache.isBeingMoved(face, pixelIndex)) {
+			showNotice("Pixel already in motion");
+			return;
+		}
 		java.util.Set<Integer> reachable = DysonSphereClientCache.reachableMoveTargets(src[0], src[1]);
 		int grid = DysonSphereClientCache.gridSize();
 		int id = face * grid * grid + pixelIndex;
@@ -339,6 +350,10 @@ public class DysonTerminalScreen extends FluxiteScreen<DysonTerminalMenu> {
 
 	/** Decide which target kind a clicked pixel is eligible for. */
 	private void askSelect(int face, int pixelIndex) {
+		if (DysonSphereClientCache.isBeingMoved(face, pixelIndex)) {
+			showNotice("Pixel already in motion");
+			return;
+		}
 		SpherePixel pixel = DysonSphereClientCache.pixel(face, pixelIndex);
 		int sailsMax = DysonConfig.sailsPerPixel();
 		int framesMax = DysonConfig.framesPerPixel();

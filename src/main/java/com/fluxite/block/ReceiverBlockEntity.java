@@ -198,6 +198,11 @@ public class ReceiverBlockEntity extends BlockEntity implements GeoBlockEntity, 
             blockEntity.chargeFromNetwork((ServerLevel) level);
         }
 
+        // Anything standing in the sun beam burns (pulsed every 10 ticks, the hurt-immunity window).
+        if (blockEntity.charging && level.getGameTime() % 10L == 0L) {
+            com.fluxite.util.CollectorBeam.burn((ServerLevel) level, pos, blockEntity.lastChargedPerTick);
+        }
+
         // beamColor is a cached copy of the owner's sphere colour, so re-resolve it every tick:
         // changing the colour in the railgun menu then recolours the beam straight away instead
         // of waiting for the next toggle or reload. applyBeamColour only syncs when it changed.

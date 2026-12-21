@@ -28,7 +28,7 @@ public final class CapacitorMultiblock {
         visited.add(start);
         while (!queue.isEmpty()) {
             BlockPos cur = queue.poll();
-            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+            for (net.minecraft.core.Direction d : com.fluxite.util.Dirs.ALL) {
                 BlockPos nb = cur.relative(d);
                 if (visited.contains(nb)) continue;
                 BlockState ns = level.getBlockState(nb);
@@ -60,7 +60,7 @@ public final class CapacitorMultiblock {
         visited.add(start);
         while (!queue.isEmpty()) {
             BlockPos cur = queue.poll();
-            for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+            for (net.minecraft.core.Direction d : com.fluxite.util.Dirs.ALL) {
                 BlockPos nb = cur.relative(d);
                 if (visited.contains(nb)) continue;
                 visited.add(nb);
@@ -94,6 +94,7 @@ public final class CapacitorMultiblock {
         int bestHeight = 1;
         boolean bestValid = true; // single is always valid
 
+        BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
         int[] sizes = {9, 7, 5, 3, 1};
         for (int size : sizes) {
             if (size > 1 && size > maxW) continue; // ring limit
@@ -108,7 +109,7 @@ public final class CapacitorMultiblock {
                             for (int dx = 0; dx < size && ok; dx++) {
                                 for (int dz = 0; dz < size && ok; dz++) {
                                     for (int dy = 0; dy < height && ok; dy++) {
-                                        BlockPos cell = new BlockPos(ox + dx, oy + dy, oz + dz);
+                                        cell.set(ox + dx, oy + dy, oz + dz);
                                         if (!comp.contains(cell)) { ok = false; break; }
                                         if (size > 1 && receiver != null) {
                                             int rdx = Math.abs(cell.getX() - receiver.getBlockPos().getX());
@@ -169,11 +170,6 @@ public final class CapacitorMultiblock {
         boolean oneHigh = !hasUp && !hasDown;
         boolean middleLayer = hasUp && hasDown; // has vertical neighbors both sides
         // cap layer = top or bottom of structure (no neighbor on one vertical side)
-
-        Info info = analyze(level, pos);
-        if (info.size > 1 && !info.valid) {
-            return "single";
-        }
 
         if (centerColumn) {
             return "center";

@@ -2,6 +2,7 @@ package com.fluxite.block;
 
 import com.fluxite.energy.IEnergyStorageLong;
 import com.fluxite.registry.ModBlockEntities;
+import com.fluxite.util.Dirs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -153,7 +154,7 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
         long tick = level != null ? level.getGameTime() : 0L;
         if (tick == cachedShapeTick) return cachedShape;
         VoxelShape shape = FluxiteCableBlock.HUB_SHAPE;
-        for (Direction direction : Direction.values()) {
+        for (Direction direction : Dirs.ALL) {
             if (faces.get(direction) == CableFaceMode.NONE) continue;
             if (FluxiteCableBlock.canConnect(level, worldPosition, direction)) {
                 shape = Shapes.or(shape, FluxiteCableBlock.ARM_SHAPES.get(direction));
@@ -197,7 +198,7 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
         while (!queue.isEmpty()) {
             FluxiteCableBlockEntity cable = queue.remove(queue.size() - 1);
             totalStored += cable.storedEnergy;
-            for (Direction direction : Direction.values()) {
+            for (Direction direction : Dirs.ALL) {
                 if (cable.getFace(direction) != CableFaceMode.NEUTRAL) continue;
                 BlockPos neighborPos = cable.worldPosition.relative(direction);
                 var neighbor = cable.level != null ? cable.level.getBlockEntity(neighborPos) : null;
@@ -213,6 +214,16 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
         cachedNetwork = result;
         cachedNetworkTick = tick;
         cachedTopologyVersion = topologyVersion;
+        // Every member reaches exactly the same set (links need NEUTRAL on both sides), so hand the
+        // result to all of them instead of letting each cable repeat the flood fill this tick
+        // (N cables used to cost N searches of N cables each).
+        for (FluxiteCableBlockEntity member : result) {
+            if (member == this) continue;
+            member.cachedNetworkData = cachedNetworkData;
+            member.cachedNetwork = result;
+            member.cachedNetworkTick = tick;
+            member.cachedTopologyVersion = member.topologyVersion;
+        }
         return cachedNetworkData;
     }
 
@@ -328,7 +339,7 @@ public class FluxiteCableBlockEntity extends BlockEntity implements IEnergyStora
         if (level.isClientSide()) return;
         cable.ensureTick(level);
 
-        for (Direction direction : Direction.values()) {
+        for (Direction direction : Dirs.ALL) {
             CableFaceMode myFace = cable.getFace(direction);
             BlockPos neighborPos = pos.relative(direction);
             var neighbor = level.getBlockEntity(neighborPos);

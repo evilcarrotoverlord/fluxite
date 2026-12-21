@@ -33,7 +33,7 @@ public class DysonTerminalBlockEntityRenderer extends GeoBlockRenderer<DysonTerm
 		float gameTimeT = (level == null ? 0L : level.getGameTime()) + partialTick;
 		poseStack.pushPose();
 		poseStack.translate(0.5, 1.65 - 7.0 / 16.0, 0.5);
-		DysonSphereRenderer.renderHologram(poseStack, bufferSrc, gameTimeT);
+		DysonSphereRenderer.renderHologram(poseStack, bufferSrc, gameTimeT, level == null ? 0L : level.getDayTime());
 		poseStack.popPose();
 	}
 

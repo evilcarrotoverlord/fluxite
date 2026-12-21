@@ -28,8 +28,14 @@ public class FluxiteBatteryModel extends FluxiteBlockGeoModel<FluxiteBatteryBloc
 		}
 		for (int i = 0; i < BatteryFrameResolver.CORNER_BONES.length; i++) {
 			int bit = 1 << i;
-			getBone(BatteryFrameResolver.CORNER_BONES[i])
-					.ifPresent(bone -> bone.setHidden((corners & bit) == 0));
+			boolean hide = (corners & bit) == 0;
+			String name = BatteryFrameResolver.CORNER_BONES[i];
+			getBone(name).ifPresent(bone -> bone.setHidden(hide));
+			// Older exports named the bottom south-east corner "corner_south_east"; hide that too
+			// so a misnamed bone can never stay visible on every block.
+			if (name.equals("corner_bottom_south_east")) {
+				getBone("corner_south_east").ifPresent(bone -> bone.setHidden(hide));
+			}
 		}
 		getBone("base").ifPresent(bone -> bone.setHidden(false));
 		getBone("charge bar").ifPresent(bone -> bone.setHidden(false));

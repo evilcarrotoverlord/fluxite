@@ -2,6 +2,7 @@ package com.fluxite.block;
 
 import com.fluxite.data.MachineContentsData;
 import com.fluxite.energy.IEnergyStorageLong;
+import com.fluxite.util.Dirs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -118,7 +119,7 @@ public abstract class BaseGeneratorBlockEntity extends BlockEntity implements Me
 
     protected void pushEnergyToNeighbors(Level level, BlockPos pos) {
         if (storedEnergy <= 0) return;
-        for (Direction dir : Direction.values()) {
+        for (Direction dir : Dirs.ALL) {
             if (storedEnergy <= 0) break;
             IEnergyStorage target = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos.relative(dir), dir.getOpposite());
             if (target == null || !target.canReceive()) continue;

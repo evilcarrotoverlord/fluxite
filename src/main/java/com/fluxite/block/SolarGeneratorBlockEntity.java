@@ -6,6 +6,7 @@ import com.fluxite.inventory.SolarGeneratorItemHandler;
 import com.fluxite.item.DamageUpgradeItem;
 import com.fluxite.menu.SolarGeneratorMenu;
 import com.fluxite.registry.ModBlockEntities;
+import com.fluxite.util.SunPosition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -51,19 +52,49 @@ public class SolarGeneratorBlockEntity extends BaseGeneratorBlockEntity {
         return 1.0;
     }
 
+    /** Output multiplier while it rains / thunders on this panel (thunder replaces rain, it does not
+     *  stack on top of it). Only applied where the biome actually has precipitation. */
+    public static final double RAIN_MULTIPLIER = 0.6;
+    public static final double THUNDER_MULTIPLIER = 0.3;
+    /** Sun height (sine of its elevation) at which the panel reaches full daylight output. */
+    private static final float FULL_SUN_HEIGHT = 0.35F;
+    /** How often (ticks) the sun/weather/sky-exposure factor is re-evaluated. */
+    private static final int LIGHT_REFRESH_TICKS = 10;
+
+    private double cachedLightFactor = 0.0;
+    private int lightRefreshCooldown = 0;
+
+    /** 0..1: how much sun reaches the panel right now. Zero without open sky or while the sun is
+     *  below the horizon (the old stored-sky-light check never went below 4/15 at night); in between
+     *  it follows the sun's height with a smooth dawn/dusk ramp, dimmed by weather. */
     private double computeLightFactor(Level level, BlockPos pos) {
         if (!level.dimensionType().hasSkyLight()) return 0.0;
         BlockPos above = pos.above();
         if (!level.canSeeSky(above)) return 0.0;
-        int rawSky = level.getBrightness(LightLayer.SKY, above);
-        int darken = level.getSkyDarken();
-        int effective = Math.max(0, rawSky - darken);
-        return effective / 15.0;
+
+        double exposure = level.getBrightness(LightLayer.SKY, above) / 15.0;
+        if (exposure <= 0.0) return 0.0;
+
+        float sunHeight = SunPosition.direction(level.getTimeOfDay(1.0F)).y;
+        if (sunHeight <= 0.0F) return 0.0;
+        double ramp = Math.min(1.0, sunHeight / FULL_SUN_HEIGHT);
+        double daylight = ramp * ramp * (3.0 - 2.0 * ramp);
+
+        double weather = 1.0;
+        if (level.getBiome(above).value().hasPrecipitation()) {
+            weather = 1.0 - level.getRainLevel(1.0F) * (1.0 - RAIN_MULTIPLIER);
+            weather = Math.min(weather, 1.0 - level.getThunderLevel(1.0F) * (1.0 - THUNDER_MULTIPLIER));
+        }
+        return daylight * weather * exposure;
     }
 
     @Override
     protected void tick(Level level, BlockPos pos, BlockState state) {
-        double lightFactor = computeLightFactor(level, pos);
+        if (lightRefreshCooldown-- <= 0) {
+            lightRefreshCooldown = LIGHT_REFRESH_TICKS;
+            cachedLightFactor = computeLightFactor(level, pos);
+        }
+        double lightFactor = cachedLightFactor;
         double multiplier = genMultiplier();
         long generated = lightFactor > 0.0 ? Math.round(BASE_GEN_PER_TICK * lightFactor * multiplier) : 0L;
 

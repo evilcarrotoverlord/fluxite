@@ -14,6 +14,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 
 public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEnergyStorage, software.bernie.geckolib.animatable.GeoBlockEntity {
@@ -24,21 +26,21 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
     public static final long CAPACITY = 1_000_000L;
     public static final long BASE_CONSUMPTION = 1000L;
 
-    // Snow melt is spread across ticks so the cost per tick stays bounded instead of
-    // scanning the whole cylinder (up to ~209k blocks at radius 32) every tick.
-    private static final int SCAN_COLUMNS_PER_TICK = 64;
-    // Per-column surface Y is cached so the scan can skip the empty sky above each column.
-    // Rebuilt about once a minute, spread across normal passes so no tick does the full work.
-    private static final long TOP_CACHE_REFRESH_TICKS = 1200L;
-    private static final int NO_SURFACE = Integer.MIN_VALUE;
+    // Snow only ever lies at the top of a column: the MOTION_BLOCKING heightmap marks the first
+    // free block above the surface, and stacked layers sit at most a few blocks below that. So each
+    // column costs one heightmap read plus a handful of block reads, instead of walking the whole
+    // column down to the bottom of the cylinder.
+    private static final int SCAN_COLUMNS_PER_TICK = 128;
+    private static final int SNOW_DEPTH_CHECKED = 3;
+    // While it is not precipitating, snow can only appear from outside sources (player placed,
+    // leftovers), so a full pass is enough every so often. During rain/snow passes run back to back.
+    private static final long DRY_PASS_INTERVAL_TICKS = 400L;
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
     private final BlockPos.MutableBlockPos scanPos = new BlockPos.MutableBlockPos();
     private int scanDx;
     private int scanDz;
     private int scanRadius = -1;
-    private int[] columnTop;
-    private boolean refreshingTopCache = true;
-    private long lastTopRefreshTick = Long.MIN_VALUE;
+    private long nextPassTick = 0L;
 
     public HeaterBlockEntity(BlockPos pos, BlockState state) {
         super(com.fluxite.registry.ModBlockEntities.HEATER_BE.get(), pos, state);
@@ -70,27 +72,20 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
         }
     }
 
-    // Processes a fixed number of disc columns per call. Each column is scanned from its
-    // cached surface down to the cylinder floor, skipping the empty sky above it. Any snow
-    // sits at or below the topmost non-air block, so this is behavior-preserving. The cache
-    // is rebuilt about once a minute, spread across normal passes.
+    // Processes a fixed number of disc columns per call. Chunks that are not loaded are skipped
+    // (never loaded or generated just for the heater), and the sweep pauses between passes while
+    // it is dry.
     private void meltSnow(Level level, BlockPos origin) {
+        if (!(level instanceof ServerLevel serverLevel)) return;
         int r = this.radius;
+        long now = level.getGameTime();
         if (r != this.scanRadius) {
             this.scanRadius = r;
-            int size = r * 2 + 1;
-            this.columnTop = new int[size * size];
-            java.util.Arrays.fill(this.columnTop, NO_SURFACE);
             this.scanDx = -r;
             this.scanDz = -r;
-            this.refreshingTopCache = true;
-            this.lastTopRefreshTick = Long.MIN_VALUE;
+            this.nextPassTick = 0L;
         }
-        long now = level.getGameTime();
-        if (!this.refreshingTopCache && now - this.lastTopRefreshTick >= TOP_CACHE_REFRESH_TICKS) {
-            this.refreshingTopCache = true;
-        }
-        int size = r * 2 + 1;
+        if (now < this.nextPassTick) return;
         int rSq = r * r;
         int minY = origin.getY() - r;
         int maxY = origin.getY() + r;
@@ -99,10 +94,7 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
             if (this.scanDz > r) {
                 this.scanDx = -r;
                 this.scanDz = -r;
-                if (this.refreshingTopCache) {
-                    this.refreshingTopCache = false;
-                    this.lastTopRefreshTick = now;
-                }
+                this.nextPassTick = level.isRaining() ? 0L : now + DRY_PASS_INTERVAL_TICKS;
                 return;
             }
             int dx = this.scanDx;
@@ -112,38 +104,21 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
                 this.scanDz++;
             }
             if (dx * dx + dz * dz > rSq) continue;
+            processed++;
             int x = origin.getX() + dx;
             int z = origin.getZ() + dz;
-            int idx = (dx + r) * size + (dz + r);
-            int top;
-            if (this.refreshingTopCache) {
-                top = this.computeTop(level, x, z, minY, maxY);
-                this.columnTop[idx] = top;
-            } else {
-                top = this.columnTop[idx];
-            }
-            processed++;
-            if (top == NO_SURFACE) continue;
-            // +1 catches snow that fell after the cache was built; scanning through `top`
-            // still melts snow under an overhang or canopy, since those are non-air too.
-            int from = Math.min(maxY, top + 1);
-            for (int y = from; y >= minY; y--) {
+            LevelChunk chunk = serverLevel.getChunkSource().getChunkNow(x >> 4, z >> 4);
+            if (chunk == null) continue;
+            int top = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15);
+            int from = Math.min(maxY, top);
+            int to = Math.max(minY, top - SNOW_DEPTH_CHECKED + 1);
+            for (int y = from; y >= to; y--) {
                 this.scanPos.set(x, y, z);
-                if (level.getBlockState(this.scanPos).getBlock() == Blocks.SNOW) {
+                if (chunk.getBlockState(this.scanPos).getBlock() == Blocks.SNOW) {
                     level.setBlock(this.scanPos, AIR, Block.UPDATE_ALL);
                 }
             }
         }
-    }
-
-    private int computeTop(Level level, int x, int z, int minY, int maxY) {
-        for (int y = maxY; y >= minY; y--) {
-            this.scanPos.set(x, y, z);
-            if (!level.getBlockState(this.scanPos).isAir()) {
-                return y;
-            }
-        }
-        return NO_SURFACE;
     }
 
     @Override

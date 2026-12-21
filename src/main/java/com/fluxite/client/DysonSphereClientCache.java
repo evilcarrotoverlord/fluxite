@@ -71,6 +71,42 @@ public final class DysonSphereClientCache {
         return false;
     }
 
+    /** True when any move (sail or structure) is currently using this pixel as src or dst. */
+    public static boolean isBeingMoved(int face, int index) {
+        for (SailMoveTask task : moves) {
+            if ((task.srcFace == face && task.srcPixel == index)
+                    || (task.dstFace == face && task.dstPixel == index)) return true;
+        }
+        return false;
+    }
+
+    /** In-flight sail-move dots for the GUI cube: {face, index, rgb, alpha}. */
+    public static List<int[]> movingSailDots(float gameTimeT) {
+        List<int[]> out = new ArrayList<>();
+        for (SailMoveTask task : moves) {
+            if (task.structure || task.dotCount <= 0 || task.durationTicks <= 0) continue;
+            int area = gridSize * gridSize;
+            int[] path = CubeGrid.of(gridSize).path(task.srcFace, task.srcPixel, task.dstFace, task.dstPixel,
+                    DysonSphereClientCache::isEmpty);
+            if (path == null || path.length < 2) path = new int[]{
+                    task.srcFace * area + task.srcPixel,
+                    task.dstFace * area + task.dstPixel
+            };
+            int steps = path.length - 1;
+            int rgb = colorOf(task.owner) & 0xFFFFFF;
+            for (int i = 0; i < task.dotCount; i++) {
+                float launchedAt = SailMoveTask.launchTick(task.waveStartTick, i, task.durationTicks);
+                float flown = (gameTimeT - launchedAt) / (float) task.durationTicks;
+                if (flown < 0f || flown > 1f) continue;
+                float scaled = flown * steps;
+                int step = Mth.clamp((int) scaled, 0, steps - 1);
+                int id = path[Math.min(step + (scaled - step >= 0.5f ? 1 : 0), steps)];
+                out.add(new int[]{id / area, id % area, rgb, 220});
+            }
+        }
+        return out;
+    }
+
     /** Cached cube-BFS route for one structure move (null when unreachable — also cached).
      *  Routes only depend on grid occupancy, which changes exclusively via {@link #update}. */
     public static int[] structurePath(SailMoveTask task) {

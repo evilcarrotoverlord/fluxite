@@ -52,7 +52,8 @@ public class FluxiteLampBlockEntityRenderer extends GlowingBlockEntityRenderer<F
 		}
 	}
 
-	private static boolean isHidden(String name, BlockState state, int config) {
+	/** Shared with HeldItemPose so the item matches a placed block. */
+	static boolean isHidden(String name, BlockState state, int config) {
 		return switch (name) {
 			case "1", "1config1", "1config2" -> config >= 3;
 			case "2" -> config < 3;
@@ -67,7 +68,7 @@ public class FluxiteLampBlockEntityRenderer extends GlowingBlockEntityRenderer<F
 		};
 	}
 
-	private static float offsetY(String name, int config) {
+	static float offsetY(String name, int config) {
 		if (name.equals("1config1") && (config == 1 || config == 2)) {
 			return -2f / 16f;
 		}

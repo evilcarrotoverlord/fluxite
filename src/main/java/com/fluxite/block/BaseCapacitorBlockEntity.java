@@ -3,6 +3,7 @@ package com.fluxite.block;
 import com.fluxite.data.UpgradeTiers;
 import com.fluxite.energy.IEnergyStorageLong;
 import com.fluxite.item.StorageUpgradeItem;
+import com.fluxite.util.Dirs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -156,7 +157,7 @@ public class BaseCapacitorBlockEntity extends BlockEntity implements IEnergyStor
 
         while (!queue.isEmpty()) {
             BlockPos current = queue.poll();
-            for (Direction direction : Direction.values()) {
+            for (Direction direction : Dirs.ALL) {
                 BlockPos neighborPos = current.relative(direction);
                 if (!visited.add(neighborPos)) continue;
                 var be = level.getBlockEntity(neighborPos);

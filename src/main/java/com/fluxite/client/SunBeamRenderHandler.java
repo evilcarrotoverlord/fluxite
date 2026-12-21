@@ -62,7 +62,7 @@ public final class SunBeamRenderHandler {
             ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "textures/gui/sunbeam.png");
     private static final int FULL_BRIGHT = 15728880;
     private static final float CORE_RADIUS = 0.2F;
-    private static final float GLOW_RADIUS = 0.25F;
+    private static final float GLOW_RADIUS = com.fluxite.util.CollectorBeam.GLOW_RADIUS;
 
     /** How far the receiver column's near end is sunk below the emitter cap (model y=13/16).
      *  The column is a square section of radius GLOW_RADIUS around its axis, so starting it at the
@@ -284,19 +284,7 @@ public final class SunBeamRenderHandler {
      *  steps give a low-throughput beam a visibly thinner core instead of a barely-there sliver.
      *  Values under 1 kFE/t clamp to the thinnest step, so a beam never disappears entirely. */
     private static float tierScale(long throughputPerTick) {
-        if (throughputPerTick < 1_000L) return 0.1F;
-        if (throughputPerTick < 10_000L) return 0.25F;
-        if (throughputPerTick < 100_000L) return 0.5F;
-        if (throughputPerTick < 1_000_000L) return 1.0F;
-        if (throughputPerTick < 10_000_000L) return 2.0F;
-        if (throughputPerTick < 100_000_000L) return 3.0F;
-        if (throughputPerTick < 1_000_000_000L) return 4.0F;
-        if (throughputPerTick < 10_000_000_000L) return 5.0F;
-        if (throughputPerTick < 100_000_000_000L) return 6.0F;
-        if (throughputPerTick < 1_000_000_000_000L) return 7.0F;
-        if (throughputPerTick < 10_000_000_000_000L) return 8.0F;
-        if (throughputPerTick < 100_000_000_000_000L) return 9.0F;
-        return 10.0F;
+        return com.fluxite.util.CollectorBeam.tierScale(throughputPerTick);
     }
 
     private static Vector3f[] perpendicularFrame(Vector3f axis) {

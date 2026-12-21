@@ -5,6 +5,7 @@ import com.fluxite.config.DysonConfig;
 import com.fluxite.data.CubeGrid;
 import com.fluxite.data.SailMoveTask;
 import com.fluxite.data.SpherePixel;
+import com.fluxite.util.SunCubeOrientation;
 import com.fluxite.util.SunPosition;
 
 import com.mojang.blaze3d.shaders.FogShape;
@@ -136,6 +137,12 @@ public final class DysonSphereRenderer {
             new Vector3f(0f, 1f, 0f),
     };
 
+    /** Face edge vectors / normal for other views of the same cube (the GUI picker derives its
+     *  face placement from these, so it can never be a mirror image of the world cube). Copies. */
+    public static Vector3f faceU(int face) { return new Vector3f(FACE_U[face]); }
+    public static Vector3f faceV(int face) { return new Vector3f(FACE_V[face]); }
+    public static Vector3f faceNormal(int face) { return new Vector3f(FACE_NORMAL[face]); }
+
     /** The sun cube + dyson cells use the vanilla render types exactly as named - Iris shader packs
  *  map vanilla render types onto their own pipeline, so this survives shaders, where a custom
  *  render type / custom core shader goes invisible.  NEW_ENTITY vertices (the format these render
@@ -208,7 +215,7 @@ private DysonSphereRenderer() {}
             RenderSystem.setShaderFogStart(Float.MAX_VALUE);
             RenderSystem.setShaderFogEnd(Float.MAX_VALUE);
             renderSunCube(poseStack, minecraft.renderBuffers().bufferSource(), sunDirection, fade,
-                    level.getGameTime() + partialTick);
+                    level.getGameTime() + partialTick, level.getDayTime());
             RenderSystem.setShaderFogStart(fogStart);
             RenderSystem.setShaderFogEnd(fogEnd);
             RenderSystem.setShaderFogColor(fogColor[0], fogColor[1], fogColor[2], fogColor[3]);
@@ -249,7 +256,33 @@ private DysonSphereRenderer() {}
     }
 
     /** Renders the sun cube + dyson cell layers as a small hologram centered at the current pose origin. */
-    public static void renderHologram(PoseStack poseStack, MultiBufferSource.BufferSource buffers, float gameTimeT) {
+    public static void renderHologram(PoseStack poseStack, MultiBufferSource.BufferSource buffers, float gameTimeT,
+                                      long dayTime) {
+        // Same turn as the real sun today, plus a slow hover: each axis drifts back and forth
+        // inside a HOLOGRAM_DRIFT_RANGE_DEG-wide window, every axis on its own period/phase so
+        // it never looks like a loop.
+        poseStack.pushPose();
+        float half = (float) Math.toRadians(HOLOGRAM_DRIFT_RANGE_DEG * 0.5);
+        poseStack.mulPose(new Quaternionf().rotationXYZ(
+                half * Mth.sin(gameTimeT * Mth.TWO_PI / HOLOGRAM_DRIFT_PERIOD_X),
+                half * Mth.sin(gameTimeT * Mth.TWO_PI / HOLOGRAM_DRIFT_PERIOD_Y + 2.1f),
+                half * Mth.sin(gameTimeT * Mth.TWO_PI / HOLOGRAM_DRIFT_PERIOD_Z + 4.2f)));
+        poseStack.mulPose(SunCubeOrientation.forDayTime(dayTime));
+        try {
+            renderHologramCube(poseStack, buffers, gameTimeT);
+        } finally {
+            poseStack.popPose();
+        }
+    }
+
+    /** Total width, in degrees, of the hologram's hover on each axis (+/- half of it). */
+    private static final float HOLOGRAM_DRIFT_RANGE_DEG = 2f;
+    /** Hover periods in ticks, deliberately unrelated so the three axes drift out of step. */
+    private static final float HOLOGRAM_DRIFT_PERIOD_X = 211f;
+    private static final float HOLOGRAM_DRIFT_PERIOD_Y = 277f;
+    private static final float HOLOGRAM_DRIFT_PERIOD_Z = 347f;
+
+    private static void renderHologramCube(PoseStack poseStack, MultiBufferSource.BufferSource buffers, float gameTimeT) {
         float halfSize = 0.28f * 0.8f;
         float scale = halfSize / (SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier());
         float world = SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier() * scale;
@@ -264,8 +297,34 @@ private DysonSphereRenderer() {}
         emitStructureMoveScaled(buffers, pose, gameTimeT, 1f, scale * OVERLAY_SCALE);
     }
 
+    /** Draws just the in-flight move visuals in cube-local space. The real sun and the terminal
+     *  hologram already share this path through their own pose stacks; the GUI cube calls it with a
+     *  unit cube so its pixel moves arc and fold exactly like the two 3D views. */
+    public static void renderMoves(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
+                                   float gameTimeT, float fade, float worldSize, float dotScale) {
+        renderMoves(poseStack, buffers, gameTimeT, fade, worldSize, dotScale, null);
+    }
+
+    /** {@code cullOrientation}, when supplied, hides geometry on faces turned away from the viewer
+     *  (the GUI cube has no depth buffer, so the world sun's occlusion can't be reused there). */
+    public static void renderMoves(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
+                                   float gameTimeT, float fade, float worldSize, float dotScale,
+                                   Quaternionf cullOrientation) {
+        Matrix4f pose = poseStack.last().pose();
+        emitMoveDotsScaled(buffers.getBuffer(SUN_CELL_FILL), pose, gameTimeT, fade, worldSize, dotScale,
+                cullOrientation);
+        emitStructureMoveScaled(buffers, pose, gameTimeT, fade, OVERLAY_SCALE, worldSize, cullOrientation);
+        buffers.endBatch(SUN_CELL_FILL);
+        buffers.endBatch(DYSON_CELL_FILL);
+    }
+
+    private static boolean facesViewer(Quaternionf cullOrientation, Vector3f point) {
+        if (cullOrientation == null) return true;
+        return cullOrientation.transform(new Vector3f(point.x, -point.y, point.z)).z > 0f;
+    }
+
     private static void renderSunCube(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
-                                      Vector3f sunDirection, float fade, float gameTimeT) {
+                                      Vector3f sunDirection, float fade, float gameTimeT, long dayTime) {
         poseStack.pushPose();
         poseStack.translate(sunDirection.x * SunPosition.SUN_DISTANCE,
                 sunDirection.y * SunPosition.SUN_DISTANCE,
@@ -277,12 +336,18 @@ private DysonSphereRenderer() {}
         float sunScale = SunPosition.SUN_DRAW_SCALE;
         poseStack.scale(sunScale, sunScale, sunScale);
 
+        // The cube turns once per night (see SunCubeOrientation): a pure function of the world's
+        // day time, so restarts and rejoins never change it. Everything below (faces, cells,
+        // move dots, structure moves) is emitted in cube space, so it all turns together.
+        Quaternionf cubeTurn = SunCubeOrientation.forDayTime(dayTime);
+        poseStack.mulPose(cubeTurn);
+
         Matrix4f pose = poseStack.last().pose();
 
-        // World-space outward normal of every cube face (no per-day rotation).
+        // World-space outward normal of every cube face, with today's turn applied.
         Vector3f[] worldNormals = new Vector3f[6];
         for (int face = 0; face < 6; face++) {
-            worldNormals[face] = new Vector3f(FACE_NORMAL[face]);
+            worldNormals[face] = new Vector3f(FACE_NORMAL[face]).rotate(cubeTurn);
         }
 
         // The sun is a solid cube: paint its texture square on every face that genuinely faces the
@@ -401,9 +466,19 @@ private DysonSphereRenderer() {}
     }
 
     private static void emitMoveDotsScaled(VertexConsumer consumer, Matrix4f pose, float gameTimeT, float fade, float world) {
+        emitMoveDotsScaled(consumer, pose, gameTimeT, fade, world, 1f);
+    }
+
+    private static void emitMoveDotsScaled(VertexConsumer consumer, Matrix4f pose, float gameTimeT, float fade,
+                                           float world, float dotScale) {
+        emitMoveDotsScaled(consumer, pose, gameTimeT, fade, world, dotScale, null);
+    }
+
+    private static void emitMoveDotsScaled(VertexConsumer consumer, Matrix4f pose, float gameTimeT, float fade,
+                                           float world, float dotScale, Quaternionf cullOrientation) {
         if (fade <= 0.001f) return;
         int gridSize = DysonSphereClientCache.gridSize();
-        float half = DOT_HALF * world;
+        float half = DOT_HALF * dotScale * world;
 
         for (SailMoveTask task : DysonSphereClientCache.moves()) {
             if (task.dotCount <= 0 || task.durationTicks <= 0) continue;
@@ -436,6 +511,7 @@ for (int i = 0; i < task.dotCount; i++) {
                 if (flown > 1f) continue;
 
                 Vector3f center = moveDotPosition(src, dst, flown);
+                if (!facesViewer(cullOrientation, center)) continue;
 // Spread the wave sideways across the arc's plane, perpendicular to both the hop and the
                 // radial bow, so a wave reads as a travelling line rather than one dot copied.
                 Vector3f chord = new Vector3f(dst).sub(src);
@@ -478,6 +554,18 @@ for (int i = 0; i < task.dotCount; i++) {
 
     private static void emitStructureMoveScaled(MultiBufferSource.BufferSource buffers, Matrix4f pose,
                                                 float gameTimeT, float fade, float scale) {
+        emitStructureMoveScaled(buffers, pose, gameTimeT, fade, scale,
+                SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier());
+    }
+
+    private static void emitStructureMoveScaled(MultiBufferSource.BufferSource buffers, Matrix4f pose,
+                                                 float gameTimeT, float fade, float scale, float world) {
+        emitStructureMoveScaled(buffers, pose, gameTimeT, fade, scale, world, null);
+    }
+
+    private static void emitStructureMoveScaled(MultiBufferSource.BufferSource buffers, Matrix4f pose,
+                                                 float gameTimeT, float fade, float scale, float world,
+                                                 Quaternionf cullOrientation) {
         if (fade <= 0.001f) return;
         int gridSize = DysonSphereClientCache.gridSize();
 
@@ -513,16 +601,21 @@ for (int i = 0; i < task.dotCount; i++) {
             VertexConsumer pathConsumer = buffers.getBuffer(SUN_CELL_FILL);
             for (int id : path) {
                 int pf = id / area, curCol = id % area % gridSize, curRow = id % area / gridSize;
+                if (!facesViewer(cullOrientation, FACE_NORMAL[pf])) continue;
                 emitFlatFaceQuad(pathConsumer, pose, pf,
                         curCol * cell, curRow * cell, (curCol + 1) * cell, (curRow + 1) * cell,
-                        scale, r, g, b, fade * 0.05f);
+                        scale, world, r, g, b, fade * 0.05f);
             }
 
             // Unconnected tile (no live neighbours while it is in flight), not the whole atlas.
-            float[] uv = new float[4];
-            dysonTileUv(0, uv);
-            emitTexturedCornerQuad(buffers.getBuffer(DYSON_CELL_FILL), pose, moving,
-                    uv[0], uv[1], uv[2], uv[3], r, g, b, fade, scale);
+            Vector3f mid = new Vector3f();
+            for (Vector3f corner : moving) mid.add(corner);
+            if (facesViewer(cullOrientation, mid)) {
+                float[] uv = new float[4];
+                dysonTileUv(0, uv);
+                emitTexturedCornerQuad(buffers.getBuffer(DYSON_CELL_FILL), pose, moving,
+                        uv[0], uv[1], uv[2], uv[3], r, g, b, fade, scale, world);
+            }
         }
     }
 
@@ -594,7 +687,15 @@ for (int i = 0; i < task.dotCount; i++) {
                                                Vector3f[] corners,
                                                float uvU0, float uvV0, float uvU1, float uvV1,
                                                float r, float g, float b, float a, float scale) {
-        float size = SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier() * scale;
+        emitTexturedCornerQuad(consumer, pose, corners, uvU0, uvV0, uvU1, uvV1, r, g, b, a, scale,
+                SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier());
+    }
+
+    private static void emitTexturedCornerQuad(VertexConsumer consumer, Matrix4f pose,
+                                               Vector3f[] corners,
+                                               float uvU0, float uvV0, float uvU1, float uvV1,
+                                               float r, float g, float b, float a, float scale, float world) {
+        float size = world * scale;
         emitCornerVertex(consumer, pose, corners[0], uvU0, uvV0, size, r, g, b, a);
         emitCornerVertex(consumer, pose, corners[1], uvU1, uvV0, size, r, g, b, a);
         emitCornerVertex(consumer, pose, corners[2], uvU1, uvV1, size, r, g, b, a);
@@ -729,19 +830,26 @@ for (int i = 0; i < task.dotCount; i++) {
     private static void emitFlatFaceQuad(VertexConsumer consumer, Matrix4f pose, int face,
                                          float u0, float v0, float u1, float v1, float scale,
                                          float r, float g, float b, float a) {
-        emitFaceVertex(consumer, pose, face, u0, v0, scale, r, g, b, a);
-        emitFaceVertex(consumer, pose, face, u1, v0, scale, r, g, b, a);
-        emitFaceVertex(consumer, pose, face, u1, v1, scale, r, g, b, a);
-        emitFaceVertex(consumer, pose, face, u0, v1, scale, r, g, b, a);
+        emitFlatFaceQuad(consumer, pose, face, u0, v0, u1, v1, scale,
+                SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier(), r, g, b, a);
+    }
+
+    private static void emitFlatFaceQuad(VertexConsumer consumer, Matrix4f pose, int face,
+                                         float u0, float v0, float u1, float v1, float scale, float world,
+                                         float r, float g, float b, float a) {
+        float size = world * scale;
+        emitFaceVertex(consumer, pose, face, u0, v0, size, r, g, b, a);
+        emitFaceVertex(consumer, pose, face, u1, v0, size, r, g, b, a);
+        emitFaceVertex(consumer, pose, face, u1, v1, size, r, g, b, a);
+        emitFaceVertex(consumer, pose, face, u0, v1, size, r, g, b, a);
     }
 
     private static void emitFaceVertex(VertexConsumer consumer, Matrix4f pose, int face,
-                                       float faceU, float faceV, float scale,
+                                       float faceU, float faceV, float size,
                                        float r, float g, float b, float a) {
         Vector3f origin = FACE_ORIGIN[face];
         Vector3f alongU = FACE_U[face];
         Vector3f alongV = FACE_V[face];
-        float size = SunPosition.SUN_HALF_SIZE * DysonSphereClientCache.sunSizeMultiplier() * scale;
         consumer.addVertex(pose,
                 (origin.x + alongU.x * faceU + alongV.x * faceV) * size,
                 (origin.y + alongU.y * faceU + alongV.y * faceV) * size,

@@ -1,8 +1,19 @@
 {
   "variants": {
-    "facing=north": { "model": "fluxite:block/transformer" },
-    "facing=east": { "model": "fluxite:block/transformer", "y": 90 },
-    "facing=south": { "model": "fluxite:block/transformer", "y": 180 },
-    "facing=west": { "model": "fluxite:block/transformer", "y": 270 }
+    "facing=north": {
+      "model": "fluxite:block/transformer",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "fluxite:block/transformer",
+      "y": 270
+    },
+    "facing=south": {
+      "model": "fluxite:block/transformer"
+    },
+    "facing=west": {
+      "model": "fluxite:block/transformer",
+      "y": 90
+    }
   }
 }

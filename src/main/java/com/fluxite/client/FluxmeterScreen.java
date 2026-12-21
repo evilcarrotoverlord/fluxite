@@ -17,7 +17,7 @@ import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
-/** Fluxmeter GUI: live throughput, the shared side-config popup and a numeric per-tick cap with an
+/** Fluxmeter GUI: live throughput (1 s average), the shared side-config popup and a numeric per-tick cap with an
  *  on/off toggle. The meter has no FACING property, so the popup always resolves against NORTH -
  *  its FRONT cell is the monitor face and stays greyed out. */
 public class FluxmeterScreen extends FluxiteScreen<FluxmeterMenu> {

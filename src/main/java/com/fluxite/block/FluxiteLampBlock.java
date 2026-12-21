@@ -42,6 +42,9 @@ public class FluxiteLampBlock extends BaseEntityBlock {
 	public static final BooleanProperty SOUTH = BlockStateProperties.SOUTH;
 	public static final BooleanProperty WEST = BlockStateProperties.WEST;
 
+	/** Layout 2 with 2config1 on ("mode 2 config1"). Used by freshly placed lamps and the held item. */
+	public static final int DEFAULT_CONFIG = 4;
+
 	public static final com.mojang.serialization.MapCodec<FluxiteLampBlock> CODEC =
 			simpleCodec(FluxiteLampBlock::new);
 
@@ -56,7 +59,7 @@ public class FluxiteLampBlock extends BaseEntityBlock {
 		super(properties);
 		this.dyeColor = dyeColor;
 		this.registerDefaultState(this.stateDefinition.any()
-				.setValue(CONFIG, 0)
+				.setValue(CONFIG, DEFAULT_CONFIG)
 				.setValue(NORTH, false)
 				.setValue(EAST, false)
 				.setValue(SOUTH, false)

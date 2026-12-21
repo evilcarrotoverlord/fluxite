@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -16,6 +17,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 import software.bernie.geckolib.animatable.GeoBlockEntity;
@@ -30,7 +32,8 @@ import java.util.Locale;
  * Inline energy meter. Energy is pulled from faces set to INPUT and pushed out of faces set to
  * OUTPUT, with an optional per-tick cap. Nothing is stored: a move is only performed after the
  * output side has accepted the amount, so the meter cannot void energy. Throughput is the FE that
- * crossed the output boundary during the previous tick (synced to clients for the monitor).
+ * crossed the output boundary, averaged over the last second (see {@link #AVERAGE_WINDOW_TICKS}) so
+ * bursty sources do not make the readout jump around (synced to clients for the monitor).
  */
 public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, GeoBlockEntity {
 
@@ -51,10 +54,26 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 	private long limit = DEFAULT_LIMIT;
 	private boolean limitEnabled = false;
 	private String label = "";
+	/** Ticks the displayed throughput is averaged over (20 = one second). */
+	public static final int AVERAGE_WINDOW_TICKS = 20;
+
 	private long movedThisTick = 0L;
+	/** Rolling average (FE/t) over the last {@link #AVERAGE_WINDOW_TICKS} ticks. */
 	private long displayThroughput = 0L;
+	private final long[] window = new long[AVERAGE_WINDOW_TICKS];
+	private int windowIndex = 0;
+	private long windowSum = 0L;
 	private long budgetTick = -1L;
 	private long lastSyncedThroughput = -1L;
+
+	// Active faces, rebuilt only when a face mode changes, so the per-tick loops never touch
+	// the EnumMap or look at disabled faces.
+	private static final Direction[] NO_FACES = new Direction[0];
+	private Direction[] inputFaces = NO_FACES;
+	private Direction[] outputFaces = NO_FACES;
+	// Cached neighbour energy capabilities (auto-invalidated by NeoForge), one slot per direction.
+	@SuppressWarnings("unchecked")
+	private final BlockCapabilityCache<IEnergyStorage, Direction>[] neighbourCaches = new BlockCapabilityCache[6];
 
 	/** Breaks the recursion when two meters are wired output-to-input in a loop. */
 	private boolean forwarding = false;
@@ -88,6 +107,7 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 	public void cycleFace(Direction side, boolean forward) {
 		if (!isConfigurable(side)) return;
 		faces.put(side, forward ? getFaceMode(side).next() : getFaceMode(side).previous());
+		rebuildActiveFaces();
 		setChangedAndSync();
 		notifyNeighbors();
 	}
@@ -96,9 +116,22 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 	public boolean setFaceMode(Direction side, FluxmeterFaceMode mode) {
 		if (!isConfigurable(side)) return false;
 		faces.put(side, mode);
+		rebuildActiveFaces();
 		setChangedAndSync();
 		notifyNeighbors();
 		return true;
+	}
+
+	private void rebuildActiveFaces() {
+		java.util.ArrayList<Direction> in = new java.util.ArrayList<>(6);
+		java.util.ArrayList<Direction> out = new java.util.ArrayList<>(6);
+		for (Direction direction : Direction.values()) {
+			FluxmeterFaceMode mode = faces.get(direction);
+			if (mode == FluxmeterFaceMode.INPUT) in.add(direction);
+			else if (mode == FluxmeterFaceMode.OUTPUT) out.add(direction);
+		}
+		inputFaces = in.isEmpty() ? NO_FACES : in.toArray(new Direction[0]);
+		outputFaces = out.isEmpty() ? NO_FACES : out.toArray(new Direction[0]);
 	}
 
 	private void notifyNeighbors() {
@@ -163,10 +196,26 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 		setChangedAndSync();
 	}
 
-	/** FE that crossed the output boundary during the previous tick. */
+	/** FE/t that crossed the output boundary, averaged over the last second. */
 	public long getThroughput() {
 		return displayThroughput;
 	}
+
+	// Client-side render caches (the monitor redraws every frame; the text only changes a couple
+	// of times a second).
+	private long cachedLinesFor = Long.MIN_VALUE;
+	private String[] cachedLines = {"0", "RF/t"};
+	/** Monitor readout for the current averaged throughput, rebuilt only when the value changes. */
+	public String[] getReadoutLines() {
+		if (cachedLinesFor != displayThroughput) {
+			cachedLines = throughputLines(displayThroughput);
+			cachedLinesFor = displayThroughput;
+		}
+		return cachedLines;
+	}
+	/** Caption trimmed to the monitor width; owned by the renderer, cached here per block. */
+	public String cachedFittedLabel = "";
+	public String cachedFittedLabelFor = null;
 
 	/** Top line = number, bottom line = unit (e.g. {"1.5", "MRF/t"}), for the monitor and GUI. */
 	public static String[] throughputLines(long value) {
@@ -269,38 +318,63 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 		Level level = this.level;
 		if (level == null) return;
 
-		forwarding = true;
-		try {
-			long budget = remainingBudget();
-			long capacity = budget <= 0 ? 0L : Math.min(budget, outputCapacity(budget));
-			if (capacity > 0) {
-				long pulled = extractFromInputs(capacity, false);
-				if (pulled > 0) {
-					long pushed = pushToOutputs(pulled);
-					countMoved(pushed);
-					if (pushed < pulled) refundInputs(pulled - pushed);
+		// Nothing to move without at least one input and one output face: skip all capability work.
+		if (inputFaces.length > 0 && outputFaces.length > 0) {
+			forwarding = true;
+			try {
+				long budget = remainingBudget();
+				long capacity = budget <= 0 ? 0L : Math.min(budget, outputCapacity(budget));
+				if (capacity > 0) {
+					long pulled = extractFromInputs(capacity, false);
+					if (pulled > 0) {
+						long pushed = pushToOutputs(pulled);
+						countMoved(pushed);
+						if (pushed < pulled) refundInputs(pulled - pushed);
+					}
 				}
+			} finally {
+				forwarding = false;
 			}
-		} finally {
-			forwarding = false;
 		}
 
-		long tick = level.getGameTime();
-		if (tick % 10 == 0 && displayThroughput != lastSyncedThroughput) {
+		// The readout is an average, so it only needs publishing twice a second. setChanged (disk
+		// save + comparator update) is done here, not on every transfer.
+		if (level.getGameTime() % 10 == 0 && displayThroughput != lastSyncedThroughput) {
 			lastSyncedThroughput = displayThroughput;
+			setChanged();
 			BlockEntitySync.syncToClients(this);
 		}
 	}
 
-	/** Resets the per-tick budget; also latches the previous tick's total into the display value. */
+	/** Closes out the previous tick: pushes its total into the rolling window and refreshes the
+	 *  averaged display value; also resets the per-tick budget. */
 	private void ensureTick() {
 		Level level = this.level;
 		if (level == null) return;
 		long tick = level.getGameTime();
 		if (tick == budgetTick) return;
+
+		if (budgetTick < 0L) {
+			// First tick after load: seed the window with the saved reading so the monitor does
+			// not drop to 0 and climb back up.
+			java.util.Arrays.fill(window, displayThroughput);
+			windowSum = displayThroughput * AVERAGE_WINDOW_TICKS;
+		} else {
+			pushSample(movedThisTick);
+			// Ticks nobody ran this meter (unloaded / skipped) count as idle.
+			long idle = Math.min(tick - budgetTick - 1L, AVERAGE_WINDOW_TICKS);
+			for (long i = 0; i < idle; i++) pushSample(0L);
+		}
 		budgetTick = tick;
-		displayThroughput = movedThisTick;
 		movedThisTick = 0L;
+		// Rounded, so a trickle of a few RF per second still shows as something.
+		displayThroughput = (windowSum + AVERAGE_WINDOW_TICKS / 2) / AVERAGE_WINDOW_TICKS;
+	}
+
+	private void pushSample(long moved) {
+		windowSum += moved - window[windowIndex];
+		window[windowIndex] = moved;
+		windowIndex = (windowIndex + 1) % AVERAGE_WINDOW_TICKS;
 	}
 
 	private long remainingBudget() {
@@ -313,18 +387,15 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 	private void countMoved(long amount) {
 		if (amount <= 0) return;
 		movedThisTick += amount;
-		setChanged();
 	}
 
 	/** Simulated free space across all output faces, capped at {@code max}. */
 	private long outputCapacity(long max) {
 		long total = 0L;
-		for (Direction direction : Direction.values()) {
+		for (Direction direction : outputFaces) {
 			if (total >= max) break;
-			if (getFaceMode(direction) != FluxmeterFaceMode.OUTPUT) continue;
 			IEnergyStorage target = neighbour(direction);
 			if (target == null || !target.canReceive()) continue;
-			long faceMax = max - total;
 			while (total < max) {
 				int request = (int) Math.min(max - total, Integer.MAX_VALUE);
 				int accepted = target.receiveEnergy(request, true);
@@ -340,9 +411,8 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 	private long pushToOutputs(long amount) {
 		long remaining = amount;
 		long moved = 0L;
-		for (Direction direction : Direction.values()) {
+		for (Direction direction : outputFaces) {
 			if (remaining <= 0) break;
-			if (getFaceMode(direction) != FluxmeterFaceMode.OUTPUT) continue;
 			IEnergyStorage target = neighbour(direction);
 			if (target == null || !target.canReceive()) continue;
 			while (remaining > 0) {
@@ -359,12 +429,10 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 
 	private long extractFromInputs(long max, boolean simulate) {
 		long total = 0L;
-		for (Direction direction : Direction.values()) {
+		for (Direction direction : inputFaces) {
 			if (total >= max) break;
-			if (getFaceMode(direction) != FluxmeterFaceMode.INPUT) continue;
 			IEnergyStorage source = neighbour(direction);
 			if (source == null || !source.canExtract()) continue;
-			long faceMax = max - total;
 			while (total < max) {
 				int request = (int) Math.min(max - total, Integer.MAX_VALUE);
 				int pulled = source.extractEnergy(request, simulate);
@@ -379,9 +447,8 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 
 	private void refundInputs(long amount) {
 		long remaining = amount;
-		for (Direction direction : Direction.values()) {
+		for (Direction direction : inputFaces) {
 			if (remaining <= 0) break;
-			if (getFaceMode(direction) != FluxmeterFaceMode.INPUT) continue;
 			IEnergyStorage target = neighbour(direction);
 			if (target == null || !target.canReceive()) continue;
 			while (remaining > 0) {
@@ -395,10 +462,15 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 	}
 
 	private IEnergyStorage neighbour(Direction direction) {
-		Level level = this.level;
-		if (level == null) return null;
-		return level.getCapability(Capabilities.EnergyStorage.BLOCK,
-				worldPosition.relative(direction), direction.getOpposite());
+		if (!(this.level instanceof ServerLevel serverLevel)) return null;
+		int index = direction.ordinal();
+		BlockCapabilityCache<IEnergyStorage, Direction> cache = neighbourCaches[index];
+		if (cache == null) {
+			cache = BlockCapabilityCache.create(Capabilities.EnergyStorage.BLOCK, serverLevel,
+					worldPosition.relative(direction), direction.getOpposite());
+			neighbourCaches[index] = cache;
+		}
+		return cache.getCapability();
 	}
 
 	// ---------------------------------------------------------------
@@ -466,6 +538,7 @@ public class FluxmeterBlockEntity extends BlockEntity implements MenuProvider, G
 		BlockState state = getBlockState();
 		Direction front = state.hasProperty(FluxmeterBlock.FACING) ? state.getValue(FluxmeterBlock.FACING) : Direction.NORTH;
 		faces.put(front, FluxmeterFaceMode.DISABLED);
+		rebuildActiveFaces();
 		limit = Math.max(0L, Math.min(MAX_LIMIT, tag.getLong("Limit")));
 		if (limit == 0L && !tag.contains("Limit")) limit = DEFAULT_LIMIT;
 		limitEnabled = tag.getBoolean("LimitEnabled");

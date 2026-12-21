@@ -161,6 +161,17 @@ public final class DysonConfig {
                     "of a crater on its own.")
             .define("laserBreaksBlockEntities", false);
 
+    public static final ModConfigSpec.BooleanValue COLLECTOR_BEAM_BURNS = BUILDER
+            .comment("Whether entities standing in a charging collector's sun beam are set on fire and hurt.",
+                    "The beam stops at the first solid block, so a roof shields what is under it.")
+            .define("collectorBeamBurns", true);
+
+    public static final ModConfigSpec.DoubleValue COLLECTOR_BEAM_DAMAGE = BUILDER
+            .comment("Fire damage dealt to each entity in the collector beam every 10 ticks, on top of",
+                    "the burning it is set alight with. 2.0 = one heart.",
+                    "Default: 2.0")
+            .defineInRange("collectorBeamDamage", 2.0D, 0.0D, 1000.0D);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     private DysonConfig() {}
@@ -199,6 +210,14 @@ public final class DysonConfig {
 
     public static int moveTicksPerPixel() {
         return MOVE_TICKS_PER_PIXEL.get();
+    }
+
+    public static boolean collectorBeamBurns() {
+        return COLLECTOR_BEAM_BURNS.get();
+    }
+
+    public static double collectorBeamDamage() {
+        return COLLECTOR_BEAM_DAMAGE.get();
     }
 
     /** Server-wide override for the orbital laser's entity damage. */
