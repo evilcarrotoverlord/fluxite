@@ -31,11 +31,9 @@ public class GeneratorFuelCategory implements IRecipeCategory<GeneratorFuelRecip
     private static final int TEXT_X = 34;
     private static final int TEXT_Y = 20;
 
-    private final IDrawable background;
     private final IDrawable icon;
 
     public GeneratorFuelCategory(IGuiHelper guiHelper) {
-        this.background = guiHelper.createBlankDrawable(BG_WIDTH, BG_HEIGHT);
         this.icon = guiHelper.createDrawableItemStack(new ItemStack(ModItems.GENERATOR.get()));
     }
 
@@ -50,8 +48,13 @@ public class GeneratorFuelCategory implements IRecipeCategory<GeneratorFuelRecip
     }
 
     @Override
-    public IDrawable getBackground() {
-        return background;
+    public int getWidth() {
+        return BG_WIDTH;
+    }
+
+    @Override
+    public int getHeight() {
+        return BG_HEIGHT;
     }
 
     @Override

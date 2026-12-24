@@ -3,18 +3,19 @@ package com.fluxite.ability;
 import com.fluxite.data.AbilityCoreData;
 import com.fluxite.data.UpgradeTiers;
 import com.fluxite.data.WarpTargetData;
+import com.fluxite.network.BlinkLinePayload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import com.fluxite.registry.ModAttachments;
 import com.fluxite.registry.ModDataComponents;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 
 /** Fluxite Warp: shift+press bookmarks the current spot (free), plain press warps back.
  *  Cost is distance-based (100 FE/block) with range = BASE_RANGE x the slot's damage
@@ -112,20 +113,16 @@ public class FluxiteWarpAbility implements Ability {
             return; // target dimension no longer exists
         }
 
+        ServerLevel fromLevel = serverPlayer.serverLevel();
+        Vec3 from = serverPlayer.position();
         serverPlayer.teleportTo(targetLevel, savedPos.getX() + 0.5, savedPos.getY(), savedPos.getZ() + 0.5,
                 java.util.Set.of(), player.getYRot(), player.getXRot());
+        BlinkLinePayload.play(fromLevel, from, serverPlayer, false);
+        BlinkLinePayload.play(targetLevel, serverPlayer.position(), serverPlayer, true);
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.0F);
-        spawnWarpParticles(player);
 
         // Bookmark deliberately kept: warping is reusable, only a fresh shift+press replaces it.
-    }
-
-    private void spawnWarpParticles(Player player) {
-        if (player.level() instanceof ServerLevel arrivalLevel) {
-            arrivalLevel.sendParticles(ParticleTypes.SOUL, player.getX(), player.getY() + 1.0, player.getZ(),
-                    40, 0.4, 0.7, 0.4, 0.05);
-        }
     }
 
     /** Generic upgrades-only numbers (no bookmark knowledge); the Ability Core GUI calls

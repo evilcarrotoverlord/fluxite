@@ -64,6 +64,7 @@ public class FluxiteMod {
         modBus.addListener(RegisterPayloadHandlersEvent.class, ModNetworking::register);
 
         NeoForge.EVENT_BUS.register(ModEvents.class);
+        com.fluxite.ability.OrbitalLaserResidue.register();
 
         // FMLCommonSetupEvent fires after registries are populated; calling
         // DeferredHolder#get() in the constructor throws "unbound value".

@@ -22,7 +22,7 @@ import java.util.List;
 public final class SkyPortalState {
 
     /** Ticks the portal takes to form before the beam starts - about one second, as specced. */
-    public static final int OPEN_TICKS = 20;
+    public static final int OPEN_TICKS = com.fluxite.ability.OrbitalLaserAbility.PORTAL_OPEN_TICKS;
     /** Ticks it takes to collapse once the shot is over. */
     public static final int CLOSE_TICKS = 20;
     /** Radius of the portal disc in blocks. */

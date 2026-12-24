@@ -1,5 +1,6 @@
 package com.fluxite.network;
 
+import com.fluxite.client.BlinkLineEffect;
 import com.fluxite.client.DysonSphereClientCache;
 import com.fluxite.client.OrbitalLaserClientState;
 import com.fluxite.client.PlayerEnergyClientCache;
@@ -69,6 +70,10 @@ public class ClientPayloadHandler {
         var message = payload.value() > 0 ? reason.message(payload.value()) : reason.message();
         minecraft.player.displayClientMessage(message, true);
         });
+    }
+
+    public static void handleBlinkLine(BlinkLinePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> BlinkLineEffect.start(payload));
     }
 
     public static void handleOpenDysonEdit(OpenDysonEditPacket payload, IPayloadContext context) {

@@ -97,6 +97,10 @@ public class OrbitalLaserAbility implements Ability {
     /** Half-width of each spin-in beam, in blocks - also the width the thick beam starts from. */
     public static final float SPIN_BEAM_HALF_WIDTH = 0.1F;
 
+    /** Ticks a sky portal takes to open before a portal shot's three beams start. Shared by the
+     *  client's animation and the server's clock, so the blast stays on the beam. */
+    public static final int PORTAL_OPEN_TICKS = 20;
+
     /** When the thick beam takes over; also when the shot starts dealing damage. */
     public static final float THICK_BEAM_START_TICK = SPIN_TICKS;
     /** Total visual life of a shot, and how long it stays registered server-side. The hold is

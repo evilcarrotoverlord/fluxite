@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "111",
+    "1C1",
+    "111"
+  ],
+  "key": {
+    "1": {
+      "item": "fluxite:fluxite_plate"
+    },
+    "C": {
+      "item": "minecraft:chest"
+    }
+  },
+  "result": {
+    "id": "fluxite:fluxite_container",
+    "count": 1
+  }
+}

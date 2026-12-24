@@ -72,7 +72,18 @@ output.accept(ModItems.GENERATOR.get());
                         for (DyeColor color : DyeColor.values()) {
                             output.accept(ModItems.lampItem(color).get());
                         }
+                        output.accept(ModItems.FLUXITE_CONTAINER_ITEM.get());
+                        output.accept(ModItems.FLUXITE_FURNACE_ITEM.get());
                         output.accept(ModItems.HEATER_ITEM.get());
+                        output.accept(ModItems.RESIDUE_EXTRACTOR.get());
+                        // A test crystal, so the extractor and the tooltip can be tried without firing the laser.
+                        ItemStack sampleResidue = new ItemStack(ModItems.CRYSTALLIZED_RESIDUE.get());
+                        sampleResidue.set(ModDataComponents.RESIDUE_PAYLOAD.get(), com.fluxite.data.ResiduePayload.of(java.util.List.of(
+                                new com.fluxite.data.ResiduePayload.Entry(new ItemStack(net.minecraft.world.item.Items.COBBLESTONE), 40960),
+                                new com.fluxite.data.ResiduePayload.Entry(new ItemStack(net.minecraft.world.item.Items.DIRT), 12288),
+                                new com.fluxite.data.ResiduePayload.Entry(new ItemStack(net.minecraft.world.item.Items.IRON_ORE), 640),
+                                new com.fluxite.data.ResiduePayload.Entry(new ItemStack(net.minecraft.world.item.Items.DIAMOND), 48))));
+                        output.accept(sampleResidue);
                         output.accept(ModItems.FLUXMETER_ITEM.get());
                         output.accept(ModItems.SOLAR_SAIL.get());
                         output.accept(ModItems.DYSON_FRAME.get());

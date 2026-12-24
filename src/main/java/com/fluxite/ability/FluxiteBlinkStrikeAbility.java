@@ -1,6 +1,7 @@
 package com.fluxite.ability;
 
 import com.fluxite.item.ResistorNodeItem;
+import com.fluxite.network.BlinkLinePayload;
 import com.fluxite.network.MarkedEntityPayload;
 import com.fluxite.registry.ModAttachments;
 import net.minecraft.network.chat.Component;
@@ -114,7 +115,12 @@ public class FluxiteBlinkStrikeAbility implements Ability {
         }
         if (!context.tryActivate(this)) return; // not enough FE - the lock stays until charged
 
+        Vec3 from = player.position();
         teleportBeside(player, marked);
+        if (player instanceof ServerPlayer sp) {
+            BlinkLinePayload.play(sp.serverLevel(), from, sp, false);
+            BlinkLinePayload.play(sp.serverLevel(), sp.position(), sp, true);
+        }
         state.lockedTicks = ORBIT_TICKS;
         state.teleportsRemaining--;
         state.punchKnockback = punchKnockbackFor(context.powerTier());

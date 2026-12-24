@@ -12,6 +12,8 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.BlockState;
 import com.fluxite.FluxiteMod;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.tags.TagKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -77,12 +79,34 @@ public final class OrbitalLaserBlockDestroyer {
         /** Rotating scan start, so a column-capped beam still sweeps its whole width. */
         private int rowCursor;
         /** Accumulated break progress per block, in ticks. */
-        private final Map<BlockPos, Integer> progress = new HashMap<>();
+        private final Map<BlockPos, Progress> progress = new HashMap<>();
+
+        /** Where this shot's drops collect when Crystallized Residue is on, else null (drops spawn
+         *  as items). Decided once at creation so a config change cannot flip a shot mid-crater. */
+        private final OrbitalLaserResidue.Collector residue;
 
         State(int down) {
             this.down = down;
+            this.residue = DysonConfig.useCrystallizedResidue() ? new OrbitalLaserResidue.Collector() : null;
+        }
+
+        /** The shot's drop collector, or null in legacy item-drop mode. */
+        public OrbitalLaserResidue.Collector residue() {
+            return this.residue;
         }
     }
+
+    /** Mutable per-block progress, so the hot loops do not box an Integer per block per tick, and
+     *  so the last crack stage sent is remembered: the overlay packet only needs to go out when the
+     *  stage actually changes. */
+    private static final class Progress {
+        int ticks;
+        int stage = -1;
+    }
+
+    /** Vanilla drops a crack overlay the client has not heard about for 400 ticks, so an unchanged
+     *  stage is still refreshed this often. */
+    private static final int CRACK_REFRESH_TICKS = 100;
 
     private OrbitalLaserBlockDestroyer() {}
 
@@ -101,6 +125,36 @@ public final class OrbitalLaserBlockDestroyer {
     public static State createState(BlockPos target, int minY, float maxWidth, int holdTicks) {
         int down = OrbitalLaserAbility.cutDepth(target.getY(), minY, maxWidth * 0.5F, holdTicks);
         return new State(down);
+    }
+
+    /** The open block where the beam's centre line ends: the same ray the columns use, traced
+     *  once down the middle. It is the block in front of whatever the ray still hits, so a tilted
+     *  beam ends off to the side of the target, at the bottom of its own slanted shaft. */
+    static BlockPos beamEnd(ServerLevel level, BlockPos target, float maxWidth, State state, boolean portal) {
+        Vector3f sunDir = portal ? new Vector3f(0.0F, 1.0F, 0.0F)
+                : SunPosition.direction(level.getTimeOfDay(1.0F));
+        Vec3 axis = new Vec3(sunDir.x, sunDir.y, sunDir.z).normalize();
+        Vec3 base = Vec3.atCenterOf(target);
+        // The impact blast can open the hole past the beam's cut depth, so look that much further.
+        double reach = state.down + 2.0 * OrbitalLaserAbility.impactPower(maxWidth);
+        Vec3 from = base.add(axis.scale(CAST_HEADROOM));
+        BlockHitResult hit = level.clip(new ClipContext(from, base.subtract(axis.scale(reach)),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
+        // Nothing left to hit: the beam ends at its own cut depth.
+        Vec3 end = hit.getType() == BlockHitResult.Type.BLOCK
+                ? hit.getLocation().add(axis.scale(0.01))
+                : base.subtract(axis.scale(state.down));
+
+        // Back up toward the sun until the spot is inside the world and free.
+        for (int step = 0; step < 256; step++) {
+            BlockPos pos = BlockPos.containing(end);
+            if (pos.getY() >= level.getMinBuildHeight() && pos.getY() < level.getMaxBuildHeight()
+                    && OrbitalLaserResidue.isOpen(level.getBlockState(pos))) {
+                return pos;
+            }
+            end = end.add(axis.scale(0.5));
+        }
+        return target.above();
     }
 
     /** Advances this shot's destruction by one tick.
@@ -161,6 +215,10 @@ public final class OrbitalLaserBlockDestroyer {
         // (512 by default) across far fewer distinct chunks, and the underlying FTB lookup is
         // reflective. Held only for this tick, so it cannot outlive a claim change.
         ChunkProtectionCompat.Cache claims = new ChunkProtectionCompat.Cache();
+        // The same for every column, so build it once per pass rather than once per ray.
+        CollisionContext context = viewer == null
+                ? CollisionContext.empty()
+                : CollisionContext.of(viewer);
 
         for (int k = 0; k < rows && examined < budget; k++) {
             int a = (startRow + k) % rows - r;
@@ -183,11 +241,8 @@ public final class OrbitalLaserBlockDestroyer {
                 // (EntityCollisionContext calls isDescending on it), so handing it null crashed the
                 // server on quit with a live shot in flight. CollisionContext.empty() is the
                 // no-entity equivalent and is what a null viewer should always have used.
-                CollisionContext context = viewer == null
-                        ? CollisionContext.empty()
-                        : CollisionContext.of(viewer);
                 BlockHitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
-                        ClipContext.Fluid.NONE, context));
+                        ClipContext.Fluid.ANY, context));
                 if (hit == null || hit.getType() != BlockHitResult.Type.BLOCK) continue;
 
                 BlockPos pos = hit.getBlockPos();
@@ -195,15 +250,16 @@ public final class OrbitalLaserBlockDestroyer {
                 if (!isBreakable(level, pos, state2, maxHardness, breakEntities)) continue;
                 if (!claims.canModify(level, pos, owner)) continue;
 
-                state.progress.merge(pos, 1, Integer::sum);
+                state.progress.computeIfAbsent(pos, p -> new Progress()).ticks++;
             }
         }
         state.rowCursor = (startRow + 1) % rows;
 
-        finishProgress(level, owner, state);
+        finishProgress(level, owner, viewer, state);
 
-        // A crater this size drops a lot of items; fold the loose ones together as they land.
-        OrbitalLaserDropMerger.mergeNear(level, target);
+        // A crater this size drops a lot of items; fold the loose ones together as they land. With
+        // residue on the drops are not entities at all, so there is nothing to merge.
+        if (state.residue == null) OrbitalLaserDropMerger.mergeNear(level, target);
     }
 
     /** Clears the crack overlay when a shot ends so no block is left looking half-mined. */
@@ -214,7 +270,7 @@ public final class OrbitalLaserBlockDestroyer {
         state.progress.clear();
     }
 
-    private static void finishProgress(ServerLevel level, UUID owner, State state) {
+    private static void finishProgress(ServerLevel level, UUID owner, Entity firer, State state) {
         if (state.progress.isEmpty()) return;
         double ticksPerHardness = DysonConfig.laserBreakTicksPerHardness();
         double maxHardness = DysonConfig.laserMaxHardness();
@@ -223,10 +279,11 @@ public final class OrbitalLaserBlockDestroyer {
         // beam has damaged so far, which spans many chunks but only a handful of distinct ones.
         ChunkProtectionCompat.Cache claims = new ChunkProtectionCompat.Cache();
 
-        Iterator<Map.Entry<BlockPos, Integer>> it = state.progress.entrySet().iterator();
+        Iterator<Map.Entry<BlockPos, Progress>> it = state.progress.entrySet().iterator();
         while (it.hasNext()) {
-            Map.Entry<BlockPos, Integer> entry = it.next();
+            Map.Entry<BlockPos, Progress> entry = it.next();
             BlockPos pos = entry.getKey();
+            Progress progress = entry.getValue();
 
             BlockState blockState = level.getBlockState(pos);
             if (!isBreakable(level, pos, blockState, maxHardness, breakEntities)
@@ -236,10 +293,9 @@ public final class OrbitalLaserBlockDestroyer {
                 continue;
             }
 
-            int ticks = entry.getValue() + 1;
-            entry.setValue(ticks);
+            int ticks = ++progress.ticks;
 
-            float hardness = blockState.getDestroySpeed(level, pos);
+            float hardness = hardnessOf(level, pos, blockState);
             int needed = Math.max(1, (int) Math.round(hardness * ticksPerHardness));
 
             if (ticks >= needed) {
@@ -247,11 +303,22 @@ public final class OrbitalLaserBlockDestroyer {
                 it.remove();
 // Drops and the durability cost go to the firer, so this reads as the shot breaking
                 // the block rather than the world eating itself.
-                Entity entity = owner == null ? null : level.getServer().getPlayerList().getPlayer(owner);
-                level.destroyBlock(pos, dropsFor(blockState), entity);
+                if (blockState.getBlock() instanceof LiquidBlock) {
+                    // Both calls below leave a block's fluid behind, which for a fluid is itself.
+                    level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                } else if (state.residue != null) {
+                    OrbitalLaserResidue.breakInto(level, pos, blockState, dropsFor(blockState), firer, state.residue);
+                } else {
+                    level.destroyBlock(pos, dropsFor(blockState), firer);
+                }
             } else {
                 int stage = Math.min(CRACK_STAGES - 1, (int) ((long) ticks * CRACK_STAGES / needed));
-                broadcast(level, state.crackId, pos, stage);
+                // Only when it changed (or is due a refresh): this used to send one packet per
+                // damaged block per tick to every player in the dimension.
+                if (stage != progress.stage || ticks % CRACK_REFRESH_TICKS == 0) {
+                    progress.stage = stage;
+                    broadcast(level, state.crackId, pos, stage);
+                }
             }
         }
     }
@@ -276,20 +343,22 @@ public final class OrbitalLaserBlockDestroyer {
         return ThreadLocalRandom.current().nextFloat() < LOW_YIELD_CHANCE;
     }
 
+    /** Water counts as hardness 1 and lava as 2 (vanilla rates both 100, to shrug off blasts).
+     *  Other fluids count like water. */
+    private static float hardnessOf(ServerLevel level, BlockPos pos, BlockState state) {
+        if (state.getBlock() instanceof LiquidBlock) {
+            return state.getFluidState().is(FluidTags.LAVA) ? 2.0F : 1.0F;
+        }
+        return state.getDestroySpeed(level, pos);
+    }
+
     /** Whether the block is something the laser can chew through at all. Takes the level and
      *  position because {@code getDestroySpeed} needs them to resolve hardness. */
     private static boolean isBreakable(ServerLevel level, BlockPos pos, BlockState state,
                                        double maxHardness, boolean breakEntities) {
         if (state.isAir()) return false;
-        // Liquids are deliberately allowed through. A crater that stops dead at a lake or a lava
-        // sheet looks like the beam has a collision box, and leaving fluid standing in a hole the
-        // beam just vaporised is worse than the beam looking wrong. A LiquidBlock has no hardness
-        // and no drops, so it simply falls out one tick later. Waterlogged SOLID blocks are still
-        // refused: their fluid state is non-empty but the block is not the liquid, and letting
-        // those through on a 0-hardness read would shred fences and slabs for free.
-        if (!(state.getBlock() instanceof LiquidBlock) && !state.getFluidState().isEmpty()) return false;
         // Negative hardness is how vanilla marks unbreakable blocks: bedrock, barriers, portals.
-        float hardness = state.getDestroySpeed(level, pos);
+        float hardness = hardnessOf(level, pos, state);
         if (hardness < 0.0F) return false;
         if (hardness > maxHardness) return false;
         if (!breakEntities && state.hasBlockEntity()) return false;

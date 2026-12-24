@@ -225,6 +225,7 @@ public class FluxiteAssemblerBlockEntity extends BlockEntity implements MenuProv
         if (!isConfigurable(side)) return;
         int index = side.get3DDataValue();
         sideModes[index] = forward ? sideModes[index].next() : sideModes[index].previous();
+        if (level != null) level.invalidateCapabilities(worldPosition);
         setChangedAndSync();
     }
 

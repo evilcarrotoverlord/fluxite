@@ -168,6 +168,18 @@ public class FluxiteGeoBlockItemRenderer extends GeoItemRenderer<FluxiteGeoBlock
                 }
             }
         }
+        // Blocks with glass bones: solid insides and see-through glass, as in the world. One translucent batch for
+        // both would sort the glass in among the inner faces and hide some of them.
+        var block = this.item.getBlock();
+        if (block instanceof com.fluxite.block.FluxiteFurnaceBlock
+                || block instanceof com.fluxite.block.TransformerBlock
+                || block instanceof com.fluxite.block.RailgunBlock
+                || block instanceof com.fluxite.block.SynapticCapacitorBlock) {
+            renderType = bone.getName().toLowerCase(java.util.Locale.ROOT).startsWith("glass")
+                    ? GlassRenderType.ATLAS_GLASS
+                    : RenderType.entityCutoutNoCull(this.item.getTextureResource());
+            buffer = bufferSource.getBuffer(renderType);
+        }
         renderColor = this.pose.colorFor(bone.getName(), renderColor);
         super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer,
                 isReRender, partialTick, packedLight, packedOverlay, renderColor);

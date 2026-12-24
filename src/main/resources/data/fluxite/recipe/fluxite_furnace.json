@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ABA",
+    "CCC",
+    "ADA"
+  ],
+  "key": {
+    "A": {
+      "item": "fluxite:fluxite_plate"
+    },
+    "B": {
+      "item": "fluxite:fluxite_circuit"
+    },
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "D": {
+      "item": "minecraft:furnace"
+    }
+  },
+  "result": {
+    "id": "fluxite:fluxite_furnace",
+    "count": 1
+  }
+}

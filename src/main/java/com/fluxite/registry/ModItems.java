@@ -223,6 +223,16 @@ public final class ModItems {
         return item;
     }
 
+    /** The portable crystal: one item (never stacks) carrying the whole payload. */
+    public static final net.neoforged.neoforge.registries.DeferredItem<com.fluxite.item.CrystallizedResidueItem> CRYSTALLIZED_RESIDUE =
+            ITEMS.register("crystallized_residue", () -> new com.fluxite.item.CrystallizedResidueItem(
+                    ModBlocks.CRYSTALLIZED_RESIDUE.get(), new Item.Properties().stacksTo(1),
+                    geo("crystallized_residue.geo.json"), blockTexture("fluxiteblock"), itemAnimation("crystallized_residue")));
+
+    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> RESIDUE_EXTRACTOR =
+            ITEMS.register("residue_extractor", () -> new net.minecraft.world.item.BlockItem(
+                    ModBlocks.RESIDUE_EXTRACTOR.get(), new Item.Properties()));
+
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> HEATER_ITEM =
             ITEMS.register("heater", () -> new FluxiteGeoBlockItem(ModBlocks.HEATER.get(),
                     new Item.Properties(), geo("heater.geo.json"), blockTexture("fluxiteblock"), itemAnimation("heater")));
@@ -230,6 +240,14 @@ public final class ModItems {
     public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> FLUXMETER_ITEM =
             ITEMS.register("fluxmeter", () -> new FluxiteGeoBlockItem(ModBlocks.FLUXMETER.get(),
                     new Item.Properties(), geo("fluxmeter_item.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxmeter")));
+
+    public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> FLUXITE_CONTAINER_ITEM =
+            ITEMS.register("fluxite_container", () -> new FluxiteGeoBlockItem(ModBlocks.FLUXITE_CONTAINER.get(),
+                    new Item.Properties(), geo("fluxite_container.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxite_container")));
+
+    public static final net.neoforged.neoforge.registries.DeferredItem<FluxiteGeoBlockItem> FLUXITE_FURNACE_ITEM =
+            ITEMS.register("fluxite_furnace", () -> new FluxiteGeoBlockItem(ModBlocks.FLUXITE_FURNACE.get(),
+                    new Item.Properties(), geo("fluxite_furnace.geo.json"), blockTexture("fluxiteblock"), itemAnimation("fluxite_furnace")));
 
     private static ResourceLocation geo(String file) {
         return ResourceLocation.fromNamespaceAndPath(com.fluxite.FluxiteMod.MODID, "geo/" + file);

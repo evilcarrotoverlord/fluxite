@@ -11,6 +11,7 @@ import com.fluxite.menu.RailgunMenu;
 import com.fluxite.menu.ReceiverMenu;
 import com.fluxite.menu.HeaterMenu;
 import com.fluxite.menu.FluxmeterMenu;
+import com.fluxite.menu.ResidueExtractorMenu;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.bus.api.IEventBus;
@@ -57,6 +58,15 @@ public final class ModMenus {
 
     public static final DeferredHolder<MenuType<?>, MenuType<FluxmeterMenu>> FLUXMETER_MENU =
             MENU_TYPES.register("fluxmeter", () -> IMenuTypeExtension.create(FluxmeterMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<ResidueExtractorMenu>> RESIDUE_EXTRACTOR_MENU =
+            MENU_TYPES.register("residue_extractor", () -> IMenuTypeExtension.create(ResidueExtractorMenu::fromNetwork));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<com.fluxite.menu.FluxiteContainerMenu>> FLUXITE_CONTAINER_MENU =
+            MENU_TYPES.register("fluxite_container", () -> IMenuTypeExtension.create(com.fluxite.menu.FluxiteContainerMenu::new));
+
+    public static final DeferredHolder<MenuType<?>, MenuType<com.fluxite.menu.FluxiteFurnaceMenu>> FLUXITE_FURNACE_MENU =
+            MENU_TYPES.register("fluxite_furnace", () -> IMenuTypeExtension.create(com.fluxite.menu.FluxiteFurnaceMenu::new));
 
     public static void register(IEventBus modBus) {
         MENU_TYPES.register(modBus);

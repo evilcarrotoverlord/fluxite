@@ -108,6 +108,16 @@ public final class OrbitalLaserServerShots {
      *  unloads, and when a new shot replaces it at the same spot. */
     private static void retire(ActiveShot shot) {
         if (shot.level == null) return;
+        // Everything the strike dropped becomes one crystal where the beam ends. This runs
+        // for every way a shot can end (expiry, replacement, world unload), so no drops are lost;
+        // a failure here must not stop the rest of the cleanup.
+        try {
+            BlockPos end = OrbitalLaserBlockDestroyer.beamEnd(shot.level, shot.pos, shot.maxWidth,
+                    shot.destructionState, shot.portal);
+            OrbitalLaserResidue.flush(shot.level, end, shot.destructionState.residue());
+        } catch (RuntimeException e) {
+            com.fluxite.FluxiteMod.LOGGER.error("Could not place Crystallized Residue for the shot at {}", shot.pos, e);
+        }
         // Drop the crack overlay with the shot, so nothing is left looking half-mined.
         OrbitalLaserBlockDestroyer.clear(shot.level, shot.destructionState);
         // Hand back the column's light, so the area goes dark again with the beam.
@@ -126,7 +136,8 @@ public final class OrbitalLaserServerShots {
                             boolean portal) {
         BlockPos key = pos.immutable();
         ActiveShot previous = ACTIVE.put(new ShotKey(level.dimension(), key), new ActiveShot(level, key, owner,
-                level.getGameTime(), maxWidth, holdTicks, damage, destruction, portal));
+                level.getGameTime() + (portal ? OrbitalLaserAbility.PORTAL_OPEN_TICKS : 0), maxWidth, holdTicks,
+                damage, destruction, portal));
         if (previous != null) retire(previous);
     }
 
@@ -178,7 +189,8 @@ public final class OrbitalLaserServerShots {
                 // so it still hurts everything caught in it without touching the terrain - the two
                 // modes differ in what they do to the world, not in whether the shot lands.
                 OrbitalLaserExplosion.detonate(level, Vec3.atCenterOf(shot.pos),
-                        OrbitalLaserAbility.impactPower(shot.maxWidth), shot.owner, shot.destruction);
+                        OrbitalLaserAbility.impactPower(shot.maxWidth), shot.owner, shot.destruction,
+                        shot.destructionState.residue());
             }
 
             if (shot.destruction && shot.impacted) {
@@ -234,8 +246,19 @@ public final class OrbitalLaserServerShots {
         Vec3 beamStart = target.subtract(
                 axis.scale(OrbitalLaserAbility.BASE_EXTENSION + cutDepth));
 
-        // A generous box around the whole column, then an exact test per entity.
-        AABB search = new AABB(beamStart, target.add(axis.scale(SunPosition.SUN_DISTANCE)))
+        // A generous box around the column, then an exact test per entity. The beam is 384 blocks
+        // long but the world is only a few hundred tall, so the box stops where the axis leaves
+        // the world (plus a margin) instead of spanning the whole diagonal - that box used to
+        // cover hundreds of chunks for a sun that is not straight overhead.
+        double reach = SunPosition.SUN_DISTANCE;
+        if (Math.abs(axis.y) > 1.0E-4D) {
+            double limitY = axis.y > 0.0D
+                    ? shot.level.getMaxBuildHeight() + 64.0D
+                    : shot.level.getMinBuildHeight() - 64.0D;
+            double t = (limitY - target.y) / axis.y;
+            if (t >= 0.0D) reach = Math.min(reach, t);
+        }
+        AABB search = new AABB(beamStart, target.add(axis.scale(reach)))
                 .inflate(radius + 2.0D);
         // The firer is attached as the damage source's attacker. Not cosmetic: EnderDragon#hurt
         // only takes the ALWAYS_HURTS_ENDER_DRAGONS branch when the source has an entity, so an
@@ -271,10 +294,11 @@ public final class OrbitalLaserServerShots {
                 Math.max(box.minY, Math.min(onAxis.y, box.maxY)),
                 Math.max(box.minZ, Math.min(onAxis.z, box.maxZ)));
 
-        if (nearest.subtract(beamStart).dot(axis) < 0.0D) return false;   // entirely behind the start
-        if (nearest.subtract(beamStart).dot(axis) > SunPosition.SUN_DISTANCE) return false;
-        return nearest.subtract(beamStart).subtract(axis.scale(nearest.subtract(beamStart).dot(axis)))
-                .length() <= radius;
+        Vec3 rel = nearest.subtract(beamStart);
+        double dist = rel.dot(axis);
+        if (dist < 0.0D) return false;   // entirely behind the start
+        if (dist > SunPosition.SUN_DISTANCE) return false;
+        return rel.subtract(axis.scale(dist)).lengthSqr() <= radius * radius;
     }
 
     /** The beam's radius at this moment, matching the renderer's swell curve. */

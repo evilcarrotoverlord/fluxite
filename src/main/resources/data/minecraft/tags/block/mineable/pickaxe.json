@@ -21,6 +21,10 @@
     "fluxite:infusion_bridge",
     "fluxite:fluxite_ore",
     "fluxite:deepslate_fluxite_ore",
-    "fluxite:fluxite_block"
+    "fluxite:fluxite_block",
+    "fluxite:crystallized_residue",
+    "fluxite:residue_extractor",
+    "fluxite:fluxite_container",
+    "fluxite:fluxite_furnace"
   ]
 }

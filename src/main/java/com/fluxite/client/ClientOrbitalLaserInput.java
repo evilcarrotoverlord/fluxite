@@ -82,7 +82,8 @@ public final class ClientOrbitalLaserInput {
         if (OrbitalLaserClientState.phase() == OrbitalLaserClientState.Phase.IDLE) {
             BlockPos looked = lookedAtBlock(minecraft);
             if (looked == null) return; // nothing under the crosshair - stay idle
-            OrbitalLaserClientState.arm(looked, gameTime, slotIndex);
+            OrbitalLaserClientState.arm(looked, gameTime, slotIndex,
+                    OrbitalLaserAbility.maxWidth(resolved.get().context().powerItemCount()));
             player.displayClientMessage(Component.translatable("fluxite.orbital_laser.targeting"), true);
             return;
         }

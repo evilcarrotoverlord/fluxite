@@ -34,11 +34,9 @@ private static final int INPUT_X = 6;
     private static final int TEXT_X = 6;
     private static final int TEXT_Y = 28;
 
-    private final IDrawable background;
     private final IDrawable icon;
 
     public OreAssemblerRecipeCategory(IGuiHelper guiHelper) {
-        this.background = guiHelper.createBlankDrawable(140, 66);
         this.icon = guiHelper.createDrawableItemStack(new ItemStack(ModItems.ORE_ASSEMBLER.get()));
     }
 
@@ -53,8 +51,13 @@ private static final int INPUT_X = 6;
     }
 
     @Override
-    public IDrawable getBackground() {
-        return background;
+    public int getWidth() {
+        return 140;
+    }
+
+    @Override
+    public int getHeight() {
+        return 66;
     }
 
     @Override

@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "111",
+    "3H3",
+    "111"
+  ],
+  "key": {
+    "1": {
+      "item": "fluxite:fluxite_plate"
+    },
+    "3": {
+      "item": "minecraft:amethyst_shard"
+    },
+    "H": {
+      "item": "minecraft:hopper"
+    }
+  },
+  "result": {
+    "id": "fluxite:residue_extractor",
+    "count": 1
+  }
+}

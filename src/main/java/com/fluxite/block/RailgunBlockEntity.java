@@ -168,6 +168,8 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     }
 
     private int fireCooldown = 0;
+    /** Ticks left on the current pre-shot charge; 0 when not charging. */
+    private int chargeTicks = 0;
 
     /** Cached line-of-sight result to avoid repeated raycasts. */
     private Boolean cachedLosResult;
@@ -176,9 +178,10 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
     // Client-only cosmetic timers, never persisted or synced via the update tag.
     public static final int FIRE_EFFECT_DURATION_TICKS = 10;
 
-    public static final int CHARGE_TICKS = 10;
+    public static final int CHARGE_TICKS = 16;
+    /** Client-only: when the last shot left the barrel, for the muzzle blast. */
+    public long shotEffectTime = Long.MIN_VALUE;
     public long chargeEffectEndTime = Long.MIN_VALUE;
-    public long lastChargeParticleSpawnTime = Long.MIN_VALUE;
 
     // Client-only radiator heat, bumped per shot and decaying over time
     // (see the renderer) so it never touches NBT or the update tag.
@@ -420,15 +423,22 @@ public class RailgunBlockEntity extends BlockEntity implements GeoBlockEntity, I
             be.followOwnerTarget(serverLevel);
         }
 
-        if (be.owner == null || !be.hasTarget() || be.fireCooldown > 0) return;
-        if (!be.canShoot() || !be.hasLineOfSightToSun()) return;
+        if (be.owner == null || !be.hasTarget() || !be.canShoot() || !be.hasLineOfSightToSun()) {
+            be.chargeTicks = 0;
+            return;
+        }
+
+        // Charge first, fire when it completes. The charge overlaps the shot cooldown, so the
+        // rate of fire stays one shot per SHOT_INTERVAL_TICKS.
+        if (be.chargeTicks == 0) {
+            if (be.fireCooldown > CHARGE_TICKS) return;
+            be.chargeTicks = CHARGE_TICKS;
+            PacketDistributor.sendToPlayersTrackingChunk(serverLevel, new ChunkPos(pos), new RailgunChargeStartPacket(pos));
+            return;
+        }
+        if (--be.chargeTicks > 0) return;
 
         DysonSphereSavedData data = DysonSphereSavedData.get(serverLevel);
-
-        // Telegraph the shot while every fire condition still holds; best-effort only.
-        if (be.fireCooldown == 0) {
-            PacketDistributor.sendToPlayersTrackingChunk(serverLevel, new ChunkPos(pos), new RailgunChargeStartPacket(pos));
-        }
 
         if (be.targetFace < 0 || be.targetFace >= 6
                 || be.targetPixel < 0 || be.targetPixel >= data.grid[be.targetFace].length) {

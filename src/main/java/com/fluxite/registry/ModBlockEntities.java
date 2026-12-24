@@ -91,6 +91,14 @@ public final class ModBlockEntities {
             BLOCK_ENTITY_TYPES.register("transformer", () -> BlockEntityType.Builder.of(
                     TransformerBlockEntity::new, ModBlocks.TRANSFORMER.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fluxite.block.CrystallizedResidueBlockEntity>> CRYSTALLIZED_RESIDUE_BE =
+            BLOCK_ENTITY_TYPES.register("crystallized_residue", () -> BlockEntityType.Builder.of(
+                    com.fluxite.block.CrystallizedResidueBlockEntity::new, ModBlocks.CRYSTALLIZED_RESIDUE.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fluxite.block.ResidueExtractorBlockEntity>> RESIDUE_EXTRACTOR_BE =
+            BLOCK_ENTITY_TYPES.register("residue_extractor", () -> BlockEntityType.Builder.of(
+                    com.fluxite.block.ResidueExtractorBlockEntity::new, ModBlocks.RESIDUE_EXTRACTOR.get()).build(null));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<HeaterBlockEntity>> HEATER_BE =
             BLOCK_ENTITY_TYPES.register("heater", () -> BlockEntityType.Builder.of(
                     HeaterBlockEntity::new, ModBlocks.HEATER.get()).build(null));
@@ -105,6 +113,14 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FluxmeterBlockEntity>> FLUXMETER_BE =
             BLOCK_ENTITY_TYPES.register("fluxmeter", () -> BlockEntityType.Builder.of(
                     FluxmeterBlockEntity::new, ModBlocks.FLUXMETER.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fluxite.block.FluxiteContainerBlockEntity>> FLUXITE_CONTAINER =
+            BLOCK_ENTITY_TYPES.register("fluxite_container", () -> BlockEntityType.Builder.of(
+                    com.fluxite.block.FluxiteContainerBlockEntity::new, ModBlocks.FLUXITE_CONTAINER.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fluxite.block.FluxiteFurnaceBlockEntity>> FLUXITE_FURNACE =
+            BLOCK_ENTITY_TYPES.register("fluxite_furnace", () -> BlockEntityType.Builder.of(
+                    com.fluxite.block.FluxiteFurnaceBlockEntity::new, ModBlocks.FLUXITE_FURNACE.get()).build(null));
 
     public static void register(IEventBus modBus) {
         BLOCK_ENTITY_TYPES.register(modBus);

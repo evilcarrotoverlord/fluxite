@@ -68,6 +68,8 @@ public final class OrbitalLaserClientState {
      *  outline tracks the crosshair as the player moves. Null when not targeting. */
     private static BlockPos target = null;
     private static long armedTick = 0L;
+    /** Beam width the armed module will fire, for the radius outline. */
+    private static float targetWidth = 0.0F;
     private static final List<Shot> shots = new ArrayList<>();
 
     private OrbitalLaserClientState() {}
@@ -86,7 +88,12 @@ public final class OrbitalLaserClientState {
     }
 
     /** Arms the key on the given block and starts the 5s window. */
-    public static void arm(BlockPos pos, long gameTime, int slotIndex) {
+    public static float targetWidth() {
+        return targetWidth;
+    }
+
+    public static void arm(BlockPos pos, long gameTime, int slotIndex, float width) {
+        targetWidth = width;
         phase = Phase.TARGETING;
         target = pos;
         activeSlot = slotIndex;

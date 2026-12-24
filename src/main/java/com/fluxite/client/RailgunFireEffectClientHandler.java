@@ -21,7 +21,6 @@ public final class RailgunFireEffectClientHandler {
 
         if (level.getBlockEntity(pos) instanceof RailgunBlockEntity railgun) {
             railgun.chargeEffectEndTime = level.getGameTime() + RailgunBlockEntity.CHARGE_TICKS;
-            railgun.lastChargeParticleSpawnTime = Long.MIN_VALUE;
         }
     }
 
@@ -34,6 +33,8 @@ public final class RailgunFireEffectClientHandler {
         SunBeamClientState.registerRailgunShot(pos, level.getGameTime());
 
         if (level.getBlockEntity(pos) instanceof RailgunBlockEntity railgun) {
+            railgun.chargeEffectEndTime = Long.MIN_VALUE;
+            railgun.shotEffectTime = level.getGameTime();
             railgun.finHeat = Math.min(1.0F, railgun.finHeat + RailgunBlockEntity.FIN_HEAT_PER_SHOT);
             railgun.lastHeatDecayTick = level.getGameTime();
         }

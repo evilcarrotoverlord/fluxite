@@ -50,6 +50,13 @@ public final class ModDataComponents {
                     .networkSynchronized(WarpTargetData.STREAM_CODEC)
                     .build());
 
+    /** A Crystallized Residue's contents. Persisted in full; synced to clients as a summary only. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.fluxite.data.ResiduePayload>> RESIDUE_PAYLOAD =
+            DATA_COMPONENT_TYPES.register("residue_payload", () -> DataComponentType.<com.fluxite.data.ResiduePayload>builder()
+                    .persistent(com.fluxite.data.ResiduePayload.CODEC)
+                    .networkSynchronized(com.fluxite.data.ResiduePayload.STREAM_CODEC)
+                    .build());
+
     public static void register(IEventBus modBus) {
         DATA_COMPONENT_TYPES.register(modBus);
     }

@@ -210,6 +210,11 @@ playToClient(registrar,
                 OrbitalLaserFailPayload.STREAM_CODEC,
                 () -> ClientPayloadHandler::handleOrbitalLaserFail
         );
+        playToClient(registrar,
+                BlinkLinePayload.TYPE,
+                BlinkLinePayload.STREAM_CODEC,
+                () -> ClientPayloadHandler::handleBlinkLine
+        );
     }
 
     private static void handleAbilitySlotPress(AbilitySlotPressPayload payload, IPayloadContext context) {

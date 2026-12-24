@@ -50,12 +50,12 @@ public final class ModCapabilities {
 	/** A configurable assembler face accepts item input unless it is OFF (NEUTRAL and PUSH both
 	 *  accept input; PUSH additionally exports the result out this face). */
 	private static boolean isAssemblerFaceAccepting(FluxiteAssemblerBlockEntity be, Direction side) {
-		return be.isConfigurable(side) || be.getSideMode(side) != AssemblerFaceMode.OFF;
+		return be.getSideMode(side) != AssemblerFaceMode.OFF;
 	}
 
 	/** Same face rule as the assembler, for the ore assembler. */
 	private static boolean isOreAssemblerFaceAccepting(OreAssemblerBlockEntity be, Direction side) {
-		return be.isConfigurable(side) || be.getSideMode(side) != AssemblerFaceMode.OFF;
+		return be.getSideMode(side) != AssemblerFaceMode.OFF;
 	}
 
 	/** Exposes only the first {@code visibleCount} slots of {@code delegate}. Hides upgrade/battery
@@ -266,6 +266,22 @@ public final class ModCapabilities {
         if (ModList.get().isLoaded("draconicevolution")) {
             DraconicEvolutionCompat.registerCapabilities(event);
         }
+
+        // Crystallized Residue: export-only (it rejects every insert, so a storage bus on it is
+        // not a free vault). The extractor accepts crystals and exposes its output buffer.
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.CRYSTALLIZED_RESIDUE_BE.get(),
+                (be, side) -> be.exportHandler());
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ModBlockEntities.RESIDUE_EXTRACTOR_BE.get(),
+                (be, side) -> be.getEnergyStorage());
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.RESIDUE_EXTRACTOR_BE.get(),
+                (be, side) -> be.sideHandler(side));
+
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.FLUXITE_CONTAINER.get(),
+                (be, side) -> be.getItemHandler());
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.FLUXITE_FURNACE.get(),
+                (be, side) -> be.externalHandler(side));
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ModBlockEntities.FLUXITE_FURNACE.get(),
+                (be, side) -> be.getEnergyStorage());
 
         // Railgun + receiver peripherals for CC:Tweaked - only touches CC classes with CC installed.
         // CC:Tweaked's mod id is "computercraft", not "cc_tweaked": with the wrong id this guard is

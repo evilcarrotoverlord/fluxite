@@ -12,8 +12,6 @@ import software.bernie.geckolib.cache.object.GeoBone;
 
 public class SynapticCapacitorBlockEntityRenderer extends GlowingBlockEntityRenderer<SynapticCapacitorBlockEntity> {
 
-    private static final RenderType GLASS = RenderType.entityTranslucent(RenderSupport.ATLAS);
-
     private static final java.util.Set<String> STATE_BONES = java.util.Set.of(
             "single", "corner 1", "corner 2", "straight 1", "straight 2", "center", "face");
 
@@ -71,8 +69,10 @@ public class SynapticCapacitorBlockEntityRenderer extends GlowingBlockEntityRend
                             int packedLight, int packedOverlay, int renderColor) {
         String name = bone.getName();
         if (name.startsWith("Glass")) {
-            drawBone(poseStack, animatable, bone, GLASS, bufferSource,
-                    bufferSource.getBuffer(GLASS), isReRender, partialTick, packedLight, packedOverlay, renderColor);
+            RenderType glass = animatable.getMultiblockMirror()
+                    ? GlassRenderType.ATLAS_GLASS_TWO_SIDED : GlassRenderType.ATLAS_GLASS;
+            drawBone(poseStack, animatable, bone, glass, bufferSource,
+                    bufferSource.getBuffer(glass), isReRender, partialTick, packedLight, packedOverlay, renderColor);
             return;
         }
         if (!name.startsWith("fins")) return;

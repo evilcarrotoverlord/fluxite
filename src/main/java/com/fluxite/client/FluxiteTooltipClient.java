@@ -179,6 +179,10 @@ public final class FluxiteTooltipClient {
 			add(tooltip, "fluxite.tooltip.block.fluxmeter");
 		} else if (block instanceof com.fluxite.block.DysonTerminalBlock) {
 			add(tooltip, "fluxite.tooltip.block.dyson_terminal");
+		} else if (block instanceof com.fluxite.block.FluxiteContainerBlock) {
+			add(tooltip, "fluxite.tooltip.block.container");
+		} else if (block instanceof com.fluxite.block.FluxiteFurnaceBlock) {
+			add(tooltip, "fluxite.tooltip.block.furnace");
 		} else if (block instanceof com.fluxite.block.FluxiteOreBlock) {
 			add(tooltip, "fluxite.tooltip.block.ore");
 		}

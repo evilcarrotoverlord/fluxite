@@ -163,6 +163,9 @@ public final class OrbitalLaserRenderHandler {
         renderTargetOutline(buffers, minecraft, camera);
         renderShots(buffers, poseStack, camera, OrbitalLaserClientState.shots(), level,
                 gameTime, partialTick);
+        // The light-emitting layers (white-hot core, halos, rings, flares) go on top of the base beam.
+        OrbitalLaserEffects.render(buffers, camera, OrbitalLaserClientState.shots(), level,
+                gameTime, partialTick);
         // Sky portals for advanced-module shots. Drawn after the ordinary beams so the falling
         // column sits in front of the rift that spawned it.
         SkyPortalRenderer.render(buffers, camera, level, gameTime, partialTick);
@@ -188,7 +191,56 @@ public final class OrbitalLaserRenderHandler {
                 (float) (pos.getY() - camera.y) + 1.0F + inflate,
                 (float) (pos.getZ() - camera.z) + 1.0F + inflate,
                 r, g, b, 1.0F);
+
+        // Rough footprint: solid ring for the beam itself, dashed ring for the impact blast.
+        float width = OrbitalLaserClientState.targetWidth();
+        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+        radiusOutline(lines, minecraft.level, camera, pos, width * 0.5F, false, r, g, b, 1.0F);
+        radiusOutline(lines, minecraft.level, camera, pos, OrbitalLaserAbility.impactPower(width), true,
+                r, g, b, 0.75F);
         buffers.endBatch(RenderType.lines());
+    }
+
+    /** How far above and below the target the outline looks for ground to hug. */
+    private static final int OUTLINE_SEARCH = 12;
+
+    private static void radiusOutline(VertexConsumer lines, Level level, Vec3 camera, BlockPos target,
+                                      float radius, boolean dashed, float r, float g, float b, float a) {
+        if (level == null) return;
+        PoseStack.Pose pose = new PoseStack().last();
+        int segments = Math.max(32, Math.min(160, Math.round(radius * 10.0F)));
+        Vec3 previous = outlinePoint(level, target, radius, 0);
+        for (int i = 1; i <= segments; i++) {
+            Vec3 next = outlinePoint(level, target, radius, i * Math.PI * 2.0 / segments);
+            if (!dashed || (i & 1) == 0) {
+                Vec3 along = next.subtract(previous).normalize();
+                for (Vec3 p : new Vec3[]{previous, next}) {
+                    lines.addVertex(pose.pose(), (float) (p.x - camera.x), (float) (p.y - camera.y), (float) (p.z - camera.z))
+                            .setColor(r, g, b, a)
+                            .setNormal(pose, (float) along.x, (float) along.y, (float) along.z);
+                }
+            }
+            previous = next;
+        }
+    }
+
+    /** A point on the circle around the target, dropped onto the nearest ground below the search
+     *  ceiling; at the target's own height if there is none. */
+    private static Vec3 outlinePoint(Level level, BlockPos target, float radius, double angle) {
+        double x = target.getX() + 0.5 + Math.cos(angle) * radius;
+        double z = target.getZ() + 0.5 + Math.sin(angle) * radius;
+        BlockPos.MutableBlockPos probe = new BlockPos.MutableBlockPos();
+        boolean openAbove = false;
+        for (int dy = OUTLINE_SEARCH; dy >= -OUTLINE_SEARCH; dy--) {
+            probe.set(x, target.getY() + dy, z);
+            var shape = level.getBlockState(probe).getCollisionShape(level, probe);
+            if (shape.isEmpty()) {
+                openAbove = true;
+            } else if (openAbove) {
+                return new Vec3(x, probe.getY() + shape.max(net.minecraft.core.Direction.Axis.Y) + 0.05, z);
+            }
+        }
+        return new Vec3(x, target.getY() + 1.05, z);
     }
 
     private static void renderShots(MultiBufferSource.BufferSource buffers, PoseStack poseStack, Vec3 camera,
@@ -333,6 +385,7 @@ public final class OrbitalLaserRenderHandler {
     public static float thickHalfWidth(float elapsed, float maxWidth, int holdTicks) {
         float full = maxWidth * 0.5F;
 
+        if (elapsed < 0.0F) return 0.0F; // still in the spin-in: no thick beam yet
         if (elapsed < GROW_TICKS) {
             return SPIN_BEAM_HALF_WIDTH + (full - SPIN_BEAM_HALF_WIDTH) * (elapsed / GROW_TICKS);
         }
@@ -353,7 +406,7 @@ public final class OrbitalLaserRenderHandler {
     /** The sun-beam's far end, expressed as the delta it wants from {@code base}. Forked from
      *  renderReceiverBeams: the sun centre scaled out toward the effective far plane, minus the
      *  base so the column runs along the sun's line. */
-    private static Vector3f farPointFrom(Vector3f sunOffset, float reach, Vector3f base) {
+    static Vector3f farPointFrom(Vector3f sunOffset, float reach, Vector3f base) {
         float k = reach / SunPosition.SUN_DISTANCE;
         return new Vector3f(
                 sunOffset.x * k - base.x,
@@ -398,12 +451,12 @@ public final class OrbitalLaserRenderHandler {
      *  blocks of width, floored at a single tile. Tiling once per block (the earlier setting)
      *  packed a 33-block beam with 33 copies of an 8px sprite, which read as a field of dots
      *  rather than a beam; a repeat every 8 blocks gives the sprite room to actually be seen. */
-    private static float tilesAcross(float halfWidth) {
+    static float tilesAcross(float halfWidth) {
         return Math.max(1.0F, halfWidth * 2.0F / U_TILE_BLOCKS);
     }
 
     // ── Forked verbatim from SunBeamRenderHandler ───────────────────────────
-    private static Vector3f[] perpendicularFrame(Vector3f axis) {
+    static Vector3f[] perpendicularFrame(Vector3f axis) {
         Vector3f up = new Vector3f(0, 1, 0);
         Vector3f a = new Vector3f(up).cross(axis);
         if (a.lengthSquared() < 1e-6f) {
@@ -420,7 +473,7 @@ public final class OrbitalLaserRenderHandler {
      *  corners replaced by points around a circle, so the beam reads as round instead of as a
      *  box. Forked from SunBeamRenderHandler with two changes: the circle, and {@code u1}
      *  replacing the hardcoded u = 1 so the sprite tiles across a wide face. */
-    private static void addBeaconColumn(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
+    static void addBeaconColumn(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
                                         float radius, float r, float g, float b, float alpha,
                                         float v0, float v1, float u1, float spinSin, float spinCos) {
         Vector3f axis = new Vector3f(top).normalize();
@@ -442,31 +495,47 @@ public final class OrbitalLaserRenderHandler {
 
         // Consecutive points around the circle, one quad between each pair. Every face shares
         // u = 0 -> u1 across it, so the tiling stays continuous around the circumference.
-        for (int i = 0; i < BEAM_SIDES; i++) {
-            float angleA = i * TAU / BEAM_SIDES;
-            float angleB = (i + 1) * TAU / BEAM_SIDES;
-            Vector3f cornerA = new Vector3f(u).mul((float) Math.cos(angleA) * radius)
-                    .add(new Vector3f(v).mul((float) Math.sin(angleA) * radius));
-            Vector3f cornerB = new Vector3f(u).mul((float) Math.cos(angleB) * radius)
-                    .add(new Vector3f(v).mul((float) Math.sin(angleB) * radius));
-            addBeaconFace(buffer, matrix, base, top, cornerA, cornerB, r, g, b, alpha, v0, v1, u1);
+        // Plain float maths with a sin/cos table: this runs for every beam, twice (core and glow),
+        // every frame, and used to allocate about eight vectors per side. Each side's second corner
+        // is the next side's first, so every ring point is computed once.
+        float ax = u.x * (SIDE_COS[0] * radius) + v.x * (SIDE_SIN[0] * radius);
+        float ay = u.y * (SIDE_COS[0] * radius) + v.y * (SIDE_SIN[0] * radius);
+        float az = u.z * (SIDE_COS[0] * radius) + v.z * (SIDE_SIN[0] * radius);
+        for (int i = 1; i <= BEAM_SIDES; i++) {
+            float bx = u.x * (SIDE_COS[i] * radius) + v.x * (SIDE_SIN[i] * radius);
+            float by = u.y * (SIDE_COS[i] * radius) + v.y * (SIDE_SIN[i] * radius);
+            float bz = u.z * (SIDE_COS[i] * radius) + v.z * (SIDE_SIN[i] * radius);
+            addBeaconFace(buffer, matrix, base, top, ax, ay, az, bx, by, bz, r, g, b, alpha, v0, v1, u1);
+            ax = bx;
+            ay = by;
+            az = bz;
+        }
+    }
+
+    private static final float[] SIDE_COS = new float[BEAM_SIDES + 1];
+    private static final float[] SIDE_SIN = new float[BEAM_SIDES + 1];
+    static {
+        for (int i = 0; i <= BEAM_SIDES; i++) {
+            float angle = i * TAU / BEAM_SIDES;
+            SIDE_COS[i] = (float) Math.cos(angle);
+            SIDE_SIN[i] = (float) Math.sin(angle);
         }
     }
 
     private static void addBeaconFace(VertexConsumer buffer, Matrix4f matrix, Vector3f base, Vector3f top,
-                                      Vector3f cornerA, Vector3f cornerB,
+                                      float aX, float aY, float aZ, float bX, float bY, float bZ,
                                       float r, float g, float b, float alpha, float v0, float v1, float u1) {
         // Vanilla addVertex order: far corner first, then base; u runs 0..u1 across the face.
-        buffer.addVertex(matrix, base.x + top.x + cornerA.x, base.y + top.y + cornerA.y, base.z + top.z + cornerA.z)
+        buffer.addVertex(matrix, base.x + top.x + aX, base.y + top.y + aY, base.z + top.z + aZ)
                 .setColor(r, g, b, alpha).setUv(0, v0)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0, 1, 0);
-        buffer.addVertex(matrix, base.x + cornerA.x, base.y + cornerA.y, base.z + cornerA.z)
+        buffer.addVertex(matrix, base.x + aX, base.y + aY, base.z + aZ)
                 .setColor(r, g, b, alpha).setUv(0, v1)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0, 1, 0);
-        buffer.addVertex(matrix, base.x + cornerB.x, base.y + cornerB.y, base.z + cornerB.z)
+        buffer.addVertex(matrix, base.x + bX, base.y + bY, base.z + bZ)
                 .setColor(r, g, b, alpha).setUv(u1, v1)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0, 1, 0);
-        buffer.addVertex(matrix, base.x + top.x + cornerB.x, base.y + top.y + cornerB.y, base.z + top.z + cornerB.z)
+        buffer.addVertex(matrix, base.x + top.x + bX, base.y + top.y + bY, base.z + top.z + bZ)
                 .setColor(r, g, b, alpha).setUv(u1, v0)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0, 1, 0);
     }

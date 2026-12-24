@@ -56,7 +56,7 @@ public final class OrbitalLaserExplosion {
      *                     blast - it still hurts whatever is standing there - but leaves the terrain
      *                     alone, which is the whole point of having the two modes. */
     public static void detonate(ServerLevel level, Vec3 centre, float power, UUID owner,
-                                boolean destruction) {
+                                boolean destruction, OrbitalLaserResidue.Collector residue) {
         if (power <= 0.0F) return;
 
         Entity firer = owner == null ? null
@@ -70,6 +70,18 @@ public final class OrbitalLaserExplosion {
                 ? Level.ExplosionInteraction.TNT
                 : Level.ExplosionInteraction.NONE;
 
+        // With residue on, the blast's drops go into the shot's crystal instead of spawning as
+        // entities; the marker covers exactly the five synchronous explosions below.
+        if (residue != null && destruction) OrbitalLaserResidue.beginBlast(residue, firer);
+        try {
+            blastAll(level, firer, centre, power, destruction, interaction);
+        } finally {
+            OrbitalLaserResidue.endBlast();
+        }
+    }
+
+    private static void blastAll(ServerLevel level, Entity firer, Vec3 centre, float power,
+                                 boolean destruction, Level.ExplosionInteraction interaction) {
         blast(level, firer, centre, power, destruction, interaction);
 
         // Four half-power charges, each pulled in toward the centre rather than sitting halfway out

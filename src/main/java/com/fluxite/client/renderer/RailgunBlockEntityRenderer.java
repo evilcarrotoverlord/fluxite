@@ -68,9 +68,8 @@ public class RailgunBlockEntityRenderer extends GeoBlockRenderer<RailgunBlockEnt
                                   int renderColor) {
         String name = bone.getName();
         if (name.equals("glass")) {
-            RenderType translucent = RenderType.entityTranslucent(RenderSupport.ATLAS);
-            super.renderRecursively(poseStack, animatable, bone, translucent, bufferSource,
-                    bufferSource.getBuffer(translucent), isReRender, partialTick, packedLight, packedOverlay, renderColor);
+            super.renderRecursively(poseStack, animatable, bone, GlassRenderType.ATLAS_GLASS, bufferSource,
+                    bufferSource.getBuffer(GlassRenderType.ATLAS_GLASS), isReRender, partialTick, packedLight, packedOverlay, renderColor);
             return;
         }
 

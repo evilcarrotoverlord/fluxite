@@ -79,7 +79,8 @@ public final class DysonConfigScreen extends Screen {
 			case 12: return String.valueOf(DysonConfig.laserBreakBlocksPerTick());
 			case 13: return String.valueOf(DysonConfig.laserBreakMaxDepth());
 			case 14: return String.valueOf(DysonConfig.laserBreakTicksPerHardness());
-			default: return String.valueOf(DysonConfig.laserMaxHardness());
+			case 15: return String.valueOf(DysonConfig.laserMaxHardness());
+			default: return String.valueOf(DysonConfig.useCrystallizedResidue());
 		}
 	}
 
@@ -87,7 +88,8 @@ public final class DysonConfigScreen extends Screen {
 		switch (i) {
 			case 8: return DysonConfig.laserDamage();
 			case 9: return DysonConfig.laserDestruction();
-			default: return DysonConfig.laserBreaksBlockEntities();
+			case 10: return DysonConfig.laserBreaksBlockEntities();
+			default: return DysonConfig.useCrystallizedResidue();
 		}
 	}
 
@@ -114,6 +116,7 @@ public final class DysonConfigScreen extends Screen {
 		DysonConfig.LASER_BREAK_MAX_DEPTH.clearCache();
 		DysonConfig.LASER_BREAK_TICKS_PER_HARDNESS.clearCache();
 		DysonConfig.LASER_MAX_HARDNESS.clearCache();
+		DysonConfig.USE_CRYSTALLIZED_RESIDUE.clearCache();
 
 		for (int i = 0; i < this.list.children().size(); i++) {
 			this.list.children().get(i).applyValue();
@@ -333,14 +336,14 @@ public final class DysonConfigScreen extends Screen {
 	/** Section headings. null where the entry continues the previous section. */
 	private static final String[] SECTIONS = {
 			"Sphere", null, null, null, null, null, null, null,
-			"Orbital laser", null, null, null, null, null, null
+			"Orbital laser", null, null, null, null, null, null, null, null
 	};
 
 	/** Which entries are on/off rather than a number, mirroring the index order of {@link #LABELS}. */
 	private static final boolean[] TOGGLES = {
 			false, false, false, false, false, false, false, false,
 			true, true, true,
-			false, false, false, false, false
+			false, false, false, false, false, true
 	};
 
 	private static final String[] LABELS = {
@@ -359,7 +362,8 @@ public final class DysonConfigScreen extends Screen {
 			"Blocks per tick",
 			"Max depth",
 			"Ticks per hardness",
-			"Max hardness"
+			"Max hardness",
+			"Crystal drops"
 	};
 
 	private static final String[] DESCRIPTIONS = {
@@ -378,6 +382,7 @@ public final class DysonConfigScreen extends Screen {
 			"Carving budget. Lower = less lag",
 			"0 = as deep as time allows",
 			"4 = 0.2s per hardness",
-			"Harder blocks never break"
+			"Harder blocks never break",
+			"ON = crystal, OFF = item drops"
 	};
 }

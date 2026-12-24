@@ -32,11 +32,9 @@ public class AssemblingRecipeCategory implements IRecipeCategory<AssemblingRecip
     private static final int RADIUS = 32;
     private static final double[] SLOT_ANGLES_DEG = {90, 45, 0, -45, -90, -135, 180, 135};
 
-    private final IDrawable background;
     private final IDrawable icon;
 
     public AssemblingRecipeCategory(IGuiHelper guiHelper) {
-        this.background = guiHelper.createBlankDrawable(120, 90);
         this.icon = guiHelper.createDrawableItemStack(new ItemStack(ModItems.FLUXITE_ASSEMBLER.get()));
     }
 
@@ -51,8 +49,13 @@ public class AssemblingRecipeCategory implements IRecipeCategory<AssemblingRecip
     }
 
     @Override
-    public IDrawable getBackground() {
-        return background;
+    public int getWidth() {
+        return 120;
+    }
+
+    @Override
+    public int getHeight() {
+        return 90;
     }
 
     @Override

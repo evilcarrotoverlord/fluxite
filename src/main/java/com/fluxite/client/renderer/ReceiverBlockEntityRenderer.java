@@ -23,11 +23,15 @@ public class ReceiverBlockEntityRenderer extends GeoBlockRenderer<ReceiverBlockE
 		super(new CollectorModel());
 	}
 
+	/** Set for the block entity being drawn, before its bones are. */
+	private int[] faceLights;
+
 	@Override
 	public void render(ReceiverBlockEntity animatable, float partialTick, PoseStack poseStack,
 					   MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
 		ReceiverBeamSoundHandler.tick(animatable);
 		packedLight = RenderSupport.lightFromCellAbove(animatable, packedLight);
+		this.faceLights = CellLightVertexConsumer.faceLights(animatable, packedLight);
 		super.render(animatable, partialTick, poseStack, bufferSource, packedLight, packedOverlay);
 	}
 
@@ -38,7 +42,8 @@ public class ReceiverBlockEntityRenderer extends GeoBlockRenderer<ReceiverBlockE
 								  int renderColor) {
 		VertexConsumer out = bone.getName().equals("saturate")
 				? new TopTintVertexConsumer(buffer, SATURATE_COLOR, poseStack.last().normal()) : buffer;
-		super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, out,
+		super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource,
+				new CellLightVertexConsumer(out, this.faceLights),
 				isReRender, partialTick, packedLight, packedOverlay, renderColor);
 	}
 }

@@ -28,12 +28,11 @@ public class DysonTerminalBlockEntityRenderer extends GeoBlockRenderer<DysonTerm
 					   MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
 		super.render(animatable, partialTick, poseStack, bufferSource, packedLight, packedOverlay);
 		if (!animatable.hologram) return;
-		if (!(bufferSource instanceof MultiBufferSource.BufferSource bufferSrc)) return;
 		Level level = animatable.getLevel();
 		float gameTimeT = (level == null ? 0L : level.getGameTime()) + partialTick;
 		poseStack.pushPose();
 		poseStack.translate(0.5, 1.65 - 7.0 / 16.0, 0.5);
-		DysonSphereRenderer.renderHologram(poseStack, bufferSrc, gameTimeT, level == null ? 0L : level.getDayTime());
+		DysonSphereRenderer.renderHologram(poseStack, bufferSource, gameTimeT, level == null ? 0L : level.getDayTime());
 		poseStack.popPose();
 	}
 

@@ -22,10 +22,14 @@ public class CollectorExtenderBlockEntityRenderer extends GeoBlockRenderer<Colle
 		super(new CollectorExtenderModel());
 	}
 
+	/** Set for the block entity being drawn, before its bones are. */
+	private int[] faceLights;
+
 	@Override
 	public void render(CollectorExtenderBlockEntity animatable, float partialTick, PoseStack poseStack,
 					   MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
 		packedLight = RenderSupport.lightFromCellAbove(animatable, packedLight);
+		this.faceLights = CellLightVertexConsumer.faceLights(animatable, packedLight);
 		super.render(animatable, partialTick, poseStack, bufferSource, packedLight, packedOverlay);
 	}
 
@@ -36,7 +40,8 @@ public class CollectorExtenderBlockEntityRenderer extends GeoBlockRenderer<Colle
 								  int renderColor) {
 		boolean saturate = bone.getName().equals("saturate 1") || bone.getName().equals("saturate 2");
 		VertexConsumer out = saturate ? new TopTintVertexConsumer(buffer, SATURATE_COLOR, poseStack.last().normal()) : buffer;
-		super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, out,
+		super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource,
+				new CellLightVertexConsumer(out, this.faceLights),
 				isReRender, partialTick, packedLight, packedOverlay, renderColor);
 	}
 }

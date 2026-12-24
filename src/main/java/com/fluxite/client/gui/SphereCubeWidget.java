@@ -8,11 +8,11 @@ import com.fluxite.data.SpherePixel;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 
 /** The Railgun GUI's spinning cube pixel picker: 6 faces of gridSize x gridSize cells mapping 1:1
@@ -39,8 +39,6 @@ public class SphereCubeWidget {
     /** Render-space units per face edge; only affects how finely the gridlines are drawn. */
     private static final int LOCAL_RES = 64;
     private static final float INNER_CUBE_SCALE = 0.72f;
-    /** The shared move dots are sized for world sun units; this cube is a unit cube. */
-    private static final float GUI_DOT_SCALE = 3.125f;
 
     private static final float ROTATE_SENSITIVITY = 0.6f;
     private static final double CLICK_MOVE_THRESHOLD = 4.0;
@@ -195,6 +193,10 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
                 ? DysonSphereClientCache.reachableMoveTargets(moveSource[0], moveSource[1])
                 : Collections.emptySet();
 
+        // Cells in-flight structure frames currently straddle, so the GUI cube animates the same
+        // slides the world renderer draws (computed once per frame, not per face).
+        List<int[]> movingCells = DysonSphereClientCache.movingStructureCells(gameTimeT);
+
         int innerRadius = Math.round(effR(radius) * INNER_CUBE_SCALE);
         for (int face = 0; face < 6; face++) {
             Quaternionf combined = new Quaternionf(orientation).mul(FACE_PLACEMENT[face]);
@@ -205,18 +207,8 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
         for (int face = 0; face < 6; face++) {
             Quaternionf combined = new Quaternionf(orientation).mul(FACE_PLACEMENT[face]);
             if (!facesCamera(combined)) continue;
-            renderGridFace(g, combined, face, effCX(centerX), effCY(centerY), effR(radius), myTargetFace, myTargetPixel, hover, moveSource, reachable);
+            renderGridFace(g, combined, face, effCX(centerX), effCY(centerY), effR(radius), myTargetFace, myTargetPixel, hover, moveSource, reachable, movingCells, gameTimeT);
         }
-
-        // Draw in-flight moves in this cube's own space: the same arc/fold geometry the real sun
-        // and the terminal hologram use, so a pixel moving here animates identically.
-        g.pose().pushPose();
-        g.pose().translate(effCX(centerX), effCY(centerY), FORWARD_Z + 1f);
-        g.pose().scale(effR(radius), effR(radius), effR(radius));
-        g.pose().mulPose(new Matrix4f().rotation(orientation).scale(1f, -1f, 1f));
-        DysonSphereRenderer.renderMoves(g.pose(), g.bufferSource(), gameTimeT, 1f, 1f, GUI_DOT_SCALE, orientation);
-        g.pose().popPose();
-        g.flush();
     }
 
     private static boolean facesCamera(Quaternionf combined) {
@@ -251,7 +243,7 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
 
     private void renderGridFace(GuiGraphics g, Quaternionf combined, int face, int centerX, int centerY, int radius,
                                  int myTargetFace, int myTargetPixel, int[] hover, int[] moveSource,
-                                 Set<Integer> reachable) {
+                                 Set<Integer> reachable, List<int[]> movingCells, float gameTimeT) {
         g.pose().pushPose();
         g.pose().translate(centerX, centerY, FORWARD_Z);
         g.pose().scale(radius, radius, radius);
@@ -312,7 +304,66 @@ public void render(GuiGraphics g, int centerX, int centerY, int radius, int mous
             fillCell(g, hc, hr, n, 0x66FFFFFF);
         }
 
+        // In-flight moves animate on the GUI cube (same data as sun/hologram):
+        // structure moves = folding mask-0 frame tile; sail moves = owner-tinted dots along route.
+        int area = n * n;
+        for (int[] m : movingCells) {
+            int rgb = m[2];
+            if (m[0] / area == face) {
+                int idx = m[0] % area;
+                int c = idx % n;
+                int r = (idx / n);
+                blitMovingCell(g, r * n + c, n, rgb, m[3]);
+            }
+            if (m[1] / area == face) {
+                int idx = m[1] % area;
+                int c = idx % n;
+                int r = (idx / n);
+                blitMovingCell(g, r * n + c, n, rgb, m[4]);
+            }
+        }
+
+        for (int[] d : DysonSphereClientCache.movingSailDots(gameTimeT)) {
+            if (d[0] != face) continue;
+            int c = d[1] % n;
+            int r = (d[1] / n);
+            blitMovingDot(g, c, r, n, d[2], d[3]);
+        }
+
         g.pose().popPose();
+    }
+
+    /** The in-flight structure frame's tile (the atlas' unconnected mask-0 tile, like the world's
+     *  folded cell) on one GUI-grid cell, tinted by the owner and scaled by how far along the leg
+     *  the frame has crossed. */
+    private static void blitMovingCell(GuiGraphics g, int index, int n, int rgb, int alpha) {
+        int col = index % n, row = index / n;
+        int x0 = col * LOCAL_RES / n;
+        int y0 = row * LOCAL_RES / n;
+        int x1 = (col + 1) * LOCAL_RES / n;
+        int y1 = (row + 1) * LOCAL_RES / n;
+        float[] uv = new float[4];
+        DysonSphereRenderer.dysonTileUv(0, uv);
+        float r = ((rgb >> 16) & 0xFF) / 255f;
+        float gr = ((rgb >> 8) & 0xFF) / 255f;
+        float b = (rgb & 0xFF) / 255f;
+        g.setColor(r, gr, b, alpha / 255f);
+        g.blit(DYSON_TEXTURE, x0, y0, x1 - x0, y1 - y0,
+                uv[0] * 64f, uv[1] * 64f, 16, 16, 64, 64);
+        g.setColor(1f, 1f, 1f, 1f);
+    }
+
+    private static void blitMovingDot(GuiGraphics g, int col, int row, int n, int rgb, int alpha) {
+        int x0 = col * LOCAL_RES / n;
+        int y0 = row * LOCAL_RES / n;
+        int x1 = (col + 1) * LOCAL_RES / n;
+        int y1 = (row + 1) * LOCAL_RES / n;
+        int cx = (x0 + x1) / 2;
+        int cy = (y0 + y1) / 2;
+        int s = Math.max(1, (x1 - x0) / 5);
+        int a = Mth.clamp(alpha, 40, 255);
+        int argb = (a << 24) | (rgb & 0xFFFFFF);
+        g.fill(cx - s, cy - s, cx + s + 1, cy + s + 1, argb);
     }
 
     private static void fillCell(GuiGraphics g, int col, int row, int n, int argb) {

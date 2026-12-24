@@ -4,6 +4,8 @@ import com.fluxite.block.RailgunBlockEntity;
 import com.fluxite.util.SunPosition;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
@@ -41,10 +43,13 @@ public final class RailgunFireBeamRenderer {
      *  (so 13 pixels inside the barrel) to come out of the barrel rather than spawn at its tip. */
     private static final float BEAM_MUZZLE_OFFSET = MUZZLE_OFFSET - 1.0F + 3F / 16F;
 
-    private static final float CHARGE_MIN_RADIUS = 0.5F;
-    private static final float CHARGE_MAX_RADIUS = 1.8F;
-    private static final int CHARGE_ARC_MAX_COUNT = 4;
-    private static final float CHARGE_ARC_HALF_WIDTH = 0.035F;
+    /** Charge rings are all one size: 4 pixels across, which fits the gap between the rails. */
+    private static final double RING_RADIUS = 2.0 / 16.0;
+    private static final double RING_SOFTNESS = 0.8 / 16.0;
+    private static final int RING_COUNT = 4;
+    /** Rings appear this far past the muzzle and travel back to the orb. */
+    private static final double RING_LEAD = 0.5;
+    private static final int BLAST_TICKS = 9;
 
     static void render(RailgunBlockEntity be, float partialTick,
                        PoseStack poseStack, MultiBufferSource bufferSource) {
@@ -52,33 +57,109 @@ public final class RailgunFireBeamRenderer {
         if (level == null) return;
 
         long gameTime = level.getGameTime();
-        // The barrel always aims at the sun (RailgunModel), so the charge arcs cluster at the
-        // muzzle along that same direction.
+        boolean charging = gameTime < be.chargeEffectEndTime;
+        float blastAge = be.shotEffectTime == Long.MIN_VALUE ? BLAST_TICKS
+                : gameTime - be.shotEffectTime + partialTick;
+        if (!charging && blastAge >= BLAST_TICKS) return;
+
+        // The barrel always aims at the sun (RailgunModel), so the effect follows that line.
         Vector3f sunDir = SunPosition.direction(level.getTimeOfDay(partialTick));
-        Vec3 direction = new Vec3(sunDir.x, sunDir.y, sunDir.z);
-
+        Vec3 dir = new Vec3(sunDir.x, sunDir.y, sunDir.z).normalize();
         // Anchored to the head bone pivot; GeckoLib centers block models at (0.5, _, 0.5).
-        Vec3 localMuzzle = new Vec3(0.5, HEAD_PIVOT_Y, 0.5).add(direction.scale(MUZZLE_OFFSET));
-        Vec3 worldMuzzle = new Vec3(
-                be.getBlockPos().getX() + 0.5,
-                be.getBlockPos().getY() + HEAD_PIVOT_Y,
-                be.getBlockPos().getZ() + 0.5
-        ).add(direction.scale(MUZZLE_OFFSET));
+        Vec3 pivot = new Vec3(0.5, HEAD_PIVOT_Y, 0.5);
+        Vec3 muzzle = pivot.add(dir.scale(MUZZLE_OFFSET));
+        // Where the beam starts, at the back of the barrel: the charge gathers here.
+        Vec3 breech = pivot.add(dir.scale(BEAM_MUZZLE_OFFSET));
 
-        if (gameTime < be.chargeEffectEndTime) {
+        BlockPos pos = be.getBlockPos();
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 eye = camera.getPosition().subtract(pos.getX(), pos.getY(), pos.getZ());
+        Vec3 left = new Vec3(camera.getLeftVector());
+        Vec3 up = new Vec3(camera.getUpVector());
+
+        // Two axes across the barrel.
+        Vec3 side = dir.cross(new Vec3(0, 1, 0));
+        if (side.lengthSqr() < 1.0E-6) side = dir.cross(new Vec3(1, 0, 0));
+        side = side.normalize();
+        Vec3 across = dir.cross(side).normalize();
+
+        Matrix4f m = poseStack.last().pose();
+        VertexConsumer vc = bufferSource.getBuffer(GlowDraw.ADDITIVE);
+
+        if (charging) {
             float progress = 1.0F - Mth.clamp(
                     (be.chargeEffectEndTime - gameTime - partialTick) / (float) RailgunBlockEntity.CHARGE_TICKS,
                     0.0F, 1.0F);
+            float time = gameTime + partialTick;
+            drawOrb(vc, m, breech, left, up, progress, time);
+            drawRings(vc, m, breech, muzzle.add(dir.scale(RING_LEAD)), side, across, progress);
+            drawRailArcs(vc, m, eye, side, across, breech, muzzle, progress,
+                    RandomSource.create(gameTime * 31L + pos.asLong()));
+        } else {
+            drawBlast(vc, m, breech, dir, side, across, left, up, blastAge / BLAST_TICKS);
+        }
+    }
 
-            poseStack.pushPose();
-            drawChargeArcs(poseStack, bufferSource.getBuffer(RenderType.lightning()),
-                    localMuzzle, level.random, progress);
-            poseStack.popPose();
+    /** The plasma ball at the back of the barrel: swells and whitens as the shot builds. */
+    private static void drawOrb(VertexConsumer vc, Matrix4f m, Vec3 center, Vec3 left, Vec3 up,
+                                float progress, float time) {
+        float flicker = 1.0F + 0.12F * progress * (float) Math.sin(time * 4.3F);
+        GlowDraw.disc(vc, m, center, left, up, (0.4F + 0.9F * progress * progress) * flicker,
+                0.15F, 0.55F, 1.0F, 0.20F + 0.20F * progress);
+        GlowDraw.disc(vc, m, center, left, up, (0.20F + 0.35F * progress) * flicker, 0.4F, 0.85F, 1.0F, 0.75F);
+        GlowDraw.disc(vc, m, center, left, up, (0.08F + 0.18F * progress) * flicker, 1.0F, 1.0F, 1.0F, 1.0F);
+    }
 
-            if (level.isClientSide() && be.lastChargeParticleSpawnTime != gameTime) {
-                be.lastChargeParticleSpawnTime = gameTime;
-                spawnChargeSparks(level, worldMuzzle, progress);
+    /** Equal-sized rings running from the front of the barrel back into the orb, faster and faster. */
+    private static void drawRings(VertexConsumer vc, Matrix4f m, Vec3 orb, Vec3 front, Vec3 side, Vec3 across,
+                                  float progress) {
+        for (int i = 0; i < RING_COUNT; i++) {
+            float phase = (progress * progress * 3.0F + i / (float) RING_COUNT) % 1.0F;
+            Vec3 center = front.lerp(orb, phase);
+            float alpha = Mth.clamp(phase * 5.0F, 0.0F, 1.0F);
+            GlowDraw.ring(vc, m, center, side, across, RING_RADIUS, RING_SOFTNESS, 0.45F, 0.9F, 1.0F, alpha);
+        }
+    }
+
+    /** Lightning crawling along the rails. */
+    private static void drawRailArcs(VertexConsumer vc, Matrix4f m, Vec3 eye, Vec3 side, Vec3 across,
+                                     Vec3 breech, Vec3 muzzle, float progress, RandomSource random) {
+        int rails = 2 + Math.round(progress * 3.0F);
+        for (int i = 0; i < rails; i++) {
+            double offset = (i % 2 == 0 ? 1 : -1) * 0.22;
+            Vec3 from = breech.add(side.scale(offset));
+            Vec3 to = muzzle.add(side.scale(offset * 0.3)).add(across.scale((random.nextDouble() - 0.5) * 0.15));
+            drawBolt(vc, m, eye, from, to, 0.16, progress, random);
+        }
+    }
+
+    private static void drawBolt(VertexConsumer vc, Matrix4f m, Vec3 eye, Vec3 from, Vec3 to, double jitter,
+                                 float progress, RandomSource random) {
+        Vec3 previous = from;
+        for (int i = 1; i <= 5; i++) {
+            Vec3 next = from.lerp(to, i / 5.0);
+            if (i < 5) {
+                next = next.add((random.nextDouble() - 0.5) * jitter, (random.nextDouble() - 0.5) * jitter,
+                        (random.nextDouble() - 0.5) * jitter);
             }
+            float alpha = 0.4F + 0.6F * progress;
+            GlowDraw.streak(vc, m, eye, previous, next, 0.07, 0.2F, 0.6F, 1.0F, alpha, alpha);
+            GlowDraw.streak(vc, m, eye, previous, next, 0.02, 1.0F, 1.0F, 1.0F, alpha, alpha);
+            previous = next;
+        }
+    }
+
+    /** Release: a white flash and shockwave rings punched out along the barrel. */
+    private static void drawBlast(VertexConsumer vc, Matrix4f m, Vec3 muzzle, Vec3 dir, Vec3 side, Vec3 across,
+                                  Vec3 left, Vec3 up, float t) {
+        float fade = (1.0F - t) * (1.0F - t);
+        GlowDraw.disc(vc, m, muzzle, left, up, 2.0F + 2.5F * t, 0.6F, 0.9F, 1.0F, fade);
+        GlowDraw.disc(vc, m, muzzle, left, up, 0.9F * (1.0F - t) + 0.2F, 1.0F, 1.0F, 1.0F, fade);
+        float ease = 1.0F - fade;
+        for (int i = 0; i < 3; i++) {
+            Vec3 center = muzzle.add(dir.scale(i * 0.9 + ease * 1.5));
+            GlowDraw.ring(vc, m, center, side, across, 0.3 + ease * (3.2 - i * 0.8), 0.18,
+                    0.55F, 0.9F, 1.0F, fade);
         }
     }
 
@@ -184,50 +265,5 @@ public final class RailgunFireBeamRenderer {
         }
         Vec3 trailPoint = muzzle.add(span.scale(random.nextDouble()));
         level.addParticle(ParticleTypes.END_ROD, trailPoint.x, trailPoint.y, trailPoint.z, 0, 0, 0);
-    }
-
-    /** Jagged two-segment arcs converging on the muzzle, re-drawn every frame so they crackle. */
-    private static void drawChargeArcs(PoseStack poseStack, VertexConsumer vc, Vec3 localMuzzle,
-                                       RandomSource random, float progress) {
-        int count = 1 + Math.round(progress * (CHARGE_ARC_MAX_COUNT - 1));
-        float alpha = 0.45F + progress * 0.5F;
-
-        for (int i = 0; i < count; i++) {
-            Vec3 from = shellPoint(localMuzzle, random);
-            Vec3 dir = localMuzzle.subtract(from).normalize();
-            // Jittered midpoint so each bolt reads as jagged rather than a straight line.
-            Vec3 mid = from.add(localMuzzle.subtract(from).scale(0.5))
-                    .add((random.nextDouble() - 0.5) * 0.12, (random.nextDouble() - 0.5) * 0.12,
-                            (random.nextDouble() - 0.5) * 0.12);
-
-            drawBeam3D(poseStack, vc, from, mid, dir, 0.75F, 0.92F, 1.0F, alpha, CHARGE_ARC_HALF_WIDTH);
-            drawBeam3D(poseStack, vc, mid, localMuzzle, dir, 0.75F, 0.92F, 1.0F, alpha, CHARGE_ARC_HALF_WIDTH);
-        }
-    }
-
-    /** Sparks drifting in toward the muzzle from the same shell as the arcs, once per tick. */
-    private static void spawnChargeSparks(Level level, Vec3 worldMuzzle, float progress) {
-        RandomSource random = level.random;
-        int count = 1 + Math.round(progress * 3.0F);
-
-        for (int i = 0; i < count; i++) {
-            Vec3 spawnPos = shellPoint(worldMuzzle, random);
-            Vec3 towardMuzzle = worldMuzzle.subtract(spawnPos).normalize();
-            double speed = 0.08 + progress * 0.12;
-
-            level.addParticle(ParticleTypes.ELECTRIC_SPARK,
-                    spawnPos.x, spawnPos.y, spawnPos.z,
-                    towardMuzzle.x * speed, towardMuzzle.y * speed, towardMuzzle.z * speed);
-        }
-    }
-
-    private static Vec3 shellPoint(Vec3 center, RandomSource random) {
-        double theta = random.nextDouble() * Math.PI * 2.0;
-        double phi = Math.acos(2.0 * random.nextDouble() - 1.0);
-        double radius = CHARGE_MIN_RADIUS + random.nextDouble() * (CHARGE_MAX_RADIUS - CHARGE_MIN_RADIUS);
-        return center.add(
-                radius * Math.sin(phi) * Math.cos(theta),
-                radius * Math.cos(phi),
-                radius * Math.sin(phi) * Math.sin(theta));
     }
 }

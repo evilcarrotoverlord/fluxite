@@ -225,6 +225,28 @@ public final class ModBlocks {
                     .sound(SoundType.METAL)
                     .noOcclusion()));
 
+    /** What an orbital strike leaves behind: a crater's worth of drops as one block. */
+    public static final DeferredBlock<com.fluxite.block.CrystallizedResidueBlock> CRYSTALLIZED_RESIDUE =
+            BLOCKS.register("crystallized_residue", () -> new com.fluxite.block.CrystallizedResidueBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_BLACK)
+                            .strength(2.0f, 6.0f)
+                            .lightLevel(state -> 15)
+                            .sound(SoundType.AMETHYST_CLUSTER)
+                            .noOcclusion()));
+
+    /** Drains a Crystallized Residue into pipes/inventories. A vanilla-model block (see its class). */
+    public static final DeferredBlock<com.fluxite.block.ResidueExtractorBlock> RESIDUE_EXTRACTOR =
+            BLOCKS.register("residue_extractor", () -> new com.fluxite.block.ResidueExtractorBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_PURPLE)
+                            .strength(3.0f, 6.0f)
+                            .requiresCorrectToolForDrops()
+                            .lightLevel(state -> state.getValue(com.fluxite.block.ResidueExtractorBlock.LIT) ? 7 : 0)
+                            .dynamicShape()
+                            .noOcclusion()
+                            .sound(SoundType.METAL)));
+
     public static final DeferredBlock<FluxiteOreBlock> FLUXITE_ORE =
             BLOCKS.register("fluxite_ore", () -> new FluxiteOreBlock(UniformInt.of(1, 3),
                     BlockBehaviour.Properties.of()
@@ -259,6 +281,24 @@ public final class ModBlocks {
                             .strength(4.0f, 6.0f)
                             .requiresCorrectToolForDrops()
                             .sound(SoundType.METAL)));
+
+    public static final DeferredBlock<com.fluxite.block.FluxiteContainerBlock> FLUXITE_CONTAINER =
+            BLOCKS.register("fluxite_container", () -> new com.fluxite.block.FluxiteContainerBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.METAL)
+                            .strength(3.0f, 6.0f)
+                            .requiresCorrectToolForDrops()
+                            .sound(SoundType.METAL)
+                            .noOcclusion()));
+
+    public static final DeferredBlock<com.fluxite.block.FluxiteFurnaceBlock> FLUXITE_FURNACE =
+            BLOCKS.register("fluxite_furnace", () -> new com.fluxite.block.FluxiteFurnaceBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.METAL)
+                            .strength(3.5f, 6.0f)
+                            .requiresCorrectToolForDrops()
+                            .sound(SoundType.METAL)
+                            .noOcclusion()));
 
     public static void register(IEventBus modBus) {
         BLOCKS.register(modBus);

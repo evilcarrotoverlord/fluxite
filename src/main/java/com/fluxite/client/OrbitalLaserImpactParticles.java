@@ -132,8 +132,14 @@ public final class OrbitalLaserImpactParticles {
     /** Half-width of the beam that maps to power 1.0; beyond this the blast scales linearly. */
     private static final float POWER_PER_BLOCK = 1.2F;
 
+    /** The one-off blast is drawn out to this range; it is far bigger than the spray. */
+    private static final double IMPACT_DISTANCE = 192.0;
+    private static final float IMPACT_LATE_TICKS = 5.0F;
+
     /** Beyond this the beam's own renderer has nothing drawn either, so there is nothing to sell. */
     private static final double MAX_DISTANCE = 32.0;
+    /** Within this many blocks a shot gets its full particle detail; see {@link #blast}. */
+    private static final double DETAIL_FULL_DISTANCE = 16.0;
     /** How far up the beam's axis to start the trace. Generous, so terrain standing well above the
      *  target is still found rather than being started inside. */
     private static final double CAST_TOWARD_SUN = 256.0;
@@ -179,6 +185,20 @@ public final class OrbitalLaserImpactParticles {
 
             double distanceSq = shot.pos.distToCenterSqr(minecraft.player.getX(),
                     minecraft.player.getY(), minecraft.player.getZ());
+            // The big blast goes off on the tick the thick beam starts, once per shot, and is
+            // visible from much further than the sustained spray below. A shot that is already
+            // well under way (it just came into range) does not get a late one.
+            if (!shot.exploded) {
+                shot.exploded = true;
+                if (thickElapsed <= IMPACT_LATE_TICKS && distanceSq <= IMPACT_DISTANCE * IMPACT_DISTANCE) {
+                    impactExplosion(level, shot.pos, shot.maxWidth, new Vector3f(
+                            ((shot.color >> 16) & 0xFF) / 255.0F,
+                            ((shot.color >> 8) & 0xFF) / 255.0F,
+                            (shot.color & 0xFF) / 255.0F));
+                    OrbitalLaserShake.impact(distanceSq);
+                }
+            }
+
             if (distanceSq > MAX_DISTANCE * MAX_DISTANCE) continue;
 
             Vector3f colour = new Vector3f(
@@ -186,22 +206,17 @@ public final class OrbitalLaserImpactParticles {
                     ((shot.color >> 8) & 0xFF) / 255.0F,
                     (shot.color & 0xFF) / 255.0F);
 
-            // The moment the thick beam lands, once per shot. After the distance check so a burst
-            // is never built for a shot nobody here can see.
-            if (!shot.exploded) {
-                shot.exploded = true;
-                impactExplosion(level, shot.pos, shot.maxWidth, colour);
-                // The camera is kicked at the same instant the blast goes off, and harder the
-                // closer the player stood.
-                OrbitalLaserShake.impact(distanceSq);
-            }
-
             // Sustained tremor for as long as the beam is up. The strongest one in view wins, so
             // two overlapping shots read as one louder beam rather than two silent ones.
             double near = 1.0 - Math.sqrt(distanceSq) / MAX_DISTANCE;
             strongestBeam = Math.max(strongestBeam, near * near * widthShakeScale(halfWidth));
 
-            blast(level, minecraft.player, shot.pos, halfWidth, colour, sunDirection, gameTime);
+            // Distant beams are a small part of the screen, so they get fewer burst points: full
+            // detail out to DETAIL_FULL_DISTANCE, easing to half by MAX_DISTANCE.
+            double distance = Math.sqrt(distanceSq);
+            float detail = distance <= DETAIL_FULL_DISTANCE ? 1.0F
+                    : (float) (1.0 - 0.5 * (distance - DETAIL_FULL_DISTANCE) / (MAX_DISTANCE - DETAIL_FULL_DISTANCE));
+            blast(level, minecraft.player, shot.pos, halfWidth, colour, sunDirection, gameTime, detail);
         }
 
         OrbitalLaserShake.setBeam(strongestBeam);
@@ -243,7 +258,7 @@ public final class OrbitalLaserImpactParticles {
         int emitters = Math.min(MAX_EXPLOSION_EMITTERS, Math.max(3, Math.round(radius * 0.8F)));
         for (int i = 0; i < emitters; i++) {
             inSphere(radius, SPHERE_POINT);
-            level.addParticle(ParticleTypes.EXPLOSION_EMITTER,
+            level.addParticle(ParticleTypes.EXPLOSION_EMITTER, true,
                     cx + SPHERE_POINT[0], cy + SPHERE_POINT[1], cz + SPHERE_POINT[2], 0.0, 0.0, 0.0);
         }
 
@@ -252,7 +267,7 @@ public final class OrbitalLaserImpactParticles {
         for (int i = 0; i < puffs; i++) {
             inSphere(radius, SPHERE_POINT);
             double speed = 0.16 + RANDOM.nextDouble() * 0.22;
-            level.addParticle(ParticleTypes.EXPLOSION,
+            level.addParticle(ParticleTypes.EXPLOSION, true,
                     cx + SPHERE_POINT[0], cy + SPHERE_POINT[1], cz + SPHERE_POINT[2],
                     SPHERE_POINT[0] * speed, SPHERE_POINT[1] * speed, SPHERE_POINT[2] * speed);
         }
@@ -261,7 +276,7 @@ public final class OrbitalLaserImpactParticles {
         int flames = Math.min(MAX_EXPLOSION_FIRE, Math.max(16, Math.round(radius * radius * 6.0F)));
         for (int i = 0; i < flames; i++) {
             inSphere(radius * 0.75, SPHERE_POINT);
-            level.addParticle(ParticleTypes.FLAME,
+            level.addParticle(ParticleTypes.FLAME, true,
                     cx + SPHERE_POINT[0], cy + SPHERE_POINT[1], cz + SPHERE_POINT[2],
                     SPHERE_POINT[0] * 0.12,
                     SPHERE_POINT[1] * 0.12 + 0.08,
@@ -273,7 +288,7 @@ public final class OrbitalLaserImpactParticles {
         int motes = Math.min(120, Math.max(10, Math.round(radius * 4.0F)));
         for (int i = 0; i < motes; i++) {
             inSphere(radius * 1.1, SPHERE_POINT);
-            level.addParticle(tint,
+            level.addParticle(tint, true,
                     cx + SPHERE_POINT[0], cy + SPHERE_POINT[1], cz + SPHERE_POINT[2],
                     SPHERE_POINT[0] * 0.2, SPHERE_POINT[1] * 0.2, SPHERE_POINT[2] * 0.2);
         }
@@ -296,7 +311,7 @@ public final class OrbitalLaserImpactParticles {
     /** Scatters burst points around the rim of the beam's cross-section and fires each one at
      *  whatever surface the beam actually strikes there. */
     private static void blast(ClientLevel level, Entity viewer, BlockPos pos, float halfWidth,
-                              Vector3f colour, Vector3f sunDirection, long gameTime) {
+                              Vector3f colour, Vector3f sunDirection, long gameTime, float detail) {
         // Two axes spanning the plane the beam's cross-section lives in. Picking the world-up as the
         // seed fails when the sun is overhead, which is exactly when the plane is horizontal, so
         // the seed swaps over near vertical.
@@ -311,6 +326,17 @@ public final class OrbitalLaserImpactParticles {
         double centreZ = pos.getZ() + 0.5;
 
         int points = Math.min(MAX_POINTS, Math.max(2, Math.round(halfWidth * POINTS_PER_BLOCK)));
+        if (detail < 1.0F) points = Math.max(2, Math.round(points * detail));
+
+        // Particle options only depend on the shot's colour, so build them once per pass instead of
+        // once per burst point.
+        DustParticleOptions dust = new DustParticleOptions(colour, DUST_SCALE);
+        DustParticleOptions chunk = new DustParticleOptions(colour, CHUNK_SCALE);
+        // The same colour pushed most of the way to white, for the tint inside the ground clouds.
+        DustParticleOptions tint = new DustParticleOptions(new Vector3f(
+                colour.x + (1.0F - colour.x) * TINT_WHITEN,
+                colour.y + (1.0F - colour.y) * TINT_WHITEN,
+                colour.z + (1.0F - colour.z) * TINT_WHITEN), 2.0F);
 
         for (int i = 0; i < points; i++) {
             double x = centreX;
@@ -339,7 +365,7 @@ public final class OrbitalLaserImpactParticles {
             double floorY = struck.getY()
                     + level.getBlockState(struck).getCollisionShape(level, struck).max(Direction.Axis.Y);
 
-            burst(level, struck.getX() + 0.5, floorY, struck.getZ() + 0.5, halfWidth, colour, gameTime);
+            burst(level, struck.getX() + 0.5, floorY, struck.getZ() + 0.5, halfWidth, dust, chunk, tint, gameTime);
         }
     }
 
@@ -365,19 +391,12 @@ public final class OrbitalLaserImpactParticles {
 
     /** One burst: the full layer stack, at a single struck block. */
     private static void burst(ClientLevel level, double centreX, double floorY, double centreZ,
-                              float halfWidth, Vector3f colour, long gameTime) {
+                              float halfWidth, DustParticleOptions dust, DustParticleOptions chunk,
+                              DustParticleOptions tint, long gameTime) {
         float power = power(halfWidth);
         float spread = SPREAD_SPEED * power;
         float rise = RISE_SPEED * power;
         float radius = BURST_SPREAD;
-
-        DustParticleOptions dust = new DustParticleOptions(colour, DUST_SCALE);
-        DustParticleOptions chunk = new DustParticleOptions(colour, CHUNK_SCALE);
-        // The same colour pushed most of the way to white, for the tint inside the ground clouds.
-        DustParticleOptions tint = new DustParticleOptions(new Vector3f(
-                colour.x + (1.0F - colour.x) * TINT_WHITEN,
-                colour.y + (1.0F - colour.y) * TINT_WHITEN,
-                colour.z + (1.0F - colour.z) * TINT_WHITEN), 2.0F);
 
         // ── Ground clouds: the blast's base, sitting on the surface at the bottom of the plume. These are
         //    the explosion clouds, kept low and barely rising so they read as the blast expanding

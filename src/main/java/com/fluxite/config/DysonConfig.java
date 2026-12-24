@@ -172,7 +172,24 @@ public final class DysonConfig {
                     "Default: 2.0")
             .defineInRange("collectorBeamDamage", 2.0D, 0.0D, 1000.0D);
 
+    public static final ModConfigSpec.BooleanValue USE_CRYSTALLIZED_RESIDUE;
+
+    static {
+        BUILDER.push("orbital_beam");
+        USE_CRYSTALLIZED_RESIDUE = BUILDER
+                .comment("Aggregates orbital beam drops into a Crystallized Residue block at the bottom of the crater",
+                        "instead of spawning item entities. Set to false to drop raw items like before.",
+                        "Default: true")
+                .define("useCrystallizedResidue", true);
+        BUILDER.pop();
+    }
+
     public static final ModConfigSpec SPEC = BUILDER.build();
+
+    /** True: orbital strikes leave one Crystallized Residue block; false: legacy item entities. */
+    public static boolean useCrystallizedResidue() {
+        return USE_CRYSTALLIZED_RESIDUE.get();
+    }
 
     private DysonConfig() {}
 

@@ -27,7 +27,7 @@ import software.bernie.geckolib.renderer.GeoBlockRenderer;
  *  eased link state), so no pose math is needed here. */
 public class TransformerBlockEntityRenderer extends GeoBlockRenderer<TransformerBlockEntity> {
 
-    private static final RenderType GLASS = RenderType.entityTranslucent(RenderSupport.ATLAS);
+    private static final RenderType GLASS = GlassRenderType.ATLAS_GLASS;
 
     public TransformerBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
         super(new TransformerModel());

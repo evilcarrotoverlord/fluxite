@@ -25,6 +25,8 @@ import com.fluxite.client.renderer.FluxmeterBlockEntityRenderer;
 import com.fluxite.menu.RailgunScreen;
 import com.fluxite.menu.HeaterScreen;
 import com.fluxite.menu.ReceiverScreen;
+import com.fluxite.client.renderer.ResidueExtractorBlockEntityRenderer;
+import com.fluxite.menu.ResidueExtractorScreen;
 import com.fluxite.registry.ModBlockEntities;
 import com.fluxite.registry.ModBlocks;
 import com.fluxite.registry.ModEntityTypes;
@@ -58,6 +60,9 @@ public final class ClientSetup {
         event.register(ModMenus.DYSON_TERMINAL_MENU.get(), DysonTerminalScreen::new);
         event.register(ModMenus.HEATER_MENU.get(), HeaterScreen::new);
         event.register(ModMenus.FLUXMETER_MENU.get(), FluxmeterScreen::new);
+        event.register(ModMenus.FLUXITE_CONTAINER_MENU.get(), com.fluxite.menu.FluxiteContainerScreen::new);
+        event.register(ModMenus.FLUXITE_FURNACE_MENU.get(), com.fluxite.menu.FluxiteFurnaceScreen::new);
+        event.register(ModMenus.RESIDUE_EXTRACTOR_MENU.get(), ResidueExtractorScreen::new);
     }
 
     @SubscribeEvent
@@ -82,6 +87,8 @@ public final class ClientSetup {
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntityTypes.DRONE.get(), DroneRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.HEATER_BE.get(), ctx -> new HeaterBlockEntityRenderer());
+        event.registerBlockEntityRenderer(ModBlockEntities.CRYSTALLIZED_RESIDUE_BE.get(),
+                ctx -> new com.fluxite.client.renderer.CrystallizedResidueBlockEntityRenderer());
         // Required for RailgunBlock's RenderShape.ENTITYBLOCK_ANIMATED; also draws the shot
         // beam/charge effect and widens the render bounding box so the beam isn't culled.
         event.registerBlockEntityRenderer(ModBlockEntities.RAILGUN_BE.get(), context -> new RailgunBlockEntityRenderer());
@@ -113,10 +120,16 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_BATTERY.get(), FluxiteBatteryBlockEntityRenderer::new);
         // Lamp: static geo model; the 14x14x14 cube re-drawn emissive full-bright.
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_LAMP_BE.get(), FluxiteLampBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.RESIDUE_EXTRACTOR_BE.get(), ResidueExtractorBlockEntityRenderer::new);
         // Fluxmeter: static geo model + two-line throughput text on the north monitor face.
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXMETER_BE.get(), FluxmeterBlockEntityRenderer::new);
         // Ores: static stone-shell model + a full-bright redraw of the inner ore cube.
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_ORE_BE.get(), FluxiteOreBlockEntityRenderer::new);
+
+        event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_CONTAINER.get(),
+                ctx -> new com.fluxite.client.renderer.FluxiteContainerBlockEntityRenderer());
+        event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_FURNACE.get(),
+                ctx -> new com.fluxite.client.renderer.FluxiteFurnaceBlockEntityRenderer());
 
         // Infusion Bridge (reactor refueling) - only touches its classes with DE installed.
         if (net.neoforged.fml.ModList.get().isLoaded("draconicevolution")) {
