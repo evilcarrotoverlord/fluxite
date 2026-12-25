@@ -27,8 +27,6 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
     private static final float ROTATION_DEG_PER_TICK = 4.0f;
 
     private static final float CUBE_R = 0.15f, CUBE_G = 0.4f, CUBE_B = 0.95f, CUBE_A = 1.0f; // blue
-    private static final float LASER_R = 0.3f, LASER_G = 0.9f, LASER_B = 1.0f, LASER_A = 0.9f; // cyan
-    private static final float LASER_HALF_WIDTH = 0.03f;
 
     public DroneRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -54,25 +52,53 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
         renderPyramid(vc, mat, -GAP_HALF, -GAP_HALF - PYRAMID_HEIGHT, PYRAMID_RADIUS);
         poseStack.popPose();
 
-        if (entity.getNearestLaserTicks() > 0) {
-            renderLaserTo(entity, entity.getNearestTargetEntity(), partialTick, poseStack, buffer);
-        }
-        if (entity.getAimLaserTicks() > 0) {
-            renderLaserTo(entity, entity.getAimTargetEntity(), partialTick, poseStack, buffer);
-        }
+        renderBeams(entity, partialTick, poseStack, buffer);
 
         super.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);
     }
 
-    /** Both beams (nearest-by-distance and nearest-to-aim) use this; they may be the same
-     *  target, which is fine. */
-    private void renderLaserTo(DroneEntity entity, @org.jetbrains.annotations.Nullable Entity target,
-                                float partialTick, PoseStack poseStack, MultiBufferSource buffer) {
-        if (target == null) return;
-        Vec3 selfPos = entity.getPosition(partialTick);
-        Vec3 targetPoint = target.getPosition(partialTick).add(0, target.getBbHeight() * 0.5, 0);
-        Vec3 end = targetPoint.subtract(selfPos);
-        renderLaser(poseStack, buffer.getBuffer(RenderType.lightning()), Vec3.ZERO, end);
+    @Override
+    public boolean shouldRender(DroneEntity entity, net.minecraft.client.renderer.culling.Frustum frustum,
+                                double x, double y, double z) {
+        return entity.getBeamState() != DroneEntity.BEAM_IDLE || super.shouldRender(entity, frustum, x, y, z);
+    }
+
+    /** The Fluxite Construct's hand-laser animation, or its heavy beam for a heavy drone. */
+    private void renderBeams(DroneEntity entity, float partialTick, PoseStack poseStack, MultiBufferSource buffer) {
+        int state = entity.getBeamState();
+        if (state == DroneEntity.BEAM_IDLE) {
+            entity.lastBeamEnd = null;
+            return;
+        }
+        entity.lastBeamEnd = endOf(entity, entity.getTargetEntity(), entity.lastBeamEnd, partialTick);
+        if (entity.lastBeamEnd == null) return;
+
+        VertexConsumer vc = buffer.getBuffer(RenderType.lightning());
+        Matrix4f mat = poseStack.last().pose();
+        float time = entity.getBeamTime(partialTick);
+        float age = entity.tickCount + partialTick;
+        float charge = Math.min(1.0F, time / entity.getBeamLength());
+        Vec3 self = entity.getPosition(partialTick);
+
+        Vec3 end = entity.lastBeamEnd.subtract(self);
+        if (state == DroneEntity.BEAM_CHARGE) {
+            if (entity.isHeavy()) {
+                Vec3 right = end.cross(new Vec3(0, 1, 0)).normalize();
+                LaserBeamFx.bigCharge(vc, mat, Vec3.ZERO, end, right, charge, age);
+            } else {
+                LaserBeamFx.smallCharge(vc, mat, Vec3.ZERO, charge);
+            }
+        } else if (entity.isHeavy()) {
+            LaserBeamFx.bigFire(vc, mat, Vec3.ZERO, end, time, entity.getBeamLength(), age);
+        } else {
+            LaserBeamFx.smallFire(vc, mat, Vec3.ZERO, end, time, entity.getBeamLength());
+        }
+    }
+
+    private static Vec3 endOf(DroneEntity entity, @org.jetbrains.annotations.Nullable Entity target,
+                              Vec3 previous, float partialTick) {
+        return target == null ? previous
+                : target.getPosition(partialTick).add(0, target.getBbHeight() * 0.5, 0);
     }
 
     /** Square pyramid: base at baseY, apex at apexY (either direction). */
@@ -97,24 +123,6 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
         addQuadBothSides(vc, mat, base[0], base[1], base[2], base[3], CUBE_R, CUBE_G, CUBE_B, CUBE_A);
     }
 
-    private void renderLaser(PoseStack poseStack, VertexConsumer vc, Vec3 start, Vec3 end) {
-        Matrix4f mat = poseStack.last().pose();
-        Vec3 dir = end.subtract(start);
-        if (dir.lengthSqr() < 1.0E-6) return;
-        Vec3 worldUp = new Vec3(0, 1, 0);
-
-        Vec3 side = dir.cross(worldUp);
-        if (side.lengthSqr() < 1.0E-6) side = dir.cross(new Vec3(1, 0, 0));
-        side = side.normalize().scale(LASER_HALF_WIDTH);
-
-        Vec3 a = start.subtract(side);
-        Vec3 b = start.add(side);
-        Vec3 c = end.add(side);
-        Vec3 d = end.subtract(side);
-
-        addQuadBothSides(vc, mat, a, b, c, d, LASER_R, LASER_G, LASER_B, LASER_A);
-    }
-
     /** Submits a triangle as a degenerate quad (last vertex repeated), in BOTH winding
      *  orders, so it's visible from either side regardless of culling. */
     private void addTriBothSides(VertexConsumer vc, Matrix4f mat, Vec3 a, Vec3 b, Vec3 c) {
@@ -130,7 +138,7 @@ public class DroneRenderer extends EntityRenderer<DroneEntity> {
     }
 
     /** Submits a quad in BOTH winding orders, so it's visible from either side
-     *  regardless of culling - used for both the pyramid bases and the laser ribbon. */
+     *  regardless of culling - used for the pyramid bases. */
     private void addQuadBothSides(VertexConsumer vc, Matrix4f mat, Vec3 a, Vec3 b, Vec3 c, Vec3 d,
                                    float r, float g, float bCol, float aCol) {
         addVertex(vc, mat, a, r, g, bCol, aCol);

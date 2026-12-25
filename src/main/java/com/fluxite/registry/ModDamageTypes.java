@@ -25,7 +25,17 @@ public final class ModDamageTypes {
             ResourceKey.create(Registries.DAMAGE_TYPE,
                     ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "orbital_laser"));
 
+    /** The Fluxite Construct's lasers. */
+    public static final ResourceKey<DamageType> CONSTRUCT_LASER =
+            ResourceKey.create(Registries.DAMAGE_TYPE,
+                    ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "construct_laser"));
+
     private ModDamageTypes() {}
+
+    public static DamageSource constructLaser(ServerLevel level, Entity attacker) {
+        return new DamageSource(level.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE)
+                .getOrThrow(CONSTRUCT_LASER), attacker);
+    }
 
     /** A fresh source for the orbital laser. Resolved through the level's registry so the data
      *  file is actually read rather than hard-coded here.

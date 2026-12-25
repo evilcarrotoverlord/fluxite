@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "fluxite:anomaly_block"
+    }
+  ],
+  "result": {
+    "id": "fluxite:fluxite_anomaly",
+    "count": 9
+  }
+}

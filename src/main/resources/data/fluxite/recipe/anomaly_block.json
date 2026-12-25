@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "aaa",
+    "aaa",
+    "aaa"
+  ],
+  "key": {
+    "a": {
+      "item": "fluxite:fluxite_anomaly"
+    }
+  },
+  "result": {
+    "id": "fluxite:anomaly_block",
+    "count": 1
+  }
+}

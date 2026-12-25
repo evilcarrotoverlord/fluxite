@@ -1,5 +1,6 @@
 package com.fluxite.registry;
 
+import com.fluxite.block.AnomalyBlock;
 import com.fluxite.block.FluxiteAssemblerBlock;
 import com.fluxite.block.OreAssemblerBlock;
 import com.fluxite.block.FluxiteBatteryBlock;
@@ -299,6 +300,17 @@ public final class ModBlocks {
                             .requiresCorrectToolForDrops()
                             .sound(SoundType.METAL)
                             .noOcclusion()));
+
+    public static final DeferredBlock<AnomalyBlock> ANOMALY_BLOCK =
+            BLOCKS.register("anomaly_block", () -> new AnomalyBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_BLACK)
+                            .strength(5.0f, 6.0f)
+                            .lightLevel(state -> 10)
+                            .sound(SoundType.AMETHYST_CLUSTER)
+                            .noOcclusion()
+                            .isSuffocating((state, level, pos) -> false)
+                            .isViewBlocking((state, level, pos) -> false)));
 
     public static void register(IEventBus modBus) {
         BLOCKS.register(modBus);

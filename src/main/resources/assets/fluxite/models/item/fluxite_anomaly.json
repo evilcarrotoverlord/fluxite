@@ -1,0 +1,11 @@
+{
+  "parent": "minecraft:builtin/entity",
+  "gui_light": "front",
+  "display": {
+    "gui": { "scale": [1, 1, 1] },
+    "ground": { "translation": [0, 3, 0], "scale": [0.6, 0.6, 0.6] },
+    "fixed": { "scale": [1, 1, 1] },
+    "thirdperson_righthand": { "translation": [0, 3, 1], "scale": [0.5, 0.5, 0.5] },
+    "firstperson_righthand": { "translation": [0, 3, 0], "scale": [0.55, 0.55, 0.55] }
+  }
+}

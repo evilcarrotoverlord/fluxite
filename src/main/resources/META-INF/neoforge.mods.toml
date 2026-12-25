@@ -4,7 +4,7 @@ license = "All Rights Reserved"
 
 [[mods]]
 modId = "fluxite"
-version = "0.46.82"
+version = "0.47.27"
 displayName = "Fluxite"
 logoFile = "fluxite.png"
 description = '''

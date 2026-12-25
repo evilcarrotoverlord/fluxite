@@ -1,6 +1,21 @@
 {
-  "type": "fluxite:advanced_dyson_module",
-  "category": "misc",
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " A ",
+    "BCB",
+    " B "
+  ],
+  "key": {
+    "A": {
+      "item": "fluxite:fluxite_warp"
+    },
+    "B": {
+      "item": "fluxite:fluxite_plate_infused"
+    },
+    "C": {
+      "item": "fluxite:dyson_lasercontrolmodule"
+    }
+  },
   "result": {
     "id": "fluxite:advanced_dyson_lasercontrolmodule",
     "count": 1

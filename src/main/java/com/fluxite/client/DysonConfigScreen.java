@@ -80,6 +80,7 @@ public final class DysonConfigScreen extends Screen {
 			case 13: return String.valueOf(DysonConfig.laserBreakMaxDepth());
 			case 14: return String.valueOf(DysonConfig.laserBreakTicksPerHardness());
 			case 15: return String.valueOf(DysonConfig.laserMaxHardness());
+			case 17: return String.valueOf(DysonConfig.constructHealth());
 			default: return String.valueOf(DysonConfig.useCrystallizedResidue());
 		}
 	}
@@ -117,6 +118,7 @@ public final class DysonConfigScreen extends Screen {
 		DysonConfig.LASER_BREAK_TICKS_PER_HARDNESS.clearCache();
 		DysonConfig.LASER_MAX_HARDNESS.clearCache();
 		DysonConfig.USE_CRYSTALLIZED_RESIDUE.clearCache();
+		DysonConfig.CONSTRUCT_HEALTH.clearCache();
 
 		for (int i = 0; i < this.list.children().size(); i++) {
 			this.list.children().get(i).applyValue();
@@ -253,6 +255,7 @@ public final class DysonConfigScreen extends Screen {
 				switch (i) {
 					case 8: DysonConfig.LASER_DAMAGE.set(on); break;
 					case 9: DysonConfig.LASER_DESTRUCTION.set(on); break;
+					case 16: DysonConfig.USE_CRYSTALLIZED_RESIDUE.set(on); break;
 					default: DysonConfig.LASER_BREAKS_BLOCK_ENTITIES.set(on); break;
 				}
 				return;
@@ -271,6 +274,7 @@ public final class DysonConfigScreen extends Screen {
 				case 12: DysonConfig.LASER_BREAK_BLOCKS_PER_TICK.set(parseInt(text, DysonConfig.laserBreakBlocksPerTick(), 16, 65536)); break;
 				case 13: DysonConfig.LASER_BREAK_MAX_DEPTH.set(parseInt(text, DysonConfig.laserBreakMaxDepth(), 0, 320)); break;
 				case 14: DysonConfig.LASER_BREAK_TICKS_PER_HARDNESS.set(parseDouble(text, DysonConfig.laserBreakTicksPerHardness(), 0.1D, 100.0D)); break;
+				case 17: DysonConfig.CONSTRUCT_HEALTH.set(parseInt(text, DysonConfig.constructHealth(), 16, 1024)); break;
 				default: DysonConfig.LASER_MAX_HARDNESS.set(parseDouble(text, DysonConfig.laserMaxHardness(), 0.0D, 100000.0D)); break;
 			}
 		}
@@ -284,6 +288,7 @@ public final class DysonConfigScreen extends Screen {
 				switch (i) {
 					case 8: return on == DysonConfig.laserDamage();
 					case 9: return on == DysonConfig.laserDestruction();
+					case 16: return on == DysonConfig.useCrystallizedResidue();
 					default: return on == DysonConfig.laserBreaksBlockEntities();
 				}
 			}
@@ -336,14 +341,16 @@ public final class DysonConfigScreen extends Screen {
 	/** Section headings. null where the entry continues the previous section. */
 	private static final String[] SECTIONS = {
 			"Sphere", null, null, null, null, null, null, null,
-			"Orbital laser", null, null, null, null, null, null, null, null
+			"Orbital laser", null, null, null, null, null, null, null, null,
+			"Fluxite Construct"
 	};
 
 	/** Which entries are on/off rather than a number, mirroring the index order of {@link #LABELS}. */
 	private static final boolean[] TOGGLES = {
 			false, false, false, false, false, false, false, false,
 			true, true, true,
-			false, false, false, false, false, true
+			false, false, false, false, false, true,
+			false
 	};
 
 	private static final String[] LABELS = {
@@ -363,7 +370,8 @@ public final class DysonConfigScreen extends Screen {
 			"Max depth",
 			"Ticks per hardness",
 			"Max hardness",
-			"Crystal drops"
+			"Crystal drops",
+			"Max health"
 	};
 
 	private static final String[] DESCRIPTIONS = {
@@ -383,6 +391,7 @@ public final class DysonConfigScreen extends Screen {
 			"0 = as deep as time allows",
 			"4 = 0.2s per hardness",
 			"Harder blocks never break",
-			"ON = crystal, OFF = item drops"
+			"ON = crystal, OFF = item drops",
+			"New spawns only, 16-1024"
 	};
 }

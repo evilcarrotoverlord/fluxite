@@ -2,6 +2,7 @@ package com.fluxite.client;
 
 import com.fluxite.client.model.GeneratorModel;
 import com.fluxite.client.model.SolarGeneratorModel;
+import com.fluxite.client.renderer.AnomalyBlockEntityRenderer;
 import com.fluxite.client.renderer.FluxiteAssemblerBlockEntityRenderer;
 import com.fluxite.client.renderer.OreAssemblerBlockEntityRenderer;
 import com.fluxite.client.renderer.FluxiteBatteryBlockEntityRenderer;
@@ -86,6 +87,8 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntityTypes.DRONE.get(), DroneRenderer::new);
+        event.registerEntityRenderer(ModEntityTypes.FLUXITE_CONSTRUCT.get(),
+                com.fluxite.client.renderer.FluxiteConstructRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.HEATER_BE.get(), ctx -> new HeaterBlockEntityRenderer());
         event.registerBlockEntityRenderer(ModBlockEntities.CRYSTALLIZED_RESIDUE_BE.get(),
                 ctx -> new com.fluxite.client.renderer.CrystallizedResidueBlockEntityRenderer());
@@ -123,6 +126,8 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.RESIDUE_EXTRACTOR_BE.get(), ResidueExtractorBlockEntityRenderer::new);
         // Fluxmeter: static geo model + two-line throughput text on the north monitor face.
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXMETER_BE.get(), FluxmeterBlockEntityRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.ANOMALY_BLOCK_BE.get(),
+                context -> new AnomalyBlockEntityRenderer<>());
         // Ores: static stone-shell model + a full-bright redraw of the inner ore cube.
         event.registerBlockEntityRenderer(ModBlockEntities.FLUXITE_ORE_BE.get(), FluxiteOreBlockEntityRenderer::new);
 

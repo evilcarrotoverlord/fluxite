@@ -1,5 +1,6 @@
 package com.fluxite.registry;
 
+import com.fluxite.block.AnomalyBlockEntity;
 import com.fluxite.block.FluxiteAssemblerBlockEntity;
 import com.fluxite.block.OreAssemblerBlockEntity;
 import com.fluxite.block.FluxiteBatteryBlockEntity;
@@ -121,6 +122,10 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.fluxite.block.FluxiteFurnaceBlockEntity>> FLUXITE_FURNACE =
             BLOCK_ENTITY_TYPES.register("fluxite_furnace", () -> BlockEntityType.Builder.of(
                     com.fluxite.block.FluxiteFurnaceBlockEntity::new, ModBlocks.FLUXITE_FURNACE.get()).build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<AnomalyBlockEntity>> ANOMALY_BLOCK_BE =
+            BLOCK_ENTITY_TYPES.register("anomaly_block", () -> BlockEntityType.Builder.of(
+                    AnomalyBlockEntity::new, ModBlocks.ANOMALY_BLOCK.get()).build(null));
 
     public static void register(IEventBus modBus) {
         BLOCK_ENTITY_TYPES.register(modBus);

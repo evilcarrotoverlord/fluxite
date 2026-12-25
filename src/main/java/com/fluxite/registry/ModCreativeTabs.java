@@ -46,6 +46,9 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.FLUXITE_CIRCUIT.get());
                         output.accept(ModItems.FLUXITE_LOGIC_ARRAY.get());
                         output.accept(ModItems.FLUXITE_NEURAL_PROCESSOR.get());
+                        output.accept(ModItems.FLUXITE_CONSTRUCT_SPAWN_EGG.get());
+                        output.accept(ModItems.FLUXITE_ANOMALY.get());
+                        output.accept(ModItems.ANOMALY_BLOCK.get());
                         output.accept(ModItems.FLUXITE_SHARD.get());
                         output.accept(ModItems.FLUXITE_ORE.get());
                         output.accept(ModItems.DEEPSLATE_FLUXITE_ORE.get());

@@ -172,6 +172,11 @@ public final class DysonConfig {
                     "Default: 2.0")
             .defineInRange("collectorBeamDamage", 2.0D, 0.0D, 1000.0D);
 
+    public static final ModConfigSpec.IntValue CONSTRUCT_HEALTH = BUILDER
+            .comment("Max health of a newly spawned Fluxite Construct.",
+                    "Range: 16 - 1024")
+            .defineInRange("constructHealth", 320, 16, 1024);
+
     public static final ModConfigSpec.BooleanValue USE_CRYSTALLIZED_RESIDUE;
 
     static {
@@ -192,6 +197,10 @@ public final class DysonConfig {
     }
 
     private DysonConfig() {}
+
+    public static int constructHealth() {
+        return CONSTRUCT_HEALTH.get();
+    }
 
     public static int gridSize() {
         return GRID_SIZE.get();

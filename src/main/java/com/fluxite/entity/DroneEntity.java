@@ -20,24 +20,35 @@ import java.util.List;
 import java.util.UUID;
 
 /** Fluxite Drone, spawned in pairs by FluxiteDroneAbility: glued just above its owner (one
- *  to each side, see repositionOnOwner) and independent only in targeting. It fires two
- *  beams per cycle - one at the nearest living entity, one at whatever the owner is aiming
- *  at (a narrow cone) - which may be the same entity, taking two hits. A real Entity rather
+ *  to each side, see repositionOnOwner) and independent only in targeting. It fires one
+ *  beam per cycle - at whatever the owner is aiming at (a narrow cone), otherwise at the
+ *  nearest living entity. A real Entity rather
  *  than a client-side effect, so position sync/interpolation and a renderer come free.
  *  Drawn as plain blue boxes plus laser flashes (DroneRenderer). */
 public class DroneEntity extends Entity {
 
     private static final EntityDataAccessor<Integer> OWNER_ID =
             SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> TARGET_ID_NEAREST =
+    private static final EntityDataAccessor<Integer> TARGET_ID =
             SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> TARGET_ID_AIM =
+    /** Laser animation phase, its length in ticks, and whether this is a heavy drone. */
+    private static final EntityDataAccessor<Integer> BEAM_STATE =
             SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
-    /** Ticks left to show each laser flash - synced so the client renderer knows when to draw it. */
-    private static final EntityDataAccessor<Integer> LASER_TICKS_NEAREST =
+    private static final EntityDataAccessor<Integer> BEAM_LENGTH =
             SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LASER_TICKS_AIM =
-            SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> HEAVY =
+            SynchedEntityData.defineId(DroneEntity.class, EntityDataSerializers.BOOLEAN);
+
+    public static final int BEAM_IDLE = 0;
+    public static final int BEAM_CHARGE = 1;
+    public static final int BEAM_FIRE = 2;
+    private static final int HEAVY_CHARGE_TICKS = 40;
+    private static final int HEAVY_FIRE_TICKS = 16;
+    private static final int HEAVY_SHOTS = 5;       // as many as a normal drone gets
+    private static final int HEAVY_LIFE_TICKS = 285;
+    public static final float HEAVY_DAMAGE_MULTIPLIER = 4.0F;
+    private static final int SMALL_CHARGE_TICKS = 10;
+    private static final int SMALL_FIRE_TICKS = 6;
 
     public static final int LIFE_TICKS = 100;       // despawns after 5s
     public static final int BASE_FIRE_INTERVAL = 20; // shoots once per second baseline
@@ -47,9 +58,13 @@ public class DroneEntity extends Entity {
     private static final double AIM_MIN_DOT = 0.9;
     private static final double HOVER_SIDE_OFFSET = 0.9;
     private static final double HOVER_HEIGHT_OFFSET = 0.4;
-    private static final int LASER_FLASH_TICKS = 4;
 
     private int lifeTicks = 0;
+    private int beamTicks = 0;
+    private int shotsFired = 0;
+    private int beamStartTick;       // tickCount when the phase began, on either side
+    /** Client only: where the beam last pointed, so it outlives a target killed by the shot. */
+    public Vec3 lastBeamEnd;
     private int fireCooldown = 0;
     private double damageMultiplier = 1.0; // from that ability slot's power modules
     private int speedPercent = 0;          // from that ability slot's speed chips
@@ -67,10 +82,10 @@ public class DroneEntity extends Entity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(OWNER_ID, -1);
-        builder.define(TARGET_ID_NEAREST, -1);
-        builder.define(TARGET_ID_AIM, -1);
-        builder.define(LASER_TICKS_NEAREST, 0);
-        builder.define(LASER_TICKS_AIM, 0);
+        builder.define(TARGET_ID, -1);
+        builder.define(BEAM_STATE, BEAM_IDLE);
+        builder.define(BEAM_LENGTH, 1);
+        builder.define(HEAVY, false);
     }
 
     public void setOwnerEntity(Entity owner) {
@@ -92,7 +107,53 @@ public class DroneEntity extends Entity {
     public void setSpeedPercent(int speedPercent) {
         this.speedPercent = speedPercent;
         // First shot waits a full interval, same as every later one.
-        this.fireCooldown = Math.max(1, Math.round(BASE_FIRE_INTERVAL / (1.0F + speedPercent / 100.0F)));
+        this.fireCooldown = isHeavy() ? chargeTicks() : interval();
+    }
+
+    /** Call before setSpeedPercent. */
+    public void setHeavy(boolean heavy) {
+        this.entityData.set(HEAVY, heavy);
+    }
+
+    public boolean isHeavy() {
+        return this.entityData.get(HEAVY);
+    }
+
+    public int getBeamState() {
+        return this.entityData.get(BEAM_STATE);
+    }
+
+    public int getBeamLength() {
+        return this.entityData.get(BEAM_LENGTH);
+    }
+
+    public float getBeamTime(float partialTick) {
+        return tickCount - beamStartTick + partialTick;
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (BEAM_STATE.equals(key)) {
+            beamStartTick = tickCount;
+        }
+    }
+
+    private int chargeTicks() {
+        float rate = 1.0F + speedPercent / 100.0F;
+        return isHeavy() ? Math.max(SMALL_CHARGE_TICKS, Math.round(HEAVY_CHARGE_TICKS / rate))
+                : SMALL_CHARGE_TICKS;
+    }
+
+    private int interval() {
+        return isHeavy() ? chargeTicks() + HEAVY_FIRE_TICKS
+                : Math.max(1, Math.round(BASE_FIRE_INTERVAL / (1.0F + speedPercent / 100.0F)));
+    }
+
+    private void setBeam(int state, int length) {
+        this.entityData.set(BEAM_LENGTH, Math.max(1, length));
+        this.entityData.set(BEAM_STATE, state);
+        beamTicks = length;
     }
 
     @Nullable
@@ -107,23 +168,9 @@ public class DroneEntity extends Entity {
     }
 
     @Nullable
-    public Entity getNearestTargetEntity() {
-        int id = this.entityData.get(TARGET_ID_NEAREST);
+    public Entity getTargetEntity() {
+        int id = this.entityData.get(TARGET_ID);
         return id == -1 ? null : level().getEntity(id);
-    }
-
-    @Nullable
-    public Entity getAimTargetEntity() {
-        int id = this.entityData.get(TARGET_ID_AIM);
-        return id == -1 ? null : level().getEntity(id);
-    }
-
-    public int getNearestLaserTicks() {
-        return this.entityData.get(LASER_TICKS_NEAREST);
-    }
-
-    public int getAimLaserTicks() {
-        return this.entityData.get(LASER_TICKS_AIM);
     }
 
     @Override
@@ -138,55 +185,56 @@ public class DroneEntity extends Entity {
         }
 
         lifeTicks++;
-        if (lifeTicks > LIFE_TICKS) {
+        if (lifeTicks > (isHeavy() ? HEAVY_LIFE_TICKS : LIFE_TICKS)) {
             this.discard();
             return;
         }
 
         repositionOnOwner(owner);
-        decayLaserTicks();
+
+        if (getBeamState() == BEAM_FIRE && --beamTicks <= 0) {
+            setBeam(BEAM_IDLE, 0);
+        }
+        if (isHeavy() && shotsFired >= HEAVY_SHOTS) {
+            if (getBeamState() == BEAM_IDLE) this.discard();
+            return;
+        }
 
         fireCooldown--;
-        if (fireCooldown > 0) return;
+        boolean startCharge = getBeamState() == BEAM_IDLE && fireCooldown <= chargeTicks() && fireCooldown > 0;
+        if (!startCharge && fireCooldown > 0) return;
 
-        // One shared entity scan per firing cycle: nearest + aim both work the same box.
+        // One beam per drone: what the owner is aiming at, otherwise the nearest.
         List<LivingEntity> candidates = level().getEntitiesOfClass(LivingEntity.class,
                 this.getBoundingBox().inflate(TARGET_RANGE),
                 e -> e.isAlive() && !e.isSpectator() && e != owner);
-        LivingEntity nearest = findNearestTarget(candidates);
         LivingEntity aimed = findAimTarget(owner, candidates);
+        LivingEntity target = aimed != null ? aimed : findNearestTarget(candidates);
 
-        boolean firedAny = false;
-        if (nearest != null) {
-            fireAt(nearest, TARGET_ID_NEAREST, LASER_TICKS_NEAREST);
-            firedAny = true;
-        }
-        if (aimed != null) {
-            fireAt(aimed, TARGET_ID_AIM, LASER_TICKS_AIM);
-            firedAny = true;
-        }
-
-        if (!firedAny) {
-            fireCooldown = 5; // check again soon rather than waiting a full interval with nothing to shoot
+        if (target == null) {
+            if (fireCooldown <= 0) {
+                fireCooldown = isHeavy() ? chargeTicks() : 5;
+                setBeam(BEAM_IDLE, 0);
+            }
             return;
         }
-        fireCooldown = Math.max(1, Math.round(BASE_FIRE_INTERVAL / (1.0F + speedPercent / 100.0F)));
+        this.entityData.set(TARGET_ID, target.getId());
+
+        if (startCharge) {
+            if (isHeavy()) fireCooldown = chargeTicks(); // always the full wind-up
+            setBeam(BEAM_CHARGE, fireCooldown);
+            return;
+        }
+
+        fireAt(target);
+        setBeam(BEAM_FIRE, isHeavy() ? HEAVY_FIRE_TICKS : SMALL_FIRE_TICKS);
+        shotsFired++;
+        fireCooldown = interval();
     }
 
-    private void decayLaserTicks() {
-        if (this.entityData.get(LASER_TICKS_NEAREST) > 0) {
-            this.entityData.set(LASER_TICKS_NEAREST, this.entityData.get(LASER_TICKS_NEAREST) - 1);
-        }
-        if (this.entityData.get(LASER_TICKS_AIM) > 0) {
-            this.entityData.set(LASER_TICKS_AIM, this.entityData.get(LASER_TICKS_AIM) - 1);
-        }
-    }
-
-    private void fireAt(LivingEntity target, EntityDataAccessor<Integer> targetIdKey, EntityDataAccessor<Integer> laserTicksKey) {
+    private void fireAt(LivingEntity target) {
         Entity owner = getOwnerEntity();
         target.hurt(damageSourceFor(owner), computeDamage(target));
-        this.entityData.set(targetIdKey, target.getId());
-        this.entityData.set(laserTicksKey, LASER_FLASH_TICKS);
         if (level() instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK,
                     target.getX(), target.getY() + target.getBbHeight() * 0.5, target.getZ(),
@@ -198,6 +246,7 @@ public class DroneEntity extends Entity {
      *  by the target's Resistor tier (20/40/60%), whatever the drone's own power tier is. */
     private float computeDamage(LivingEntity target) {
         float damage = (float) (BASE_DAMAGE * damageMultiplier);
+        if (isHeavy()) damage *= HEAVY_DAMAGE_MULTIPLIER;
         if (target instanceof Player targetPlayer) {
             int resistorTier = ResistorNodeItem.findTier(targetPlayer);
             if (resistorTier != -1) {

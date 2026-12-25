@@ -1,6 +1,7 @@
 package com.fluxite.registry;
 
 import com.fluxite.entity.DroneEntity;
+import com.fluxite.entity.FluxiteConstructEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -21,6 +22,14 @@ public final class ModEntityTypes {
                     .clientTrackingRange(64)
                     .updateInterval(1)
                     .build("drone"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<FluxiteConstructEntity>> FLUXITE_CONSTRUCT =
+            ENTITY_TYPES.register("fluxite_construct", () -> EntityType.Builder
+                    .<FluxiteConstructEntity>of(FluxiteConstructEntity::new, MobCategory.MONSTER)
+                    .sized(0.6f, 2.0f)
+                    .eyeHeight(1.75f)
+                    .clientTrackingRange(8)
+                    .build("fluxite_construct"));
 
     public static void register(IEventBus modBus) {
         ENTITY_TYPES.register(modBus);

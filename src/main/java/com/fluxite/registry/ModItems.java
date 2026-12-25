@@ -84,6 +84,16 @@ public final class ModItems {
     public static final DeferredHolder<Item, Item> FLUXITE_NEURAL_PROCESSOR =
             ITEMS.register("fluxite_neural_processor", () -> new Item(new Item.Properties()));
 
+    public static final net.neoforged.neoforge.registries.DeferredItem<net.neoforged.neoforge.common.DeferredSpawnEggItem> FLUXITE_CONSTRUCT_SPAWN_EGG =
+            ITEMS.register("fluxite_construct_spawn_egg", () -> new net.neoforged.neoforge.common.DeferredSpawnEggItem(
+                    ModEntityTypes.FLUXITE_CONSTRUCT, 0x22303C, 0x45F6F6, new Item.Properties()));
+
+    public static final DeferredHolder<Item, Item> FLUXITE_ANOMALY =
+            ITEMS.register("fluxite_anomaly", () -> new Item(new Item.Properties()
+                    .rarity(net.minecraft.world.item.Rarity.EPIC).fireResistant()));
+    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.BlockItem> ANOMALY_BLOCK =
+            ITEMS.registerSimpleBlockItem("anomaly_block", ModBlocks.ANOMALY_BLOCK);
+
     public static final DeferredHolder<Item, Item> FLUXITE_SHARD =
             ITEMS.register("fluxite_shard", () -> new Item(new Item.Properties()));
 

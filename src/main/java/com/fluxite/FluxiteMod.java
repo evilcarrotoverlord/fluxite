@@ -62,6 +62,9 @@ public class FluxiteMod {
             com.fluxite.compat.draconicevolution.DraconicEvolutionCompat.init(modBus);
         }
         modBus.addListener(RegisterPayloadHandlersEvent.class, ModNetworking::register);
+        modBus.addListener(net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent.class, event ->
+                event.put(ModEntityTypes.FLUXITE_CONSTRUCT.get(),
+                        com.fluxite.entity.FluxiteConstructEntity.createAttributes().build()));
 
         NeoForge.EVENT_BUS.register(ModEvents.class);
         com.fluxite.ability.OrbitalLaserResidue.register();
