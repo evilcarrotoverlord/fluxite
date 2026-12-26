@@ -176,6 +176,8 @@ public final class DysonConfigScreen extends Screen {
 		graphics.fill(0, 0, width, height, 0xFF10141C);
 		super.render(graphics, mouseX, mouseY, partialTick);
 		drawPlainCentered(graphics, this.title, this.width / 2, 10, 0xFFFFFF);
+		drawPlainCentered(graphics, Component.literal("Boss music: \"Blood Ascendant\" by DavidJBarrios (Pixabay)"),
+				this.width / 2, 19, 0x808080);
 		// ESC closes without saving, same as Cancel. Said plainly so nobody closes the screen with it
 		// expecting their changes to stick and then wonders why nothing took effect.
 		drawPlainCentered(graphics, Component.literal("Esc cancels"),

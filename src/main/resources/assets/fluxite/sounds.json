@@ -28,5 +28,11 @@
     "sounds": [
       { "name": "fluxite:orbital_laser_end", "attenuation_distance": 64, "volume": 1.0 }
     ]
+  },
+  "construct_music": {
+    "sounds": [ { "name": "fluxite:construct_music", "stream": true } ]
+  },
+  "construct_music_feral": {
+    "sounds": [ { "name": "fluxite:construct_music_feral", "stream": true } ]
   }
 }

@@ -1,5 +1,12 @@
 package com.fluxite.entity;
 
+import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.ListTag;
+import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.resources.ResourceLocation;
 import com.fluxite.config.DysonConfig;
 import com.fluxite.registry.ModDamageTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -71,6 +78,40 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
     public static final int STATE_DASH = 5;
     public static final int STATE_MELEE = 6;
 
+    public static final int STATE_ROAR = 7;
+    public static final int ROAR_TICKS = 30;
+    /** Second phase only: the left hand's follow-up shot, and the sweeping heavy beam. */
+    public static final int STATE_HAND_FIRE_LEFT = 8;
+    public static final int STATE_SWEEP = 9;
+    public static final int SWEEP_TICKS = 26;
+    private static final float SWEEP_HALF_ARC = 1.1F; // radians either side of the locked aim
+    private static final EntityDataAccessor<Boolean> SWEEP_REVERSE =
+            SynchedEntityData.defineId(FluxiteConstructEntity.class, EntityDataSerializers.BOOLEAN);
+    private final Set<UUID> sweepHits = new HashSet<>();
+
+    /** Last stand below 5% health: fly up and rain lasers. Times are real ticks. */
+    public static final int STATE_BARRAGE = 10;
+    public static final int BARRAGE_RISE_TICKS = 30;
+    private static final int BARRAGE_LAST_STRIKE = 115;
+    private static final int BARRAGE_TICKS = 150;
+    public static final int STRIKE_WARN_TICKS = 12;
+    public static final int STRIKE_BEAM_TICKS = 6;
+    private static final int BARRAGE_COOLDOWN = 2400; // two minutes
+    private static final float BARRAGE_DAMAGE = 12.0F;
+    private static final float BARRAGE_HEIGHT = 7.0F;
+    private static final EntityDataAccessor<CompoundTag> STRIKES =
+            SynchedEntityData.defineId(FluxiteConstructEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    private int barrageCooldown;
+    private int strikeCount;
+    private double barrageTopY;
+    /** Movement and attack speed multiplier in the second phase. */
+    private static final float FERAL_SPEED = 1.2F;
+    private static final ResourceLocation FERAL_SPEED_ID =
+            ResourceLocation.fromNamespaceAndPath("fluxite", "construct_feral_speed");
+    private static final EntityDataAccessor<Boolean> FERAL =
+            SynchedEntityData.defineId(FluxiteConstructEntity.class, EntityDataSerializers.BOOLEAN);
+    private boolean meleeStepDone;
+
     public static final int DASH_COOLDOWN = 200; // 10 s
     public static final int DASH_WINDUP_TICKS = 6;
     private static final int DASH_TICKS = 8;
@@ -79,7 +120,7 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
     public static final int MELEE_COOLDOWN = 30; // 1.5 s
     public static final int MELEE_WINDUP_TICKS = 6;
     public static final int MELEE_SWING_TICKS = 4;
-    public static final int MELEE_TICKS = 12;
+    public static final int MELEE_TICKS = 15;
     public static final float MELEE_DAMAGE = 18.0F;
     public static final double MELEE_RANGE = 4.0;
     private static final float SWORD_LENGTH = 1.9F;
@@ -100,8 +141,12 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
     private static final int REGEN_INTERVAL = 120; // 1 health per 6 s = 10 per minute
     private static final int JET_COOLDOWN = 40;
     private static final int MAX_JET_TICKS = 160;
-    private static final double JET_CLIMB_SPEED = 0.35; // blocks per tick
-    private static final double JET_MOVE_SPEED = 0.3;
+    /** Crouch before the thrusters kick in. */
+    public static final int JET_WINDUP_TICKS = 4;
+    private static final double JET_CLIMB_SPEED = 0.95; // blocks per tick, at full thrust
+    private static final double JET_MOVE_SPEED = 0.55;
+    private int jetStartTick;
+    private double jetStartY;
 
     private static final EntityDataAccessor<Integer> DAMAGE_MASK =
             SynchedEntityData.defineId(FluxiteConstructEntity.class, EntityDataSerializers.INT);
@@ -130,6 +175,9 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
     private int meteorTicks;
     /** Client only: when it hit the ground, for the landing crouch. */
     private int landedTick = -1000;
+    private Vec3 landedPos = Vec3.ZERO;
+    /** Server: dropping out of the barrage, so the touchdown gets the landing effect. */
+    private boolean barrageFalling;
     private Vec3 targetVelocity = Vec3.ZERO;
     private Vec3 lastTargetPos = Vec3.ZERO;
     private int trackedTargetId = -1;
@@ -226,6 +274,9 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
         builder.define(ATTACK_STATE, STATE_IDLE);
         builder.define(AIM_OFFSET, new Vector3f(0, 0, 1));
         builder.define(METEOR, false);
+        builder.define(FERAL, false);
+        builder.define(STRIKES, new CompoundTag());
+        builder.define(SWEEP_REVERSE, false);
         builder.define(JETTING, false);
         builder.define(CONSTRUCT_LEVEL, 1);
     }
@@ -235,6 +286,10 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
         super.onSyncedDataUpdated(key);
         if (ATTACK_STATE.equals(key)) {
             stateStartTick = tickCount;
+        }
+        if (JETTING.equals(key) && entityData.get(JETTING)) {
+            jetStartTick = tickCount;
+            jetStartY = getY();
         }
     }
 
@@ -247,7 +302,138 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
     }
 
     public float getStateTime(float partialTick) {
+        return (tickCount - stateStartTick + partialTick) * speedFactor();
+    }
+
+    /** True from half health onwards; never reverts, even if it regenerates. */
+    public boolean isFeral() {
+        return entityData.get(FERAL);
+    }
+
+    private float speedFactor() {
+        return isFeral() ? FERAL_SPEED : 1.0F;
+    }
+
+    /** Unscaled time since the current state began. */
+    public float getBarrageTime(float partialTick) {
         return tickCount - stateStartTick + partialTick;
+    }
+
+    /** Active strikes: world position "x", "y", "z" and the barrage time "t" each was marked. */
+    public ListTag getStrikes() {
+        return entityData.get(STRIKES).getList("s", Tag.TAG_COMPOUND);
+    }
+
+    private void tickBarrage() {
+        if (barrageCooldown > 0) barrageCooldown--;
+        LivingEntity target = getTarget();
+        if (getAttackState() != STATE_BARRAGE) {
+            if (barrageCooldown == 0 && isFeral() && getAttackState() == STATE_IDLE && !isJetting()
+                    && !isMeteor() && getHealth() > 0 && getHealth() < getMaxHealth() * 0.05F
+                    && target != null && target.isAlive()) {
+                barrageCooldown = BARRAGE_COOLDOWN;
+                strikeCount = 0;
+                barrageTopY = getY() + BARRAGE_HEIGHT;
+                entityData.set(STRIKES, new CompoundTag());
+                getNavigation().stop();
+                aimAt(target, 0);
+                setAttackState(STATE_BARRAGE);
+                playSound(SoundEvents.WARDEN_ROAR, 4.0F, 0.8F);
+            }
+            return;
+        }
+        int time = (int) getBarrageTime(0);
+        if (target == null || !target.isAlive() || time >= BARRAGE_TICKS) {
+            entityData.set(STRIKES, new CompoundTag());
+            setAttackState(STATE_IDLE);
+            barrageFalling = true;
+            return;
+        }
+        aimAt(target, 0);
+
+        ListTag strikes = new ListTag();
+        boolean changed = false;
+        for (Tag entry : getStrikes()) {
+            CompoundTag strike = (CompoundTag) entry;
+            int age = time - strike.getInt("t");
+            if (age == STRIKE_WARN_TICKS) {
+                fireStrike(new Vec3(strike.getDouble("x"), strike.getDouble("y"), strike.getDouble("z")));
+            }
+            if (age < STRIKE_WARN_TICKS + STRIKE_BEAM_TICKS) strikes.add(strike.copy());
+            else changed = true;
+        }
+        if (time >= BARRAGE_RISE_TICKS && time <= BARRAGE_LAST_STRIKE && time % 3 == 0) {
+            // Every third strike leads the target; the rest scatter around it.
+            Vec3 point = target.position();
+            if (strikeCount++ % 3 == 0) {
+                point = point.add(targetVelocity.x * 8, 0, targetVelocity.z * 8);
+            } else {
+                point = point.add((random.nextDouble() - 0.5) * 11, 0, (random.nextDouble() - 0.5) * 11);
+            }
+            HitResult floor = level().clip(new ClipContext(point.add(0, 2, 0), point.add(0, -8, 0),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+            if (floor.getType() != HitResult.Type.MISS) point = floor.getLocation();
+            CompoundTag strike = new CompoundTag();
+            strike.putDouble("x", point.x);
+            strike.putDouble("y", point.y);
+            strike.putDouble("z", point.z);
+            strike.putInt("t", time);
+            strikes.add(strike);
+            changed = true;
+        }
+        if (changed) {
+            CompoundTag tag = new CompoundTag();
+            tag.put("s", strikes);
+            entityData.set(STRIKES, tag);
+        }
+    }
+
+    /** A beam to the marked spot with a small blast. Blocks in the way stop it, so cover works. */
+    private void fireStrike(Vec3 point) {
+        if (!(level() instanceof ServerLevel level)) return;
+        Vec3 from = shoulderCentre();
+        HitResult block = level.clip(new ClipContext(from, point, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, this));
+        Vec3 end = block.getType() == HitResult.Type.MISS ? point : block.getLocation();
+        DamageSource source = ModDamageTypes.constructLaser(level, this);
+        playSound(SoundEvents.BLAZE_SHOOT, 1.2F, 1.7F);
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
+                new AABB(from, end).inflate(2.0),
+                e -> e != this && e.isAlive() && !(e instanceof FluxiteConstructEntity))) {
+            AABB box = victim.getBoundingBox();
+            if (box.inflate(0.25).clip(from, end).isPresent() || box.inflate(1.3).contains(end)) {
+                victim.hurt(source, (float) (BARRAGE_DAMAGE * getPower()));
+            }
+        }
+    }
+
+    /** Climbs, hangs in the air for the barrage, then gravity takes it back down. */
+    private void barrageTravel() {
+        if (level().isClientSide) return;
+        double vy = getBarrageTime(0) < BARRAGE_RISE_TICKS
+                ? Mth.clamp((barrageTopY - getY()) * 0.15, 0.0, 0.8) : 0.0;
+        setDeltaMovement(0, vy, 0);
+        move(MoverType.SELF, getDeltaMovement());
+    }
+
+    private void tickPhase() {
+        if (!isFeral() && getHealth() <= getMaxHealth() * 0.5F && getHealth() > 0
+                && getAttackState() == STATE_IDLE && !isJetting() && !isMeteor()) {
+            entityData.set(FERAL, true);
+            AttributeInstance speed = getAttribute(Attributes.MOVEMENT_SPEED);
+            if (speed != null) {
+                speed.addOrReplacePermanentModifier(new AttributeModifier(FERAL_SPEED_ID,
+                        FERAL_SPEED - 1.0F, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            }
+            getNavigation().stop();
+            float facing = yBodyRot * Mth.DEG_TO_RAD;
+            entityData.set(AIM_OFFSET, new Vector3f(-Mth.sin(facing) * 8.0F, 22.0F / 16.0F,
+                    Mth.cos(facing) * 8.0F));
+            setAttackState(STATE_ROAR);
+            playSound(SoundEvents.WARDEN_ROAR, 3.0F, 1.3F);
+        } else if (getAttackState() == STATE_ROAR && getStateTime(0) >= ROAR_TICKS) {
+            setAttackState(STATE_IDLE);
+        }
     }
 
     public Vec3 getAimOffset() {
@@ -255,28 +441,63 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
         return new Vec3(v.x(), v.y(), v.z());
     }
 
+    public float getJetTime(float partialTick) {
+        return (tickCount - jetStartTick + partialTick) * speedFactor();
+    }
+
+    public double getJetStartY() {
+        return jetStartY;
+    }
+
     public boolean isJetting() {
         return entityData.get(JETTING);
     }
 
-    /** Arm pitch during the sideways laser-sword slash; shared by the model and sword renderer. */
-    public float getMeleeArmAngle(float partialTick) {
-        float time = getStateTime(partialTick);
-        float wind = Mth.clamp(time / MELEE_WINDUP_TICKS, 0.0F, 1.0F);
-        float eased = 1.0F - (1.0F - wind) * (1.0F - wind);
-        return Mth.lerp(eased, 0.15F, 1.5F);
-    }
-
-    /** Horizontal sweep of the slash: negative winds to the right, positive slashes left. */
-    public float getMeleeSweep(float partialTick) {
-        float time = getStateTime(partialTick);
+    /** Progress of the slash at a state time: slightly negative while coiling, 0 to 1 through the cut. */
+    public static float meleeProgress(float time) {
         if (time <= MELEE_WINDUP_TICKS) {
             float wind = Mth.clamp(time / MELEE_WINDUP_TICKS, 0.0F, 1.0F);
-            float eased = 1.0F - (1.0F - wind) * (1.0F - wind);
-            return Mth.lerp(eased, 0.0F, -1.15F);
+            return -0.08F * wind * wind;
         }
         float swing = Mth.clamp((time - MELEE_WINDUP_TICKS) / MELEE_SWING_TICKS, 0.0F, 1.0F);
-        return Mth.lerp(swing * swing, -1.15F, 1.05F);
+        float rest = 1.0F - swing;
+        return -0.08F + 1.08F * (1.0F - rest * rest * rest);
+    }
+
+    /** Feral rake progress: the right claw goes first, the left follows as it finishes. */
+    public static float clawProgress(float time, boolean left) {
+        float start = MELEE_WINDUP_TICKS + (left ? 3 : 0);
+        float rest = 1.0F - Mth.clamp((time - start) / 3.0F, 0.0F, 1.0F);
+        return 1.0F - rest * rest * rest;
+    }
+
+    /** Claw direction: each hand starts high and wide and tears down across the body. */
+    public static float clawYaw(float time, boolean left) {
+        float yaw = Mth.lerp(clawProgress(time, left), -1.6F, 1.0F);
+        return left ? -yaw : yaw;
+    }
+
+    public static float clawElevation(float time, boolean left) {
+        return Mth.lerp(clawProgress(time, left), 0.9F, -0.8F);
+    }
+
+    public static float clawTwist(float time) {
+        return -0.7F + 1.4F * clawProgress(time, false) - 1.4F * clawProgress(time, true);
+    }
+
+    /** Blade yaw: negative is to the right, positive to the left. */
+    public static float meleeYaw(float progress) {
+        return Mth.lerp(progress, -1.9F, 1.6F);
+    }
+
+    /** Blade elevation: the cut runs from high on the right to low on the left. */
+    public static float meleeElevation(float progress) {
+        return Mth.lerp(progress, 0.85F, -0.6F);
+    }
+
+    /** Waist twist that throws the shoulders into the cut. */
+    public static float meleeTwist(float progress) {
+        return Mth.lerp(progress, -0.6F, 0.7F);
     }
 
     /** Visible blade length, growing out of the hand then retracting after the swing. */
@@ -310,11 +531,20 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
         if (!level().isClientSide) {
             updateDamageBones();
             bossEvent.setProgress(Mth.clamp(getHealth() / getMaxHealth(), 0.0F, 1.0F));
-            if (getHealth() < getMaxHealth() && ++regenTimer >= REGEN_INTERVAL) {
+            if (getHealth() < getMaxHealth() && (regenTimer += isFeral() ? 2 : 1) >= REGEN_INTERVAL) {
                 regenTimer = 0;
                 heal(1.0F);
             } else if (getHealth() >= getMaxHealth()) {
                 regenTimer = 0;
+            }
+        } else if (isJetting() && getJetTime(0) >= JET_WINDUP_TICKS) {
+            // Exhaust trail, with a dust burst off the ground on ignition.
+            boolean ignition = getJetTime(0) < JET_WINDUP_TICKS + 1;
+            for (int i = 0; i < (ignition ? 24 : 3); i++) {
+                double dx = (random.nextDouble() - 0.5) * (ignition ? 0.6 : 0.1);
+                double dz = (random.nextDouble() - 0.5) * (ignition ? 0.6 : 0.1);
+                level().addParticle(i % 3 == 0 ? ParticleTypes.CLOUD : ParticleTypes.SOUL_FIRE_FLAME,
+                        getRandomX(0.5), getY() + 0.1, getRandomZ(0.5), dx, ignition ? 0.03 : -0.3, dz);
             }
         } else if (isMeteor()) {
             for (int i = 0; i < 6; i++) {
@@ -332,6 +562,21 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
         if (bigCooldown > 0) bigCooldown--;
         if (dashCooldown > 0) dashCooldown--;
         if (jetCooldown > 0) jetCooldown--;
+        // Every fifth tick counts twice, so cooldowns run 20% faster.
+        if (isFeral() && tickCount % 5 == 0) {
+            handCooldown = Math.max(0, handCooldown - 1);
+            meleeCooldown = Math.max(0, meleeCooldown - 1);
+            bigCooldown = Math.max(0, bigCooldown - 1);
+            dashCooldown = Math.max(0, dashCooldown - 1);
+            jetCooldown = Math.max(0, jetCooldown - 1);
+        }
+        tickPhase();
+        tickBarrage();
+        if (barrageFalling && onGround()) {
+            barrageFalling = false;
+            playSound(SoundEvents.DRAGON_FIREBALL_EXPLODE, 3.0F, 0.6F);
+            level().broadcastEntityEvent(this, IMPACT_EVENT);
+        }
         tickJet();
         trackTargetMotion();
     }
@@ -365,12 +610,16 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
         super.addAdditionalSaveData(tag);
         tag.putInt("DamageMask", getDamageMask());
         tag.putBoolean("Meteor", isMeteor());
+        tag.putBoolean("Feral", isFeral());
+        tag.putInt("BarrageCooldown", barrageCooldown);
         tag.putInt("ConstructLevel", getConstructLevel());
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        barrageCooldown = tag.getInt("BarrageCooldown");
+        entityData.set(FERAL, tag.getBoolean("Feral"));
         entityData.set(CONSTRUCT_LEVEL, Math.max(1, tag.getInt("ConstructLevel")));
         entityData.set(DAMAGE_MASK, tag.getInt("DamageMask"));
         entityData.set(METEOR, tag.getBoolean("Meteor"));
@@ -420,9 +669,52 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
         entityData.set(AIM_OFFSET, new Vector3f((float) offset.x, (float) offset.y, (float) offset.z));
     }
 
+    /** Sweep yaw relative to the locked aim at a state time; positive is to the left. */
+    public float getSweepAngle(float time) {
+        float t = Mth.clamp(time / SWEEP_TICKS, 0.0F, 1.0F);
+        float angle = Mth.lerp(t * t * (3.0F - 2.0F * t), -SWEEP_HALF_ARC, SWEEP_HALF_ARC);
+        return entityData.get(SWEEP_REVERSE) ? -angle : angle;
+    }
+
+    /** Where the sweeping beam ends (relative to the entity), stopped by blocks. Works on both sides. */
+    public Vec3 getSweepEnd(float time) {
+        Vec3 aim = getAimOffset();
+        float angle = getSweepAngle(time);
+        double x = aim.x * Mth.cos(angle) + aim.z * Mth.sin(angle);
+        double z = aim.z * Mth.cos(angle) - aim.x * Mth.sin(angle);
+        Vec3 from = shoulderCentre();
+        Vec3 end = position().add(x, aim.y, z);
+        HitResult block = level().clip(new ClipContext(from, end, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, this));
+        return (block.getType() == HitResult.Type.MISS ? end : block.getLocation()).subtract(position());
+    }
+
+    /** Each victim is hit once per sweep. Samples between ticks so nothing slips through a gap. */
+    private void sweepDamage(float time) {
+        if (!(level() instanceof ServerLevel level)) return;
+        Vec3 from = shoulderCentre();
+        DamageSource source = ModDamageTypes.constructLaser(level, this);
+        for (int step = 0; step < 4; step++) {
+            Vec3 end = position().add(getSweepEnd(time - step * 0.3F));
+            for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
+                    new AABB(from, end).inflate(1.5),
+                    e -> e != this && e.isAlive() && !(e instanceof FluxiteConstructEntity))) {
+                AABB box = victim.getBoundingBox().inflate(0.45);
+                if ((box.contains(from) || box.clip(from, end).isPresent())
+                        && sweepHits.add(victim.getUUID())) {
+                    victim.hurt(source, (float) (BIG_DAMAGE * 0.7F * getPower()));
+                }
+            }
+        }
+    }
+
     /** Traces the locked aim, stops at blocks, damages everything in the beam and shortens the
      *  synced end point to where it stopped. */
     private void fireBeam(float damage, double radius) {
+        fireBeam(damage, radius, false);
+    }
+
+    private void fireBeam(float damage, double radius, boolean pierceImmunity) {
         if (!(level() instanceof ServerLevel level)) return;
         Vec3 from = shoulderCentre();
         Vec3 end = position().add(getAimOffset());
@@ -440,6 +732,7 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
                 e -> e != this && e.isAlive() && !(e instanceof FluxiteConstructEntity))) {
             AABB box = victim.getBoundingBox().inflate(radius);
             if (box.contains(from) || box.clip(from, end).isPresent()) {
+                if (pierceImmunity) victim.invulnerableTime = 0;
                 victim.hurt(source, (float) (damage * getPower()));
             }
         }
@@ -480,6 +773,10 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
         return entityData.get(METEOR);
     }
 
+    public Vec3 getLandedPos() {
+        return landedPos;
+    }
+
     public float getLandingTime(float partialTick) {
         return tickCount - landedTick + partialTick;
     }
@@ -514,7 +811,7 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
         jetTicks = MAX_JET_TICKS;
         entityData.set(JETTING, true);
         getNavigation().stop();
-        playSound(SoundEvents.PHANTOM_SWOOP, 1.5F, 0.7F);
+        playSound(SoundEvents.PHANTOM_SWOOP, 1.5F, 0.6F);
     }
 
     private void stopJet() {
@@ -532,6 +829,7 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
             stopJet();
             return;
         }
+        if (getJetTime(0) < JET_WINDUP_TICKS) return;
         double dy = target.getY() - getY();
         double horizSqr = target.position().subtract(position()).multiply(1, 0, 1).lengthSqr();
         if ((dy <= 0.0 && horizSqr <= 1.8 * 1.8) || (onGround() && dy <= 0.6)) {
@@ -544,17 +842,27 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
         LivingEntity target = getTarget();
         Vec3 flat = Vec3.ZERO;
         double vy = 0.0;
-        if (target != null) {
+        float thrust = getJetTime(0) - JET_WINDUP_TICKS;
+        if (target != null && thrust >= 0) {
             Vec3 to = target.position().subtract(position());
             Vec3 horizontal = new Vec3(to.x, 0, to.z);
-            if (horizontal.lengthSqr() > 1.0E-4) flat = horizontal.normalize().scale(JET_MOVE_SPEED);
-            if (to.y > -0.2) {
-                vy = JET_CLIMB_SPEED;
+            double distance = horizontal.length();
+            if (distance > 0.01) {
+                flat = horizontal.scale(Math.min(JET_MOVE_SPEED, 0.15 + distance * 0.15) / distance);
+                float yaw = (float) (Mth.atan2(to.z, to.x) * Mth.RAD_TO_DEG) - 90.0F;
+                setYRot(yaw);
+                yBodyRot = yaw;
+                yHeadRot = yaw;
+            }
+            if (to.y > -1.0) {
+                // Kicks hard, then eases off just above the target's height.
+                double full = Math.min(JET_CLIMB_SPEED, 0.65 + thrust * 0.1);
+                vy = Mth.clamp((to.y + 1.0) * 0.3, 0.22, full);
             } else if (to.y < -2.0) {
-                vy = -0.15;
+                vy = -0.25;
             }
         }
-        setDeltaMovement(flat.x, vy, flat.z);
+        setDeltaMovement(flat.x * speedFactor(), vy * speedFactor(), flat.z * speedFactor());
         move(MoverType.SELF, getDeltaMovement());
         hasImpulse = true;
     }
@@ -562,6 +870,10 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
     @Override
     public void travel(Vec3 input) {
         if (!isMeteor()) {
+            if (getAttackState() == STATE_BARRAGE) {
+                barrageTravel();
+                return;
+            }
             if (isJetting()) {
                 jetTravel();
                 return;
@@ -597,6 +909,22 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
                 if (r > 4) level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, x, getY() + 0.2, z, 1, 0.1, 0.05, 0.1, 0.02);
             }
         }
+        // Debris and soul fire thrown up and outwards.
+        for (int i = 0; i < 90; i++) {
+            double angle = random.nextDouble() * Math.PI * 2;
+            double r = random.nextDouble() * 3.0;
+            double x = getX() + Math.cos(angle) * r;
+            double z = getZ() + Math.sin(angle) * r;
+            if (!ground.isAir()) {
+                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, ground),
+                        x, getY() + 0.2, z, 3, 0.1, 0.6, 0.1, 0.6);
+            }
+            // A count of zero makes the offsets a velocity.
+            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, x, getY() + 0.1, z, 0,
+                    Math.cos(angle), 0.6 * random.nextDouble(), Math.sin(angle), 0.45);
+        }
+        level.sendParticles(ParticleTypes.SONIC_BOOM, getX(), getY() + 1.0, getZ(), 1, 0, 0, 0, 0);
+        playSound(SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 0.6F);
         playSound(SoundEvents.LIGHTNING_BOLT_THUNDER, 4.0F, 0.6F);
         playSound(SoundEvents.DRAGON_FIREBALL_EXPLODE, 4.0F, 0.5F);
         playSound(SoundEvents.ANVIL_LAND, 3.0F, 0.5F);
@@ -618,6 +946,7 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
     public void handleEntityEvent(byte id) {
         if (id == IMPACT_EVENT) {
             landedTick = tickCount;
+            landedPos = position();
             com.fluxite.client.ConstructImpactShake.shake(this);
             return;
         }
@@ -714,13 +1043,17 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
                     if (time < HAND_CHARGE_TICKS - HAND_AIM_LOCK) aimAt(target, HAND_AIM_LOCK + 1);
                     if (time >= HAND_CHARGE_TICKS) {
                         setAttackState(STATE_HAND_FIRE);
-                        fireBeam(HAND_DAMAGE, 0.1);
+                        fireBeam(isFeral() ? HAND_DAMAGE * 0.7F : HAND_DAMAGE, 0.1);
                         playSound(SoundEvents.BLAZE_SHOOT, 1.5F, 1.8F);
                     }
                 }
                 case STATE_BIG_CHARGE -> {
                     if (time < BIG_CHARGE_TICKS - BIG_AIM_LOCK) aimAt(target, BIG_AIM_LOCK + 1);
-                    if (time >= BIG_CHARGE_TICKS) {
+                    if (time >= BIG_CHARGE_TICKS && isFeral()) {
+                        sweepHits.clear();
+                        setAttackState(STATE_SWEEP);
+                        playSound(SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 1.1F);
+                    } else if (time >= BIG_CHARGE_TICKS) {
                         setAttackState(STATE_BIG_FIRE);
                         fireBeam(BIG_DAMAGE, 0.6);
                         playSound(SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 0.8F);
@@ -735,7 +1068,7 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
                         // Pull up rather than overshooting a target that is right in front.
                         boolean arrived = distanceTo(target) < 2.5
                                 && target.position().subtract(position()).dot(dir) > 0;
-                        double speed = arrived ? 0.0 : DASH_SPEED;
+                        double speed = arrived ? 0.0 : DASH_SPEED * speedFactor();
                         double up = horizontalCollision && onGround() ? 0.5 : getDeltaMovement().y;
                         setDeltaMovement(dir.x * speed, up, dir.z * speed);
                         hasImpulse = true;
@@ -744,14 +1077,37 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
                 case STATE_MELEE -> {
                     if (time >= MELEE_TICKS) {
                         setAttackState(STATE_IDLE);
-                    } else if (!meleeHitDone && time >= MELEE_WINDUP_TICKS) {
+                    } else if (!meleeStepDone && time >= MELEE_WINDUP_TICKS && distanceTo(target) > 2.0) {
+                        meleeStepDone = true;
+                        // Step into the cut.
+                        Vec3 step = getAimOffset().multiply(1, 0, 1).normalize().scale(isFeral() ? 1.0 : 0.6);
+                        setDeltaMovement(step.x, getDeltaMovement().y, step.z);
+                        hasImpulse = true;
+                    } else if (!meleeHitDone && time > MELEE_WINDUP_TICKS) {
                         meleeHitDone = true;
                         meleeHit();
                         playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 2.0F, 0.7F);
                     }
                 }
+                case STATE_BARRAGE -> { } // ended by tickBarrage
+                case STATE_ROAR -> { } // ended by tickPhase
                 case STATE_HAND_FIRE -> {
+                    if (time >= HAND_FIRE_TICKS && isFeral()) {
+                        // Right hand has fired; snap onto the target again and fire the left.
+                        aimAt(target, 1);
+                        setAttackState(STATE_HAND_FIRE_LEFT);
+                        fireBeam(HAND_DAMAGE * 0.7F, 0.1, true);
+                        playSound(SoundEvents.BLAZE_SHOOT, 1.5F, 2.0F);
+                    } else if (time >= HAND_FIRE_TICKS) {
+                        setAttackState(STATE_IDLE);
+                    }
+                }
+                case STATE_HAND_FIRE_LEFT -> {
                     if (time >= HAND_FIRE_TICKS) setAttackState(STATE_IDLE);
+                }
+                case STATE_SWEEP -> {
+                    if (time >= SWEEP_TICKS) setAttackState(STATE_IDLE);
+                    else sweepDamage(getStateTime(0));
                 }
                 default -> {
                     if (time >= BIG_FIRE_TICKS) setAttackState(STATE_IDLE);
@@ -784,6 +1140,7 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
             Vec3 offset = dir.scale(BEAM_LENGTH).add(0, 22.0 / 16.0, 0);
             entityData.set(AIM_OFFSET, new Vector3f((float) offset.x, (float) offset.y, (float) offset.z));
             meleeHitDone = false;
+            meleeStepDone = false;
             setAttackState(STATE_MELEE);
         }
 
@@ -812,6 +1169,7 @@ public class FluxiteConstructEntity extends Monster implements GeoEntity {
             getNavigation().stop();
             // Varies per shot, so a steady strafe is usually, but not always, caught.
             leadFactor = 0.35 + random.nextDouble() * 0.75;
+            if (state == STATE_BIG_CHARGE) entityData.set(SWEEP_REVERSE, random.nextBoolean());
             aimAt(target, (state == STATE_BIG_CHARGE ? BIG_AIM_LOCK : HAND_AIM_LOCK) + 1);
             setAttackState(state);
         }

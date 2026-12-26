@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 public class HeaterScreen extends FluxiteScreen<HeaterMenu> {
@@ -27,6 +28,9 @@ public class HeaterScreen extends FluxiteScreen<HeaterMenu> {
         int y = topPos;
         AdvancedModularMachineScreen.drawNineSlice(graphics, x, y, imageWidth, imageHeight);
         AdvancedModularMachineScreen.drawTitleBar(graphics, x, y, imageWidth);
+        for (Slot slot : menu.slots) {
+            AdvancedModularMachineScreen.drawSlot(graphics, x + slot.x - 1, y + slot.y - 1);
+        }
 
         HeaterBlockEntity be = menu.blockEntity;
         AdvancedModularMachineScreen.drawEnergyBar(graphics, x + 8, y + 22, imageWidth - 16, be.storedEnergy, be.CAPACITY, 0xFFFF5555);

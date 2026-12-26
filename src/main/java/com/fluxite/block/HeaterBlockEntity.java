@@ -4,6 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
@@ -26,12 +29,9 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
     public static final long CAPACITY = 1_000_000L;
     public static final long BASE_CONSUMPTION = 1000L;
 
-    // Snow only ever lies at the top of a column: the MOTION_BLOCKING heightmap marks the first
-    // free block above the surface, and stacked layers sit at most a few blocks below that. So each
-    // column costs one heightmap read plus a handful of block reads, instead of walking the whole
-    // column down to the bottom of the cylinder.
+    // Snow is found by starting at the MOTION_BLOCKING heightmap and checking down through the
+    // heater's vertical range, so snow under roofs and trees is melted as well as open layers.
     private static final int SCAN_COLUMNS_PER_TICK = 128;
-    private static final int SNOW_DEPTH_CHECKED = 3;
     // While it is not precipitating, snow can only appear from outside sources (player placed,
     // leftovers), so a full pass is enough every so often. During rain/snow passes run back to back.
     private static final long DRY_PASS_INTERVAL_TICKS = 400L;
@@ -41,6 +41,8 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
     private int scanDz;
     private int scanRadius = -1;
     private long nextPassTick = 0L;
+    private int syncTicker;
+    private boolean needsSync;
 
     public HeaterBlockEntity(BlockPos pos, BlockState state) {
         super(com.fluxite.registry.ModBlockEntities.HEATER_BE.get(), pos, state);
@@ -52,6 +54,14 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
         return Math.round(BASE_CONSUMPTION * factor);
     }
 
+    public void setRadius(int newRadius) {
+        int clamped = Math.max(16, Math.min(32, newRadius));
+        if (this.radius == clamped) return;
+        this.radius = clamped;
+        setChanged();
+        BlockEntitySync.syncToClients(this);
+    }
+
     public static void serverTick(Level level, BlockPos pos, BlockState state, HeaterBlockEntity be) {
         if (level.isClientSide()) return;
         long cost = be.consumptionPerTick();
@@ -61,6 +71,7 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
             be.storedEnergy -= cost;
             be.meltSnow(level, pos);
             changed = true;
+            be.needsSync = true;
         }
         boolean lit = powered;
         if (state.getValue(HeaterBlock.LIT) != lit) {
@@ -69,6 +80,15 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
         }
         if (changed) {
             be.setChanged();
+        }
+        if (powered || be.needsSync) {
+            if (++be.syncTicker >= 20) {
+                be.syncTicker = 0;
+                be.needsSync = false;
+                BlockEntitySync.syncToClients(be);
+            }
+        } else {
+            be.syncTicker = 0;
         }
     }
 
@@ -87,8 +107,8 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
         }
         if (now < this.nextPassTick) return;
         int rSq = r * r;
-        int minY = origin.getY() - r;
-        int maxY = origin.getY() + r;
+        int minY = Math.max(level.getMinBuildHeight(), origin.getY() - r);
+        int maxY = Math.min(level.getMaxBuildHeight() - 1, origin.getY() + r);
         int processed = 0;
         while (processed < SCAN_COLUMNS_PER_TICK) {
             if (this.scanDz > r) {
@@ -110,9 +130,8 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
             LevelChunk chunk = serverLevel.getChunkSource().getChunkNow(x >> 4, z >> 4);
             if (chunk == null) continue;
             int top = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15);
-            int from = Math.min(maxY, top);
-            int to = Math.max(minY, top - SNOW_DEPTH_CHECKED + 1);
-            for (int y = from; y >= to; y--) {
+            int from = Math.min(maxY, top + 1);
+            for (int y = from; y >= minY; y--) {
                 this.scanPos.set(x, y, z);
                 if (chunk.getBlockState(this.scanPos).getBlock() == Blocks.SNOW) {
                     level.setBlock(this.scanPos, AIR, Block.UPDATE_ALL);
@@ -137,6 +156,7 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
         int toReceive = (int) Math.min(CAPACITY - storedEnergy, maxReceive);
         if (!simulate) {
             storedEnergy += toReceive;
+            if (toReceive > 0) needsSync = true;
             setChanged();
         }
         return toReceive;
@@ -187,6 +207,23 @@ public class HeaterBlockEntity extends BlockEntity implements MenuProvider, IEne
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         storedEnergy = tag.getLong("Energy");
-        radius = tag.contains("Radius") ? tag.getInt("Radius") : 16;
+        radius = tag.contains("Radius") ? Math.max(16, Math.min(32, tag.getInt("Radius"))) : 16;
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        CompoundTag tag = new CompoundTag();
+        saveAdditional(tag, registries);
+        return tag;
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
+        loadAdditional(tag, registries);
     }
 }

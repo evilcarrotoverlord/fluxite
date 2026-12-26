@@ -4,7 +4,7 @@ license = "All Rights Reserved"
 
 [[mods]]
 modId = "fluxite"
-version = "0.47.27"
+version = "0.47.44"
 displayName = "Fluxite"
 logoFile = "fluxite.png"
 description = '''
@@ -12,6 +12,10 @@ Carry the Fluxite Core in your inventory to enable FE-powered abilities.
 Shift-right-click it to open the upgrade menu.
 '''
 credits = '''
+Boss music
+  "Blood Ascendant" by DavidJBarrios (Pixabay Content License)
+  https://pixabay.com/music/metal-epic-boss-battle-instrumental-metal-quotblood-ascendantquot-515739/
+
 Beam sound effect
   Version used: https://freesound.org/people/firestorm185/sounds/423221/
   Original by: https://freesound.org/people/Mikes-MultiMedia/

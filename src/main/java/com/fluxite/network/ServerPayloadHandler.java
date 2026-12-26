@@ -649,9 +649,7 @@ railgun.mode = railgun.mode.next();
             BlockEntity be = level.getBlockEntity(payload.pos());
             if (!(be instanceof HeaterBlockEntity heater)) return;
             if (payload.pos().distSqr(player.blockPosition()) > 64) return;
-            int r = Math.max(16, Math.min(32, payload.radius()));
-            heater.radius = r;
-            heater.setChanged();
+            heater.setRadius(payload.radius());
         });
     }
 

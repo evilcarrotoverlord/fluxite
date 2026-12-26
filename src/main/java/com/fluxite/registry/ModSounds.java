@@ -72,4 +72,16 @@ public static final float RECEIVER_BEAM_RANGE = 48.0F;
     }
 
     private ModSounds() {}
+
+    /** Streamed looping track for the construct fight; see ConstructBossMusic. */
+    public static final DeferredHolder<SoundEvent, SoundEvent> CONSTRUCT_MUSIC = SOUND_EVENTS.register(
+            "construct_music",
+            () -> SoundEvent.createVariableRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "construct_music")));
+
+    /** Glitched copy of the construct track, same length, for the second phase. */
+    public static final DeferredHolder<SoundEvent, SoundEvent> CONSTRUCT_MUSIC_FERAL = SOUND_EVENTS.register(
+            "construct_music_feral",
+            () -> SoundEvent.createVariableRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(FluxiteMod.MODID, "construct_music_feral")));
 }
